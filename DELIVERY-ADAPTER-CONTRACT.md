@@ -46,4 +46,4 @@ A plain not-found response is not proof of non-delivery. The adapter must accoun
 
 ## Current implementation boundary
 
-The Core dispatcher and reconciler implement this port contract but do not contain a concrete WhatsApp provider adapter. A concrete adapter must pass contract tests using provider-specific evidence before readiness may become VERIFIED.
+The Core dispatcher and reconciler implement this port contract. The WhatsApp Cloud API adapter attaches the stable outbox idempotency key as `biz_opaque_callback_data`; the signed status-webhook handler validates `X-Hub-Signature-256` over the exact raw bytes and persists minimal status evidence. Reconciliation uses only captured status evidence. If no matching status arrives, the record remains UNKNOWN; absence of a webhook is never treated as proof of non-delivery. The adapter must pass contract tests and a live account verification before readiness may become VERIFIED. The Worker route, runtime secrets and real D1 evidence repository wiring remain outstanding.
