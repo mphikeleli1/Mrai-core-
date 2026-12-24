@@ -28,7 +28,7 @@
 6. Mark a response SENT only with authoritative provider acknowledgement. Timeout, crash or ambiguous acknowledgement becomes UNKNOWN and must be reconciled before any retry.
 7. Mark the inbound event COMPLETED only after its required response records reach a terminal, verified state. A crash at any intermediate point leaves recoverable durable work.
 
-The schema establishes these constraints; the processing-lease, encrypted-result, outbox-dispatch and reconciliation repository methods and Core ingress wiring are not yet implemented. Do not treat schema presence as operational recovery.
+The schema and D1 adapter now define provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence, batched outbox insertion, fenced dispatch claims, SENT/UNKNOWN recording, expiry of abandoned dispatch leases into UNKNOWN, and completion only after all outbox messages are SENT. These methods are not wired into Core ingress or a provider dispatcher. An UNKNOWN send still requires an authoritative provider reconciliation service before any retry. Do not treat repository methods as operational end-to-end recovery.
 
 ## D1 task repository
 
@@ -38,4 +38,4 @@ The schema establishes these constraints; the processing-lease, encrypted-result
 
 The repository reports success only when both statements report exactly one changed row. The compare-and-set checks task ID, owner, version, status, capability reference, correlation ID and creation timestamp. A stale or forged snapshot cannot overwrite the task.
 
-D1 batch transaction behavior, inbound-event uniqueness, lease fencing, outbox constraints and the SQL schema must still be verified against a local Cloudflare D1 emulator, including rollback on second-statement failure, foreign-key enforcement, concurrent CAS and duplicate provider event delivery. The inbound-event adapter has isolated unit tests; it is not yet wired into Core ingress. No production database is bound or migrated by this work.
+D1 batch transaction behavior, inbound-event uniqueness, lease fencing, outbox constraints and the SQL schema must still be verified against a local Cloudflare D1 emulator, including rollback on second-statement failure, foreign-key enforcement, concurrent CAS and duplicate provider event delivery. The inbound-event adapter has isolated mock-binding unit tests; it is not yet wired into Core ingress and has not been validated against a real SQLite/D1 engine. No production database is bound or migrated by this work.
