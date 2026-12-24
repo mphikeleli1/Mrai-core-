@@ -5,13 +5,23 @@ import {createDefaultCapabilityCatalogue,CORE_INTAKE_CAPABILITY_REF} from "../sr
 import {createRequestIntakeCoordinator} from "../src/core/request-intake-coordinator.js";
 
 function harness(){
- const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),transitions=[];
+ const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),contexts=new Map(),transitions=[];
  const taskService={
   async listResumable({actorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===actorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({...t}));},
   async create(input){if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
   async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
  };
- return{coordinator:createRequestIntakeCoordinator({taskService,capabilityRegistry:registry}),tasks,transitions};
+ const contextRepository={
+  async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,ownerActorId:t.ownerActorId,status:t.status,taskVersion:t.version,capabilityRef:t.capabilityRef,updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
+  async getByTask({ownerActorId,taskId}){const t=[...tasks.values()].find(x=>x.taskId===taskId&&x.ownerActorId===ownerActorId);return t?{taskId,ownerActorId,status:t.status,contextVersion:contexts.get(taskId)?.contextVersion??0,lastEventId:contexts.get(taskId)?.lastEventId??null}:null;},
+  async save(input){contexts.set(input.taskId,{contextCiphertext:input.ciphertext,contextHash:input.hash,contextVersion:(contexts.get(input.taskId)?.contextVersion??0)+1,lastEventId:input.eventId});return true;}
+ };
+ const artifactSealer={
+  async seal(value){return{ciphertext:new TextEncoder().encode(JSON.stringify(value)),hash:"sha256:context"};},
+  async open(value){return JSON.parse(new TextDecoder().decode(value.ciphertext));}
+ };
+ const coordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry:registry,contextRepository,artifactSealer,clock:{now:()=>"2026-12-24T10:00:00Z"}});
+ return{coordinator,tasks,contexts,transitions};
 }
 
 test("new requests use the one shared non-executing intake capability",async()=>{
@@ -28,17 +38,22 @@ test("unclear requests enter NEEDS_INPUT without authorising execution",async()=
  assert.equal(tasks.get("event-2").status,"NEEDS_INPUT");
 });
 
-test("a clear follow-up resumes the exact existing task instead of creating another",async()=>{
- const{coordinator,tasks,transitions}=harness();
+test("encrypted goal context lets a clear follow-up resume the exact task",async()=>{
+ const{coordinator,tasks,contexts,transitions}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-3",outcome:"clarification_required",requestDisposition:"new"});
+ assert.equal(await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-3",proposal:{summary:"Prepare my drone pilot job application",entities:[{type:"role",value:"drone pilot"}]}}),true);
+ const candidates=await coordinator.contextFor("actor-1");
+ assert.equal(candidates[0].goalSummary,"Prepare my drone pilot job application");
  const follow=await coordinator.coordinate({actorId:"actor-1",eventId:"event-4",outcome:"proposal_ready",requestDisposition:"continue",taskId:first.taskId});
  assert.equal(follow.taskId,first.taskId);assert.equal(follow.taskStatus,"UNDERSTANDING");
- assert.equal(tasks.size,1);assert.deepEqual(transitions,["UNDERSTANDING","NEEDS_INPUT","UNDERSTANDING"]);
+ assert.equal(tasks.size,1);assert.ok(contexts.has(first.taskId));
+ assert.deepEqual(transitions,["UNDERSTANDING","NEEDS_INPUT","UNDERSTANDING"]);
 });
 
 test("ambiguous continuation is isolated in a clarification task, never attached to a candidate",async()=>{
  const{coordinator,tasks}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-5",outcome:"clarification_required",requestDisposition:"new"});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-5",proposal:{summary:"Prepare my drone pilot job application",entities:[]}});
  const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-6",outcome:"proposal_ready",requestDisposition:"ambiguous",taskId:null});
  assert.notEqual(result.taskId,first.taskId);assert.equal(tasks.size,2);assert.equal(result.taskStatus,"NEEDS_INPUT");
 });
