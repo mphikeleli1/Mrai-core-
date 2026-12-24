@@ -71,3 +71,17 @@ Vault uses the existing task-bound Core consent grant for the domain action. NSF
 Uploads reserve the owner/event pair in `vault_upload_events` before writing the encrypted object. Repeating the same event and same file returns the original Vault reference. Reusing that event for different file content is rejected. A pending reservation can be retried safely; incomplete reservations remain unavailable to normal reads until the encrypted object and metadata record are both stored.
 
 The new `vault_upload_events` table is part of `schema/core.sql`. It has not been applied to any Cloudflare database. Uploads remain disabled until the schema is provisioned in an approved environment and the remaining document-safety and WhatsApp intake controls are complete.
+
+
+## Green API media webhook contract (verified; not yet enabled)
+
+Green API's WhatsApp incoming-media notification is an `incomingMessageReceived` webhook whose `messageData.typeMessage` is one of `imageMessage`, `documentMessage`, `audioMessage` or `videoMessage`. The file details are in `messageData.fileMessageData`, including `downloadUrl`, `mimeType`, `fileName` (reliably populated for documents), and `caption`. Green API requires its instance setting `incomingWebhook` / console option “Receive notifications about incoming messages and files” to be enabled for these notifications.
+
+Provider references:
+- Incoming media notification format: <https://green-api.com/en/docs/api/receiving/notifications-format/incoming-message/ImageMessage/>
+- General incoming webhook format: <https://green-api.com/en/docs/api/receiving/notifications-format/incoming-message/Webhook-IncomingMessageReceived/>
+- Request format and instance-specific API host: <https://green-api.com/en/docs/request-format/>
+
+Green API's documented `DownloadFile` method is a POST to `{apiUrl}/waInstance{idInstance}/downloadFile/{apiTokenInstance}` with JSON `{ "chatId": "...", "idMessage": "..." }`. It returns a `downloadUrl`; the file bytes are then retrieved from that URL. The implementation must use the configured instance-specific `apiUrl`, not a host guessed from a webhook. See <https://green-api.com/en/docs/api/receiving/files/DownloadFile/>.
+
+These provider facts do not authorize downloading or storing media. The current webhook handler intentionally rejects media as unsupported. A future shared intake adapter must remain behind the existing authenticated Core identity and task lifecycle, require an exact active task-bound consent grant before any file retrieval, restrict downloads to explicitly trusted HTTPS hosts, enforce byte and time limits, validate actual file signatures, scan for malware, and write only through the existing Vault. NSFAS must link the resulting Vault reference into its existing case/evidence records; no parallel document store or consent flow is permitted. Until all those controls and real integration tests exist, incoming media remains unaccepted and no upload is enabled.
