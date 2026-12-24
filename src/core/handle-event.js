@@ -22,7 +22,7 @@ function nsfasDetails(entities) {
   const appealRaw = (values.get("nsfas_appeal_option_visible") ?? "").toLowerCase();
   const appealButtonVisible = ["yes","true","visible"].includes(appealRaw) ? true : ["no","false","not visible"].includes(appealRaw) ? false : null;
   const groundRaw = (values.get("nsfas_appeal_ground") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_REDUCTION",PARENT_DIED:"PARENT_GUARDIAN_DEATH",GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",SASSA:"SASSA_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY_AFFECTING_STUDIES:"DISABILITY",OTHER:"OTHER"};
+  const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_REDUCTION",PARENT_DIED:"PARENT_GUARDIAN_DEATH",GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",PARENT_GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",SASSA:"SASSA_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY_AFFECTING_STUDIES:"DISABILITY",DISABILITY_AFFECTS_STUDIES:"DISABILITY",ONE_PARENT_PAYING_AFTER_DIVORCE:"ONE_PARENT_SUPPORT_AFTER_DIVORCE",FEW_TVET_SUBJECTS_LEFT:"TVET_FEW_SUBJECTS_LEFT",COURT_ORDERED_INDEPENDENT:"COURT_DECLARED_INDEPENDENT",OTHER:"OTHER"};
   const appealGround = groundAliases[groundRaw] ?? groundRaw;
   if (!studentCategory || !Number.isInteger(academicYear) || academicYear < 2020 || academicYear > 2100 ||
       !portalStatus || !validText(reason,500) || !receivedDate || appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround)) return null;
