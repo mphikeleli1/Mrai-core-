@@ -229,6 +229,7 @@ CREATE TABLE channel_routes (
   route_ciphertext BLOB NOT NULL,
   route_hash TEXT NOT NULL,
   route_version INTEGER NOT NULL CHECK (route_version > 0),
+  provisioning_event_id TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,
   revoked_at TEXT,
   PRIMARY KEY (identity_id, channel, provider_account_id)
