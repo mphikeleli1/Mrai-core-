@@ -56,9 +56,27 @@ const validText = (v, max = 500) => typeof v === "string" && v.trim().length > 0
 function validDate(v) { return typeof v === "string" && !Number.isNaN(Date.parse(v)); }
 function addCalendarDays(iso, days) {
   const date = new Date(iso);
+  date.setUTCHours(23,59,59,999);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString();
 }
+const EVIDENCE_BY_GROUND = Object.freeze({
+  HOUSEHOLD_INCOME_DROPPED: ["latest-SARS-ITA34"],
+  PARENT_OR_GUARDIAN_DIED: ["death-certificate"],
+  CHILD_HEADED_HOUSEHOLD: ["NSFAS-vulnerable-child-form"],
+  SASSA_GRANT_RECIPIENT: ["latest-SARS-ITA34"],
+  COURT_DECLARED_INDEPENDENT: ["court-order-declaring-independence"],
+  ONE_PARENT_PAYS_AFTER_DIVORCE: ["divorce-decree-showing-one-parent-responsibility"],
+  N_PLUS_RULE: ["institution-completed-and-signed-propensity-form"],
+  SERIOUS_ILLNESS: ["official-medical-evidence-covering-at-least-two-months"],
+  GAVE_BIRTH_DURING_TERM: ["official-proof-of-childbirth"],
+  DISABILITY_AFFECTED_STUDIES: ["official-disability-and-academic-impact-evidence"],
+  VIOLENT_CRIME: ["official-crime-and-academic-impact-evidence"],
+  FEW_TVET_SUBJECTS_LEFT: ["college-confirmation-and-propensity-evidence"],
+  INCORRECT_ACADEMIC_RESULTS: ["official-institutional-academic-record"]
+});
+const NOT_APPEALABLE = new Set(["UNFUNDED_QUALIFICATION","N_PLUS_LIMIT_REACHED","GAP_YEAR_PREVIOUSLY_DECLINED","NSFAS_LOAN_DEFAULTER","REGISTRATION_RECORD_ERROR"]);
+
 
 /**
  * Returns routing guidance only. appealButtonVisible must come from the
@@ -90,6 +108,12 @@ export function assessNsfasFundingCase(input) {
       explanation: "A funding interruption alone is not enough to determine whether an appeal is available. Get the exact status, reason and notice date." };
   }
 
+  const disqualifier = typeof input.disqualifier === "string" ? input.disqualifier.trim().toUpperCase() : null;
+  if (disqualifier && NOT_APPEALABLE.has(disqualifier)) {
+    return { ok: true, route: disqualifier === "REGISTRATION_RECORD_ERROR" ? "CONTACT_INSTITUTION_FINANCIAL_AID" : "APPEAL_NOT_AVAILABLE_UNDER_CURRENT_RULES",
+      appeal: "NOT_AVAILABLE", disqualifier, sideEffects: false,
+      explanation: "The current NSFAS guidance says this situation is not eligible for an ordinary appeal. Check the institution or NSFAS for the correct route." };
+  }
   const category = input.studentCategory ?? "UNKNOWN";
   const academicYear = input.academicYear;
   const outcomeReceivedAt = input.outcomeReceivedAt;
@@ -114,15 +138,16 @@ export function assessNsfasFundingCase(input) {
 
   let windowDays = null;
   if (academicYear === 2027 && category === "NEW_APPLICANT") windowDays = 15;
+  if (academicYear === 2027 && ["CONTINUING_UNIVERSITY","CONTINUING_TVET"].includes(category)) windowDays = 30;
   const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.filter(v => validText(v, 300)) : [];
-  const evidenceRequired = ground === "N_PLUS_RULE" ? ["institution-completed-and-signed-propensity-form"] : ["documents-matched-to-the-specific-appeal-ground"];
-  // Continuing-student windows vary by notice and academic cycle; never guess a fixed window.
-  // A confirmed category and visible portal appeal option may still support preparing a
-  // student-reviewed draft, but the deadline must be verified before any submission.
+  const evidenceRequired = EVIDENCE_BY_GROUND[ground] ?? ["official-document-matched-to-the-specific-appeal-ground"];
+  const suppliedEvidenceTypes = Array.isArray(input.evidenceTypes) ? input.evidenceTypes.filter(v => validText(v, 120)) : [];
+  const missingEvidence = evidenceRequired.filter(required => !suppliedEvidenceTypes.includes(required));
   if (windowDays === null) {
     return { ok: true, route: "VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE", appeal: "POTENTIALLY_AVAILABLE",
-      evidenceRequired, evidenceProvidedCount: evidenceRefs.length, sideEffects: false,
-      explanation: "A draft can be prepared for your review, but the applicable deadline must be confirmed for your student category and funding year before submission." };
+      evidenceRequired, missingEvidence, evidenceComplete: missingEvidence.length === 0,
+      evidenceProvidedCount: evidenceRefs.length, sideEffects: false,
+      explanation: "The appeal can be prepared as a draft, but the deadline for this funding year and student category must be checked against the current official notice before submission." };
   }
   const deadlineAt = addCalendarDays(outcomeReceivedAt, windowDays);
   const now = validDate(input.checkedAt) ? new Date(input.checkedAt) : null;
