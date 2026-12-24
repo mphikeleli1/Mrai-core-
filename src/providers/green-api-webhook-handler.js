@@ -64,7 +64,7 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
    const content=textFromMessage(message);
    const chatId=payload.senderData?.chatId;
    const sender=payload.senderData?.sender;
-   if(!valid(payload.idMessage)||!valid(chatId,160)||!chatId.endsWith("@c.us")||!valid(sender,160)||typeof content!=="string"||content.trim().length===0||content.length>12000)return {outcome:"unsupported_inbound"};
+   if(!valid(payload.idMessage)||!valid(chatId,160)||!chatId.endsWith("@c.us")||!valid(sender,160)||sender!==chatId||typeof content!=="string"||content.trim().length===0||content.length>12000)return {outcome:"unsupported_inbound"};
    const receivedAt=clock.now();if(!validTime(receivedAt))return {outcome:"unavailable",code:"CLOCK_UNAVAILABLE"};
    let eventId;try{eventId=eventIdFactory.create();}catch{return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};}
    if(!valid(eventId))return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};
