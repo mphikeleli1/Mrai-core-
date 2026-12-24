@@ -25,7 +25,8 @@ function harness({
   requestContext = [],
   intakeResult = null,
   approvalService = null,
-  consentService = null
+  consentService = null,
+  replyComposer = null
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
@@ -94,7 +95,7 @@ function harness({
         };
       }
     },
-    replyComposer: {
+    replyComposer: replyComposer ?? {
       async compose(input) {
         calls.replyInput = input;
         return ["I have understood your request."];
@@ -437,6 +438,15 @@ test("malformed reserved consent selections fail closed instead of falling throu
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant",stanzaId:"prompt-3"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.code,"STRUCTURED_EVENT_UNVERIFIED");
  assert.equal(approvals,0);
+});
+
+
+test("Core durably encrypts validated interactive choices in its normal outbox",async()=>{
+ const replyComposer={async compose(){return [{body:"May I save this private case?",buttons:[{type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}]}];}};
+ const {core,calls}=harness({replyComposer});
+ const result=await core.handle({...base,eventType:"text",content:"Help me with NSFAS"});
+ assert.equal(result.replyQueued,true);
+ assert.deepEqual(calls.sealed[0],{body:"May I save this private case?",buttons:[{type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}]});
 });
 
 test("preserves an NSFAS domain hint through the shared Core reply path",async()=>{
