@@ -30,7 +30,7 @@ function inspect(agentId,records,knowledge,now){
   }
  }
  if(agentId==="professional-research"){
-  for(const k of knowledge)add("VERIFIED_KNOWLEDGE","INFO",k.title+" — "+k.lesson,"Check the cited source and its freshness before relying on it.",null);
+  for(const k of knowledge)out.push({code:"VERIFIED_KNOWLEDGE",severity:"INFO",message:k.title+" — "+k.lesson,nextStep:"Check the cited source and its freshness before relying on it.",source:{knowledgeId:k.knowledgeId,sourceRef:k.sourceRef,version:k.version}});
   if(!knowledge.length)add("NO_VERIFIED_KNOWLEDGE","INFO","No matching independently verified shared knowledge is available.","Research from an authoritative source and submit any reusable lesson for review.",null);
  }
  if(agentId==="professional-quality"){
@@ -96,5 +96,5 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
   findings.sort((a,b)=>(severity[a.severity]??9)-(severity[b.severity]??9)||a.code.localeCompare(b.code));
   return{ok:true,report:{agent:{id:agent.id,domain:agent.domain,purpose:agent.purpose},generatedAt:new Date(now).toISOString(),summary:summarize(listed.records),findings},readOnly:true,sideEffects:false,requiresHumanOwner:true};
  }
- return Object.freeze({listAgents(){return AGENTS.map(x=>({...x}));},run,getAllForDomain:async({actorId,domain})=>{if(!DOMAINS.includes(domain))return{ok:false,code:"AGENT_DOMAIN_INVALID"};const agents=AGENTS.filter(x=>x.domain===domain);const results=[];for(const a of agents)results.push(await run({actorId,agentId:a.id}));return{ok:results.every(x=>x.ok),domain,results,readOnly:true,sideEffects:false};}});
+ return Object.freeze({listAgents(){return AGENTS.map(x=>({...x}));},run,getAllForDomain:async({actorId,domain,jurisdiction})=>{if(!DOMAINS.includes(domain))return{ok:false,code:"AGENT_DOMAIN_INVALID"};const agents=AGENTS.filter(x=>x.domain===domain);const results=[];for(const a of agents)results.push(await run({actorId,agentId:a.id,jurisdiction}));return{ok:results.every(x=>x.ok),domain,results,readOnly:true,sideEffects:false};}});
 }
