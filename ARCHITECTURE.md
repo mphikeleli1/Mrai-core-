@@ -87,7 +87,7 @@ Every operation has a stable idempotency key scoped to the provider and action. 
 - `SUCCEEDED` requires authoritative provider verification.
 - `FAILED` requires definitive evidence that the provider did not complete the operation.
 - Timeout, worker crash, malformed response, or uncertain acknowledgement becomes `UNKNOWN`.
-- `UNKNOWN` is reconciled by provider lookup before any retry.
+- `UNKNOWN` is reconciled by provider lookup before any retry. The provider-neutral outbox dispatcher sends only encrypted replies already persisted by Core, requires VERIFIED provider readiness, and records accepted acknowledgements as SENT. It records transport ambiguity as UNKNOWN and definitive pre-send failure as FAILED; it never retries UNKNOWN automatically.
 - Retry is allowed only when the adapter proves no effect occurred or supports provider-enforced idempotency with a verified lookup contract.
 - Recovery uses expiring ownership leases and fencing tokens; stale workers cannot finalise newer claims.
 
