@@ -98,7 +98,10 @@ export function createWhatsAppCloudDeliveryPort({
       if (!valid(idempotencyKey, 512)) return { outcome: "inconclusive" };
       let evidence;
       try {
-        evidence = await deliveryEvidence.findByIdempotencyKey({ idempotencyKey });
+        evidence = await deliveryEvidence.findByIdempotencyKey({
+        idempotencyKey,
+        providerAccountId: phoneNumberId
+      });
       } catch {
         return { outcome: "inconclusive" };
       }
