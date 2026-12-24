@@ -28,8 +28,9 @@ test("research agent only surfaces knowledge returned by verified shared-knowled
  let args;
  const kb={async searchShared(a){args=a;return{ok:true,entries:[{title:"Verified standard",lesson:"Use the current standard.",sourceRef:"official-source",confidence:"HIGH"}]};}};
  const{service}=setup({"professional-work":[]},kb);
- const r=await service.run({actorId:"a1",agentId:"professional-research"});
- assert.equal(r.ok,true);assert.equal(args.domain,"professional-work");
+ assert.equal((await service.run({actorId:"a1",agentId:"professional-research"})).code,"RESEARCH_JURISDICTION_REQUIRED");
+ const r=await service.run({actorId:"a1",agentId:"professional-research",jurisdiction:"ZA"});
+ assert.equal(r.ok,true);assert.equal(args.domain,"professional-work");assert.equal(args.jurisdiction,"ZA");
  assert.equal(r.report.findings[0].code,"VERIFIED_KNOWLEDGE");
  assert.match(r.report.findings[0].message,/Verified standard/);
 });
