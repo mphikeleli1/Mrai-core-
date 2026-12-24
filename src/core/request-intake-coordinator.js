@@ -1,20 +1,32 @@
-import { CORE_INTAKE_CAPABILITY_REF } from "./default-capability-catalogue.js";
-import { createRequestContinuityResolver } from "./request-continuity-resolver.js";
+import {CORE_INTAKE_CAPABILITY_REF} from "./default-capability-catalogue.js";
+import {createRequestContinuityResolver} from "./request-continuity-resolver.js";
 
-/**
- * Shared intake coordinator. It creates a task only for a new/ambiguous request;
- * a validated follow-up resumes the exact owner-scoped task selected from the
- * bounded context supplied to the AI Front Door.
- */
-export function createRequestIntakeCoordinator({taskService,capabilityRegistry,continuityResolver=createRequestContinuityResolver()}){
+function isRecord(value){return value!==null&&typeof value==="object"&&!Array.isArray(value);}
+function validText(value,max=1200){return typeof value==="string"&&value.trim().length>0&&value.length<=max;}
+
+export function createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository,artifactSealer,clock,continuityResolver=createRequestContinuityResolver()}){
  if(!taskService||typeof taskService.create!=="function"||typeof taskService.transition!=="function"||typeof taskService.listResumable!=="function")throw new TypeError("Shared task service with resumable context is required");
  if(!capabilityRegistry||typeof capabilityRegistry.resolveCapability!=="function"||!capabilityRegistry.resolveCapability(CORE_INTAKE_CAPABILITY_REF))throw new TypeError("Core intake capability is not registered");
+ if(!contextRepository||typeof contextRepository.listForOwner!=="function"||typeof contextRepository.getByTask!=="function"||typeof contextRepository.save!=="function")throw new TypeError("Encrypted task context repository is required");
+ if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Task context artifact sealer is required");
+ if(!clock||typeof clock.now!=="function")throw new TypeError("Task context clock is required");
  if(!continuityResolver||typeof continuityResolver.resolve!=="function")throw new TypeError("Request continuity resolver is required");
 
  async function contextFor(actorId){
-  const listed=await taskService.listResumable({actorId,limit:10});
-  if(listed?.outcome!=="listed"||!Array.isArray(listed.tasks))throw new Error("Owner-scoped request context unavailable");
-  return Object.freeze(listed.tasks.map(task=>Object.freeze({taskId:task.taskId,ownerActorId:task.ownerActorId,status:task.status,version:task.version,capabilityRef:task.capabilityRef,updatedAt:task.updatedAt})));
+  const listed=await contextRepository.listForOwner({ownerActorId:actorId,limit:10});
+  const tasks=[];
+  for(const row of listed){
+   if(row.ownerActorId!==actorId)throw new Error("Task context owner mismatch");
+   let goalSummary=null,entities=[];
+   if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
+    const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1"});
+    if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
+    goalSummary=opened.goalSummary;
+    entities=Array.isArray(opened.entities)?opened.entities:[];
+   }
+   tasks.push(Object.freeze({taskId:row.taskId,ownerActorId:row.ownerActorId,status:row.status,version:row.taskVersion,capabilityRef:row.capabilityRef,updatedAt:row.updatedAt,goalSummary,entities:Object.freeze(entities)}));
+  }
+  return Object.freeze(tasks);
  }
 
  async function createIntakeTask(actorId,eventId,needsInput){
@@ -46,7 +58,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
      if(resumed?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:resumed?.code??"REQUEST_RESUME_FAILED"});
      task=resumed.task;
     }
-    if(outcome==="clarification_required"&&task.status==="UNDERSTANDING"){
+    if(outcome==="clarification_required"&&["UNDERSTANDING","PREPARING"].includes(task.status)){
      const waiting=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"NEEDS_INPUT"});
      if(waiting?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:waiting?.code??"INTAKE_TASK_TRANSITION_FAILED"});
      task=waiting.task;
@@ -55,6 +67,15 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    }
    const needsInput=outcome==="clarification_required"||resolved.outcome==="clarification_required";
    return createIntakeTask(actorId,eventId,needsInput);
+  },
+  async recordContext({actorId,taskId,eventId,proposal}){
+   if(!isRecord(proposal)||!validText(proposal.summary))return true;
+   const current=await contextRepository.getByTask({ownerActorId:actorId,taskId});
+   if(!current||current.ownerActorId!==actorId||!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(current.status))return false;
+   const context={goalSummary:proposal.summary.trim(),entities:Array.isArray(proposal.entities)?proposal.entities.slice(0,30):[],clarificationRequired:proposal.clarificationRequired===true};
+   const sealed=await artifactSealer.seal(context,{ownerId:actorId,eventId:taskId,purpose:"task_context:v1"});
+   if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||sealed.ciphertext.byteLength===0||!validText(sealed.hash,256))return false;
+   return contextRepository.save({ownerActorId:actorId,taskId,expectedContextVersion:current.contextVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock.now()})===true;
   }
  });
 }
