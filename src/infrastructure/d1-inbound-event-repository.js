@@ -137,6 +137,19 @@ export function createD1InboundEventRepository(db) {
       ).first() ?? null;
     },
 
+    async expireDispatchLeases({ now }) {
+      if (!validTime(now)) return 0;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='UNKNOWN',dispatch_owner=NULL,lease_expires_at=NULL,updated_at=? " +
+        "WHERE status='DISPATCHING' AND lease_expires_at<=?",
+        [now, now]
+      ).run();
+      if (result?.success === false || !Number.isSafeInteger(result?.meta?.changes)) {
+        throw new Error("D1 expired dispatch lease reconciliation is ambiguous");
+      }
+      return result.meta.changes;
+    },
+
     async markSent({ messageId, workerId, fencingToken, providerMessageId, sentAt }) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
           fencingToken < 1 || !valid(providerMessageId) || !validTime(sentAt)) return false;
