@@ -13,7 +13,7 @@ function harness(){
  };
  const contextRepository={
   async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING","PAUSED"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,threadId:t.threadId,ownerActorId:t.ownerActorId,status:t.status,pausedFromStatus:t.pausedFromStatus??null,taskVersion:t.version,capabilityRef:t.capabilityRef,correlationId:t.correlationId,createdAt:"2026-12-24T09:00:00Z",updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
-  async getByTask({ownerActorId,taskId}){const t=[...tasks.values()].find(x=>x.taskId===taskId&&x.ownerActorId===ownerActorId);return t?{taskId,threadId:t.threadId,ownerActorId,status:t.status,contextVersion:contexts.get(taskId)?.contextVersion??0,lastEventId:contexts.get(taskId)?.lastEventId??null}:null;},
+  async getByTask({ownerActorId,taskId}){const t=[...tasks.values()].find(x=>x.taskId===taskId&&x.ownerActorId===ownerActorId);return t?{taskId,threadId:t.threadId,ownerActorId,status:t.status,contextVersion:contexts.get(taskId)?.contextVersion??0,lastEventId:contexts.get(taskId)?.lastEventId??null,contextCiphertext:contexts.get(taskId)?.contextCiphertext??null,contextHash:contexts.get(taskId)?.contextHash??null}:null;},
   async save(input){contexts.set(input.taskId,{contextCiphertext:input.ciphertext,contextHash:input.hash,contextVersion:(contexts.get(input.taskId)?.contextVersion??0)+1,lastEventId:input.eventId});return true;}
  };
  const artifactSealer={
@@ -98,4 +98,14 @@ test("reprocessing the same inbound event reuses its task",async()=>{
  await coordinator.coordinate({actorId:"actor-1",eventId:"event-7",outcome:"proposal_ready",requestDisposition:"new"});
  const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-7",outcome:"proposal_ready",requestDisposition:"new"});
  assert.equal(result.taskId,"task-event-7");assert.equal(tasks.size,1);assert.deepEqual(transitions,["UNDERSTANDING"]);
+});
+
+test("NSFAS domain and previously collected facts survive later follow-up turns",async()=>{
+ const{coordinator}=harness();
+ const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-nsfas-1",outcome:"clarification_required",requestDisposition:"new"});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-nsfas-1",proposal:{summary:"Help with stopped NSFAS funding",domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_portal_status",value:"REJECTED"},{type:"nsfas_rejection_reason",value:"Academic progression"}]}});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-nsfas-2",proposal:{summary:"Help with stopped NSFAS funding",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]}});
+ const contexts=await coordinator.contextFor("actor-1");
+ assert.equal(contexts[0].domainRef,"nsfas.student-funding-support");
+ assert.deepEqual(contexts[0].entities,[{type:"nsfas_portal_status",value:"REJECTED"},{type:"nsfas_rejection_reason",value:"Academic progression"},{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]);
 });
