@@ -76,6 +76,7 @@ const EVIDENCE_BY_GROUND = Object.freeze({
   INCORRECT_ACADEMIC_RESULTS: ["official-institutional-academic-record"]
 });
 const NOT_APPEALABLE = new Set(["UNFUNDED_QUALIFICATION","N_PLUS_LIMIT_REACHED","GAP_YEAR_PREVIOUSLY_DECLINED","NSFAS_LOAN_DEFAULTER","REGISTRATION_RECORD_ERROR"]);
+const CONTINUING_ONLY_GROUNDS = new Set(["SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS"]);
 
 
 /**
@@ -130,6 +131,10 @@ export function assessNsfasFundingCase(input) {
   if (!ground || !GROUNDS.has(ground)) {
     return { ok: true, route: "IDENTIFY_EXACT_REJECTION_REASON_AND_GROUND", appeal: "POTENTIALLY_AVAILABLE", sideEffects: false,
       explanation: "Match the exact rejection reason to a recognised appeal ground before preparing the student's case." };
+  }
+  if (CONTINUING_ONLY_GROUNDS.has(ground) && !["CONTINUING_UNIVERSITY","CONTINUING_TVET"].includes(category)) {
+    return { ok: true, route: "ACADEMIC_GROUND_NOT_APPLICABLE_TO_NEW_APPLICANT", appeal: "NOT_CONFIRMED", sideEffects: false,
+      explanation: "This academic appeal ground is listed for continuing students. Check the exact rejection reason and available grounds on myNSFAS." };
   }
   if (ground === "OTHER") {
     return { ok: true, route: "CHECK_OFFICIAL_APPEAL_GROUNDS", appeal: "NOT_CONFIRMED", sideEffects: false,
