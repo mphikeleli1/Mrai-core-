@@ -77,12 +77,13 @@ export function createOutboxReconciler({ inboundEvents, deliveryPort, clock }) {
         const reconciledAt = clock.now();
 
         if (result?.outcome === "delivered" &&
-            result.authoritative === true && valid(result.providerMessageId)) {
+            result.authoritative === true && valid(result.providerMessageId) && valid(result.providerAccountId)) {
           const saved = await inboundEvents.markReconciledSent({
             messageId: lease.message_id,
             workerId,
             fencingToken: lease.fencing_token,
             providerMessageId: result.providerMessageId,
+            providerAccountId: result.providerAccountId,
             reconciledAt
           });
           if (saved) {
