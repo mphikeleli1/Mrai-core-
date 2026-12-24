@@ -15,9 +15,11 @@ export function createNsfasCaseService({workRecordService,clock=()=>new Date().t
  return Object.freeze({
   assess:assessNsfasFundingCase,
   async saveCase({actorId,eventId,taskId,caseId,expectedVersion=0,academicYear,studentCategory,portalStatus,reason,noticeDate=null,outcomeReceivedAt=null,appealButtonVisible,appealGround,ownerConfirmed,consentId,purposeHash}){
-   if(![actorId,eventId,taskId,caseId,reason,appealGround,consentId,purposeHash].every(valid)||!Number.isSafeInteger(academicYear)||academicYear<2020||academicYear>2100||!["NEW_APPLICANT","CONTINUING_UNIVERSITY","CONTINUING_TVET","UNKNOWN"].includes(studentCategory)||!valid(portalStatus)||!(noticeDate===null||date(noticeDate))||typeof appealButtonVisible!=="boolean"||ownerConfirmed!==true)return{ok:false,code:"NSFAS_CASE_DETAILS_OR_CONFIRMATION_INVALID"};
+   const rejected=portalStatus==="REJECTED";
+   const appealDetailsValid=rejected?typeof appealButtonVisible==="boolean"&&valid(appealGround):appealButtonVisible===null&&appealGround===null;
+   if(![actorId,eventId,taskId,caseId,reason,consentId,purposeHash].every(valid)||!Number.isSafeInteger(academicYear)||academicYear<2020||academicYear>2100||!["NEW_APPLICANT","CONTINUING_UNIVERSITY","CONTINUING_TVET","UNKNOWN"].includes(studentCategory)||!valid(portalStatus)||!(noticeDate===null||date(noticeDate))||!appealDetailsValid||ownerConfirmed!==true)return{ok:false,code:"NSFAS_CASE_DETAILS_OR_CONFIRMATION_INVALID"};
    if(outcomeReceivedAt!==null&&!date(outcomeReceivedAt))return{ok:false,code:"NSFAS_OUTCOME_DATE_INVALID"};
-   const record={schema:"nsfas-case:v1",academicYear,studentCategory,portalStatus:portalStatus.trim(),reason:reason.trim(),noticeDate,outcomeReceivedAt,appealButtonVisible,appealGround:appealGround.trim(),caseStatus:"OPEN",confirmed:true,updatedAt:clock()};
+   const record={schema:"nsfas-case:v1",academicYear,studentCategory,portalStatus:portalStatus.trim(),reason:reason.trim(),noticeDate,outcomeReceivedAt,appealButtonVisible:rejected?appealButtonVisible:null,appealGround:rejected?appealGround.trim():null,caseStatus:"OPEN",confirmed:true,updatedAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId,expectedVersion,record,consentAuthorization:{scope:"nsfas:case:write",taskId,consentId,purposeHash}});
   },
   async addEvidenceReference({actorId,eventId,taskId,caseId,evidenceId,expectedVersion=0,vaultItemRef,evidenceType,description,ownerConfirmed,consentId,purposeHash}){
