@@ -112,7 +112,9 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.equal(calls.claims.length, 1);
   assert.equal(calls.claims[0].providerEventId, base.providerEventId);
   assert.equal(calls.interpretations.length, 1);
-  assert.equal(calls.interpretations[0].actorId, "actor-1");\n  assert.equal(calls.contextActorId, "actor-1");\n  assert.deepEqual(calls.interpretations[0].requestContext, []);
+  assert.equal(calls.interpretations[0].actorId, "actor-1");
+  assert.equal(calls.contextActorId, "actor-1");
+  assert.deepEqual(calls.interpretations[0].requestContext, []);
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.queued.length, 1);
   assert.equal(calls.taskCoordinates.length, 1);
