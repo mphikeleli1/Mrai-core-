@@ -8,3 +8,15 @@ test("finish requires the current fencing token and persists verified evidence a
 test("uncertain outcomes clear the lease but retain UNKNOWN",async()=>{const{repository,batches}=harness();assert.equal(await repository.finish({intentId:"intent-1",workerId:"worker-1",fencingToken:1,outcome:"UNKNOWN",now:"2026-12-24T06:00:10.000Z",eventId:"event-3"}),true);assert.match(batches[0][0].sql,/lease_owner=NULL/);assert.match(batches[0][0].sql,/status=\?/);});
 test("rejects invalid lease and fencing requests",async()=>{const{repository,batches}=harness();assert.equal(await repository.claim({intentId:"i",workerId:"w",now:"bad",leaseExpiresAt:"also-bad",eventId:"e"}),null);assert.equal(await repository.finish({intentId:"i",workerId:"w",fencingToken:0,outcome:"VERIFIED",now:"2026-12-24T06:00:00.000Z",eventId:"e"}),false);assert.equal(batches.length,0);});
 test("requires a D1 batch binding",()=>assert.throws(()=>createD1ExecutionRepository({prepare(){}}),/Cloudflare D1/));
+
+test("expired dispatch leases are atomically moved to UNKNOWN",async()=>{
+ const{repository,batches,queries}=harness();
+ const rows=await repository.listExpiredDispatching({now:"2026-12-24T06:01:00.000Z",limit:10});
+ assert.equal(rows[0].intent_id,"intent-1");
+ assert.match(queries[0].sql,/lease_expires_at<=\?/);
+ assert.equal(await repository.recoverExpired({intentId:"intent-1",now:"2026-12-24T06:01:00.000Z",eventId:"event-expired"}),true);
+ assert.equal(batches[0].length,3);
+ assert.match(batches[0][0].sql,/status='UNKNOWN'/);
+ assert.match(batches[0][1].sql,/status='EXECUTING'/);
+ assert.match(batches[0][2].sql,/TASK_EXECUTION_LEASE_EXPIRED/);
+});
