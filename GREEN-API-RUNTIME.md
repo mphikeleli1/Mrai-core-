@@ -46,7 +46,7 @@ A Cloudflare Cron Trigger still needs to be configured to invoke the scheduled h
 - No runtime secrets or Cloudflare bindings have been created or changed by this work.
 - The Core schema has been edited in source only; it has not been applied to any D1 database.
 - No deployment or live Green API webhook setting has been changed.
-- The outbox is durably composed, but the complete recipient-route resolver and scheduled delivery dispatcher are not yet wired into the Worker. A queued reply is not proof that a user received it.
+- Encrypted route resolution, the scheduled dispatcher and UNKNOWN reconciler are composed into the Worker. However, the Cron Trigger and verified identity-enrolment flow that provisions routes are not configured, so a queued reply is not proof that a user received it.
 - Identity enrollment, secure PIN setup, consent lifecycle and account recovery are not yet implemented.
 - Voice, image, document and audio payloads remain unsupported by this initial text ingress.
 - All tests are authored but have not been executed in a full Node/D1/Cloudflare runtime.
