@@ -525,7 +525,7 @@ test("appeal-preparation permission asks for the student's own account before dr
  const {core,calls}=harness({requestContext:nsfasContext,consentService});
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:appeal-request",stanzaId:"appeal-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"nsfas_appeal_preparation_allowed");
- assert.match(calls.sealed.at(-1),"In your own words, what happened");
+ assert.match(calls.sealed.at(-1).body,"In your own words, what happened");
 });
 test("Core creates an NSFAS draft only after exact task-bound appeal consent and both student-authored fields",async()=>{
  const hash="sha256:"+"a".repeat(64);let draftInput;
@@ -541,5 +541,5 @@ test("Core creates an NSFAS draft only after exact task-bound appeal consent and
  assert.equal(draftInput.requestedOutcome,"Please correct the results and reassess my funding.");
  assert.equal(draftInput.consentId,"consent:appeal-1");
  assert.deepEqual(draftInput.evidenceRefs,[]);
- assert.match(calls.sealed.at(-1)[0],"Nothing has been submitted");
+ assert.match(calls.sealed.at(-1).body,"Nothing has been submitted");
 });
