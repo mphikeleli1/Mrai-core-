@@ -372,8 +372,6 @@ export function createCore({
                 : (await requestIntakeCoordinator.contextFor(identity.actorId)).find(task => task.taskId === intake.taskId);
             } catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
             if (activeTask?.domainRef !== "nsfas.student-funding-support") activeTask = null;
-            const entities = activeTask?.entities ?? proposal.entities;
-            const details = nsfasDetails(entities);
             const activeEntities = activeTask?.entities ?? [];
             const details = nsfasDetails(activeEntities);
             const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
