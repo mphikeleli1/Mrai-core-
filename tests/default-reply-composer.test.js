@@ -31,13 +31,36 @@ test("unrecognized result gets a safe plain-language clarification",async()=>{
 test("NSFAS intake asks for the first missing fact one question at a time",async()=>{
  const composer=createDefaultReplyComposer();
  const first=await composer.compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities:[]}}});
- assert.equal(first[0],"What exact status does your myNSFAS account show?");
+ assert.equal(first[0],"Are you a new NSFAS applicant, or are you a continuing university or TVET student?");
  const second=await composer.compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},{type:"nsfas_portal_status",value:"FUNDING_STOPPED"}]}}});
- assert.equal(second[0],"What reason does myNSFAS give for stopping or rejecting the funding?");
+ assert.equal(second[0],"Which academic funding year is this about?");
 });
 test("NSFAS intake asks permission before any case is saved",async()=>{
  const entities=[["nsfas_student_category","CONTINUING_UNIVERSITY"],["nsfas_academic_year","2027"],["nsfas_portal_status","REJECTED"],["nsfas_rejection_reason","Academic progression"],["nsfas_outcome_received_date","2026-12-20"],["nsfas_appeal_option_visible","yes"],["nsfas_appeal_ground","Incorrect academic results"]].map(([type,value])=>({type,value}));
  const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
  assert.match(replies[0],/May I save them in a private NSFAS case/);
  assert.match(replies[0],/Nothing has been saved yet/);
+});
+
+test("stopped funding does not ask rejection-only appeal questions",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"},
+  {type:"nsfas_rejection_reason",value:"January funding was stopped"},
+  {type:"nsfas_outcome_received_date",value:"2026-12-20"}
+ ];
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ assert.match(replies[0],/May I save them in a private NSFAS case/);
+ assert.doesNotMatch(replies[0],/option to appeal|what do you believe NSFAS got wrong/i);
+});
+test("rejected funding asks about portal appeal option before appeal ground",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"REJECTED"},
+  {type:"nsfas_rejection_reason",value:"Academic progression"}
+ ];
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ assert.equal(replies[0],"When did you receive the message or notice about this outcome?");
 });
