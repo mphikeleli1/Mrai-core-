@@ -18,7 +18,7 @@ export function createD1TaskContextRepository(db){
  return Object.freeze({
   async listForOwner({ownerActorId,limit=10}){
    if(!valid(ownerActorId)||!Number.isSafeInteger(limit)||limit<1||limit>10)throw new TypeError("Invalid owner-scoped context query");
-   const result=await db.prepare("SELECT t.task_id,t.owner_actor_id,t.status,t.version,t.capability_ref,t.correlation_id,t.created_at,t.updated_at,c.context_ciphertext,c.context_hash,c.context_version,c.last_event_id,c.updated_at AS context_updated_at FROM tasks t JOIN request_threads rt ON rt.thread_id=t.thread_id AND rt.owner_actor_id=t.owner_actor_id AND rt.status='OPEN' LEFT JOIN task_contexts c ON c.task_id=t.task_id AND c.owner_actor_id=t.owner_actor_id WHERE t.owner_actor_id=? AND t.status IN ('NEEDS_INPUT','UNDERSTANDING','PREPARING') ORDER BY COALESCE(c.updated_at,t.updated_at) DESC,t.task_id LIMIT ?").bind(ownerActorId,limit).all();
+   const result=await db.prepare("SELECT t.task_id,t.thread_id,t.owner_actor_id,t.status,t.version,t.capability_ref,t.correlation_id,t.created_at,t.updated_at,c.context_ciphertext,c.context_hash,c.context_version,c.last_event_id,c.updated_at AS context_updated_at FROM tasks t JOIN request_threads rt ON rt.thread_id=t.thread_id AND rt.owner_actor_id=t.owner_actor_id AND rt.status='OPEN' LEFT JOIN task_contexts c ON c.task_id=t.task_id AND c.owner_actor_id=t.owner_actor_id WHERE t.owner_actor_id=? AND t.status IN ('NEEDS_INPUT','UNDERSTANDING','PREPARING') ORDER BY COALESCE(c.updated_at,t.updated_at) DESC,t.task_id LIMIT ?").bind(ownerActorId,limit).all();
    if(result?.success===false||!Array.isArray(result?.results))throw new Error("D1 task context query failed or was ambiguous");
    return result.results.map(mapRow);
   },
