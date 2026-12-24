@@ -3,7 +3,7 @@ const validText = (v,max=240) => typeof v === "string" && v.trim().length > 0 &&
 const safeInt = v => Number.isSafeInteger(v) && v >= 0;
 export const TRADES_OS_RECORD_TYPES = Object.freeze([
   "trade-business-profile","trade-customer","trade-site","trade-job","trade-work-order",
-  "trade-boq","trade-quote","trade-variation","trade-invoice","trade-payment",
+  "trade-boq","trade-quote","trade-variation","trade-procurement","trade-invoice","trade-payment",
   "trade-compliance-check","trade-inspection","trade-completion","trade-dispute"
 ]);
 export const TRADES_OS_CAPABILITIES = Object.freeze([
