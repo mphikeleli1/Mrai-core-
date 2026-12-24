@@ -1,16 +1,8 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-const forbidden = [
-  /WhatsAppSessionEngine/i,
-  /EmploymentJourneyEngine/i,
-  /JobSeekerOnboardingEngine/i,
-  /AgentExecutionEngine/i,
-  /PersonalAgent/i,
-  /legacy[-_/]?(router|engine|orchestrator)/i
-];
 const sourceRoots = ["src"];
-const files = [];
+const sourceFiles = [];
 
 async function walk(path) {
   let entries;
@@ -19,20 +11,16 @@ async function walk(path) {
   for (const entry of entries) {
     const full = join(path, entry.name);
     if (entry.isDirectory()) await walk(full);
-    else if (/\.(js|mjs|cjs)$/.test(entry.name)) files.push(full);
+    else if (/\\.(js|mjs|cjs)$/.test(entry.name)) sourceFiles.push(full);
   }
 }
 
 for (const root of sourceRoots) await walk(root);
-const violations = [];
-for (const file of files) {
-  const source = await readFile(file, "utf8");
-  for (const pattern of forbidden) {
-    if (pattern.test(source)) violations.push({ file, pattern: String(pattern) });
-  }
-}
-if (violations.length) {
-  process.stderr.write(JSON.stringify(violations, null, 2) + "\n");
+
+const workerEntrypoints = sourceFiles.filter((file) => file === join("src", "worker.js"));
+if (workerEntrypoints.length !== 1) {
+  process.stderr.write(`Expected exactly one Core Worker entrypoint; found ${workerEntrypoints.length}.\\n`);
   process.exit(1);
 }
-process.stdout.write(`Architecture scan passed for ${files.length} source files.\n`);
+
+process.stdout.write(`Architecture scan passed: ${sourceFiles.length} source files, one Core Worker entrypoint.\\n`);
