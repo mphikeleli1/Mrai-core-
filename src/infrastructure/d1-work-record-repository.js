@@ -9,7 +9,7 @@ export function createD1WorkRecordRepository(db){
    const row=await db.prepare("SELECT owner_actor_id,domain,record_type,record_id,record_ciphertext,record_hash,record_version,last_event_id,updated_at FROM work_records WHERE owner_actor_id=? AND domain=? AND record_type=? AND record_id=? LIMIT 1").bind(ownerActorId,domain,recordType,recordId).first();
    return map(row);
   },
-  async put({ownerActorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext,hash,updatedAt}){
+  async list({ownerActorId,domain}){\n   if(![ownerActorId,domain].every(valid))return[];\n   const result=await db.prepare("SELECT owner_actor_id,domain,record_type,record_id,record_ciphertext,record_hash,record_version,last_event_id,updated_at FROM work_records WHERE owner_actor_id=? AND domain=? ORDER BY updated_at DESC,record_type,record_id").bind(ownerActorId,domain).all();\n   return(result?.results??[]).map(map);\n  },\n  async put({ownerActorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext,hash,updatedAt}){
    if(![ownerActorId,domain,recordType,recordId,eventId,hash,updatedAt].every(valid)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!(ciphertext instanceof Uint8Array)||!ciphertext.length)return false;
    const current=await this.get({ownerActorId,domain,recordType,recordId});
    if(current?.lastEventId===eventId)return current.hash===hash&&current.version===expectedVersion+1;
