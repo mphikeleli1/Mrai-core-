@@ -19,7 +19,7 @@ Early foundation. No production deployment, production database connection, migr
 - Personal documents and secrets stay behind an encrypted, owner-scoped Vault boundary.
 - All implementation and validation are maintained within this repository and its approved product requirements.
 
-## Development rule
+## User experience rule\n\nEvery user-facing surface follows [the platform-wide plain-language standard](PLAIN-LANGUAGE-STANDARD.md): users speak naturally; internal complexity stays invisible.\n\n## Development rule
 
 Build from the approved product requirements, independently implemented Core contracts, and current authoritative provider documentation. Every rule and integration must carry its own evidence and readiness status.
 
