@@ -118,7 +118,7 @@ test("payment reconciliation distinguishes owner reports from verified funds",as
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"OWNER_REPORTED"}});
  let result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
  assert.equal(result.status,"SETTLED_REPORTED");assert.equal(result.independentlyVerifiedPaidMinor,0);assert.equal(result.outstandingMinor,0);
- workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",version:2,record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"BANK_VERIFIED",evidenceRef:"bank-proof"}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",version:2,record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"BANK_VERIFIED",evidenceRef:"bank-proof",verificationSource:"bank",verifiedAt:"2026-12-24T11:00:00Z"}});
  result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
  assert.equal(result.status,"SETTLED_VERIFIED");assert.equal(result.independentlyVerifiedPaidMinor,1000);
 });
@@ -149,4 +149,18 @@ test("trade job cannot enter customer acceptance without verified passed inspect
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"IN_PROGRESS",customerRef:"c1",siteRef:"s1"}});
  const result=await workflows.trades.transitionJob({actorId:"a1",eventId:"e1",jobId:"j1",expectedVersion:1,nextStatus:"AWAITING_ACCEPTANCE",evidenceRefs:["inspection-photo"]});
  assert.equal(result.code,"INSPECTION_NOT_PASSED");
+});
+
+test("payment reconciliation rejects reused verified evidence",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1",record:{currency:"ZAR",totalMinor:2000}});
+ for(const id of ["p1","p2"])workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:id,record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"BANK_VERIFIED",evidenceRef:"same-bank-proof",verificationSource:"bank",verifiedAt:"2026-12-24T11:00:00Z"}});
+ assert.equal((await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"})).code,"PAYMENT_EVIDENCE_DUPLICATED");
+});
+test("payment reconciliation exposes overpayment instead of hiding it",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1",record:{currency:"ZAR",totalMinor:1000}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1500,status:"OWNER_REPORTED"}});
+ const result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
+ assert.equal(result.overpaidMinor,500);assert.equal(result.outstandingMinor,0);
 });
