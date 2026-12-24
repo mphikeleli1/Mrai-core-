@@ -23,18 +23,58 @@ CREATE TABLE inbound_events (
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
   received_at TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','COMPLETED','FAILED','UNKNOWN')),
+  status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','RESPONSE_PENDING','COMPLETED','FAILED','UNKNOWN')),
   outcome_code TEXT,
+  result_ciphertext BLOB,
+  result_hash TEXT,
+  processing_owner TEXT,
+  fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+  lease_expires_at TEXT,
   completed_at TEXT,
   UNIQUE(channel, provider_event_id),
   CHECK (
     (status = 'COMPLETED' AND completed_at IS NOT NULL AND outcome_code IS NOT NULL)
     OR
     (status <> 'COMPLETED' AND completed_at IS NULL)
-  )
+  ),
+  CHECK (
+    (status = 'PROCESSING' AND processing_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0)
+    OR
+    (status <> 'PROCESSING')
+  ),
+  CHECK ((result_ciphertext IS NULL AND result_hash IS NULL) OR (result_ciphertext IS NOT NULL AND result_hash IS NOT NULL))
 );
 
-CREATE INDEX inbound_events_recovery ON inbound_events(status, received_at);
+CREATE INDEX inbound_events_recovery ON inbound_events(status, lease_expires_at, received_at);
+
+CREATE TABLE outbound_messages (
+  message_id TEXT PRIMARY KEY,
+  inbound_event_id TEXT NOT NULL REFERENCES inbound_events(event_id),
+  response_index INTEGER NOT NULL CHECK (response_index >= 0),
+  channel TEXT NOT NULL,
+  recipient_identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  payload_ciphertext BLOB NOT NULL,
+  payload_hash TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL CHECK (status IN ('READY','DISPATCHING','SENT','UNKNOWN','FAILED')),
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  dispatch_owner TEXT,
+  fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+  lease_expires_at TEXT,
+  provider_message_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  sent_at TEXT,
+  UNIQUE(inbound_event_id, response_index),
+  CHECK (
+    (status = 'DISPATCHING' AND dispatch_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0)
+    OR status <> 'DISPATCHING'
+  ),
+  CHECK ((status = 'SENT' AND sent_at IS NOT NULL) OR (status <> 'SENT' AND sent_at IS NULL))
+);
+
+CREATE INDEX outbound_messages_dispatch ON outbound_messages(status, lease_expires_at, created_at);
+CREATE INDEX outbound_messages_event ON outbound_messages(inbound_event_id, response_index);
 
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
