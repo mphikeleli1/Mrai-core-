@@ -182,7 +182,7 @@ export function createCore({
       return reject("PERSISTED_INTERPRETATION_INVALID");
     }
     try {
-      const queued = await queueReplies({ eventId: stored.event_id, identity, result });
+      const queued = await queueReplies({ eventId: stored.event_id, identity, result, repliesOverride: Array.isArray(result.replyOverride) ? result.replyOverride : null });
       return Object.freeze({
         outcome: result.outcome,
         replyQueued: queued > 0,
@@ -381,6 +381,7 @@ export function createCore({
           }
         }
 
+        if (directReplies) result = { ...result, replyOverride: directReplies };
         let sealed;
         try { sealed = await artifactSealer.seal(result, {ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
         catch { return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE"); }
