@@ -14,7 +14,7 @@ function harness({grant=true,fetchImpl}={}){
  });
  return{service,calls};
 }
-const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
+const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
 
 test("checks exact task consent before downloading and stores through shared Vault",async()=>{
  const h=harness();const result=await h.service.ingest(input);
@@ -29,7 +29,7 @@ test("does not download or store without exact active task consent",async()=>{
  assert.equal(result.code,"MEDIA_EXACT_TASK_CONSENT_REQUIRED");assert.equal(h.calls.length,1);
 });
 test("rejects untrusted URLs, redirects, mismatched MIME and oversized media",async()=>{
- const bad=harness();assert.equal((await bad.service.ingest({...input,downloadUrl:"http://127.0.0.1/private"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ const bad=harness();assert.equal((await bad.service.ingest({...input,downloadUrl:"http://127.0.0.1/private"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://evil.api.greenapi.com/waInstance1/downloadFile/x"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://api.greenapi.com/waInstance1/downloadFile/x?redirect=https://evil.test"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://sw-media.storage.greenapi.net/123/file.pdf"})).code,"MEDIA_DOWNLOAD_UNAVAILABLE");
  const redirect=harness({fetchImpl:async()=>new Response(null,{status:302,headers:{location:"https://api.greenapi.com/elsewhere"}})});
  assert.equal((await redirect.service.ingest(input)).code,"MEDIA_REDIRECT_REJECTED");
  const mismatch=harness({fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"image/png"}})});
