@@ -21,7 +21,7 @@ export function createIdentityAccountService({repository,secureInteractionVerifi
  }
  async function hashPin(pin){
   if(typeof pin!=="string"||!PIN_PATTERN.test(pin))return null;
-  try{const value=await pinHasher.hash(pin,{algorithm:"argon2id"});return typeof value==="string"&&value.length>=20&&value.length<=1024?value:null;}catch{return null;}
+  try{const value=await pinHasher.hash(pin,{algorithm:"argon2id"});return typeof value==="string"&&value.startsWith("$argon2id$")&&value.length>=20&&value.length<=1024?value:null;}catch{return null;}
  }
  return Object.freeze({
   async enrol(envelope){
@@ -34,7 +34,7 @@ export function createIdentityAccountService({repository,secureInteractionVerifi
   },
   async setPin(envelope){
    const claims=await claimsFor(envelope,"PIN_SETUP");
-   if(!claims||typeof claims.pin!=="string"||!validText(claims.challengeId))return Object.freeze({outcome:"rejected",code:"SECURE_PIN_SETUP_REQUIRED"});
+   if(!claims||typeof claims.pin!=="string"||claims.pin!==claims.pinConfirmation||!validText(claims.challengeId))return Object.freeze({outcome:"rejected",code:"SECURE_PIN_SETUP_REQUIRED"});
    const pinHash=await hashPin(claims.pin);if(!pinHash)return Object.freeze({outcome:"rejected",code:"PIN_FORMAT_INVALID"});
    let now;try{now=clock.now();}catch{return Object.freeze({outcome:"unavailable",code:"CLOCK_UNAVAILABLE"});}
    if(!validTime(now))return Object.freeze({outcome:"unavailable",code:"CLOCK_UNAVAILABLE"});
@@ -62,7 +62,7 @@ export function createIdentityAccountService({repository,secureInteractionVerifi
   },
   async recoverPin(envelope){
    const claims=await claimsFor(envelope,"PIN_RECOVERY");
-   if(!claims||claims.recoveryVerified!==true||typeof claims.pin!=="string"||!validText(claims.challengeId))return Object.freeze({outcome:"rejected",code:"VERIFIED_RECOVERY_REQUIRED"});
+   if(!claims||claims.recoveryVerified!==true||typeof claims.pin!=="string"||claims.pin!==claims.pinConfirmation||!validText(claims.challengeId))return Object.freeze({outcome:"rejected",code:"VERIFIED_RECOVERY_REQUIRED"});
    const pinHash=await hashPin(claims.pin);if(!pinHash)return Object.freeze({outcome:"rejected",code:"PIN_FORMAT_INVALID"});
    let now;try{now=clock.now();}catch{return Object.freeze({outcome:"unavailable",code:"CLOCK_UNAVAILABLE"});}
    if(!validTime(now))return Object.freeze({outcome:"unavailable",code:"CLOCK_UNAVAILABLE"});

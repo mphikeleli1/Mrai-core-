@@ -24,32 +24,32 @@ test("enrolment requires a verified structured event and creates a pending ident
 });
 test("PIN setup accepts only 6-12 digits and stores only an Argon2id hash",async()=>{
  const{service,credentials}=harness();const enrolled=await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}));const id=enrolled.identityId;
- assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",eventId:"bad-pin"}))).code,"PIN_FORMAT_INVALID");
- const result=await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"123456",eventId:"setup-1"}));
+ assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"bad-pin"}))).code,"PIN_FORMAT_INVALID");
+ const result=await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"123456",pinConfirmation:"123456",eventId:"setup-1"}));
  assert.equal(result.outcome,"pin_configured");assert.equal(credentials.get(id).status,"ACTIVE");assert.equal(credentials.get(id).pinHash,"$argon2id$123456");
 });
 test("ordinary messages cannot verify PIN",async()=>{const{service}=harness();assert.equal((await service.verifyPin({text:"123456"})).code,"SECURE_PIN_VERIFICATION_REQUIRED");});
 test("valid PIN verifies and clears failure counters",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
- await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",eventId:"setup-2"}));
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-2"}));
  const result=await service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"654321",eventId:"verify-1"}));
  assert.equal(result.outcome,"pin_verified");assert.equal(credentials.get(id).failedAttempts,0);
 });
 test("five wrong PIN attempts lock the account for fifteen minutes",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
- await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",eventId:"setup-3"}));
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-3"}));
  let result;for(let i=1;i<=5;i++)result=await service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"000000",eventId:"bad-"+i,challengeId:"challenge-"+i}));
  assert.equal(result.outcome,"locked");assert.equal(Date.parse(result.retryAt)-Date.parse("2026-12-24T12:00:00.000Z"),900000);
 });
 test("recovery requires a separately verified recovery interaction",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
- await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",eventId:"setup-4"}));
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-4"}));
  assert.equal((await service.recoverPin(claim("PIN_RECOVERY",{identityId:id,pin:"123456",eventId:"recovery-bad"}))).code,"VERIFIED_RECOVERY_REQUIRED");
- const result=await service.recoverPin(claim("PIN_RECOVERY",{identityId:id,pin:"123456",recoveryVerified:true,eventId:"recovery-good"}));
+ const result=await service.recoverPin(claim("PIN_RECOVERY",{identityId:id,pin:"123456",pinConfirmation:"123456",recoveryVerified:true,eventId:"recovery-good"}));
  assert.equal(result.outcome,"pin_reset");assert.equal(credentials.get(id).pinHash,"$argon2id$123456");
 });
 test("replayed event IDs cannot repeat a state change",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
- assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",eventId:"setup-once"}))).outcome,"pin_configured");
+ assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-once"}))).outcome,"pin_configured");
  assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",eventId:"setup-once"}))).outcome,"rejected");
 });
