@@ -34,7 +34,7 @@ function nsfasDetails(entities) {
   if (!Array.isArray(entities)) return null;
   const values = new Map(entities.filter(x => isRecord(x) && typeof x.type === "string" && typeof x.value === "string").map(x => [x.type, x.value.trim()]));
   const categoryRaw = (values.get("nsfas_student_category") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET"};
+  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET",UNKNOWN:"UNKNOWN"};
   const studentCategory = categoryAliases[categoryRaw];
   const academicYear = Number(values.get("nsfas_academic_year"));
   const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
