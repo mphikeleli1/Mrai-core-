@@ -42,7 +42,7 @@ test("does not report success when the task CAS updates zero rows",async()=>{
  const next={...task,status:"UNDERSTANDING",version:1};
  const transitionEvent={...event,eventId:"event-2",type:"TASK_STATUS_CHANGED",fromStatus:"RECEIVED",toStatus:"UNDERSTANDING",fromVersion:0,toVersion:1};
  assert.equal(await repository.compareAndSetTask({
-  taskId:task.taskId,ownerActorId:task.ownerActorId,expectedVersion:0,expectedStatus:task.status,
+  taskId:task.taskId,threadId:task.threadId,ownerActorId:task.ownerActorId,expectedVersion:0,expectedStatus:task.status,
   expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,
   expectedCreatedAt:task.createdAt,nextTask:next,event:transitionEvent
  }),false);
