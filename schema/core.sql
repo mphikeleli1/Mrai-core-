@@ -56,7 +56,9 @@ CREATE TABLE inbound_events (
     OR
     (status <> 'PROCESSING')
   ),
-  CHECK ((result_ciphertext IS NULL AND result_hash IS NULL) OR (result_ciphertext IS NOT NULL AND result_hash IS NOT NULL)),\n  CHECK ((thread_id IS NULL AND task_id IS NULL) OR (thread_id IS NOT NULL AND task_id IS NOT NULL)),\n  FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)
+  CHECK ((result_ciphertext IS NULL AND result_hash IS NULL) OR (result_ciphertext IS NOT NULL AND result_hash IS NOT NULL)),
+  CHECK ((thread_id IS NULL AND task_id IS NULL) OR (thread_id IS NOT NULL AND task_id IS NOT NULL)),
+  FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)
 );
 
 CREATE INDEX inbound_events_recovery ON inbound_events(status, lease_expires_at, received_at);
@@ -123,7 +125,8 @@ CREATE TABLE tasks (
   last_event_id TEXT NOT NULL
 );
 
-CREATE UNIQUE INDEX tasks_task_thread ON tasks(task_id, thread_id);\nCREATE INDEX tasks_owner_updated ON tasks(owner_actor_id, updated_at);
+CREATE UNIQUE INDEX tasks_task_thread ON tasks(task_id, thread_id);
+CREATE INDEX tasks_owner_updated ON tasks(owner_actor_id, updated_at);
 CREATE INDEX tasks_status_updated ON tasks(status, updated_at);
 CREATE UNIQUE INDEX tasks_correlation ON tasks(owner_actor_id, correlation_id);
 
