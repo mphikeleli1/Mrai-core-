@@ -5,9 +5,9 @@ function harness({createResult=true,casResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
   async createTask(task,event){if(!createResult||stored.has(task.taskId))return false;stored.set(task.taskId,task);events.push(event);return true;},
-  async compareAndSetTask({taskId,ownerActorId,expectedVersion,nextTask,event}){
+  async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,nextTask,event}){
    const current=stored.get(taskId);
-   if(!casResult||!current||current.ownerActorId!==ownerActorId||current.version!==expectedVersion)return false;
+   if(!casResult||!current||current.ownerActorId!==ownerActorId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef)return false;
    stored.set(taskId,nextTask);events.push(event);return true;
   }
  };
@@ -51,4 +51,13 @@ test("task creation failure is fail-closed",async()=>{
  const {service}=harness({createResult:false});
  const r=await service.create({actorId:"actor-1",capabilityRef:"education.funding.discover",correlationId:"corr-6"});
  assert.equal(r.code,"TASK_CREATE_NOT_CONFIRMED");
+});
+
+test("repository CAS rejects a forged task snapshot",async()=>{
+ const {service,stored}=harness();
+ const created=await service.create({actorId:"actor-1",capabilityRef:"jobs.discover",correlationId:"corr-forged"});
+ const forged={...created.task,status:"APPROVED",capabilityRef:"payments.send"};
+ const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"EXECUTING"});
+ assert.equal(result.code,"TASK_CONCURRENCY_CONFLICT");
+ assert.equal(stored.get(created.task.taskId).status,"RECEIVED");
 });
