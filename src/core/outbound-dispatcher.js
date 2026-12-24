@@ -50,7 +50,7 @@ export function createOutboundDispatcher({
       try { messages = await inboundEvents.listReadyForDispatch({ limit }); }
       catch { return Object.freeze({ outcome: "outbox_unavailable", attempted: 0 }); }
 
-      const counts = { attempted: 0, sent: 0, failed: 0, unknown: 0, leaseLost: 0 };
+      const counts = { attempted: 0, sent: 0, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0 };
       for (const message of messages) {
         const now = clock.now();
         if (!validTime(now)) break;
@@ -63,7 +63,7 @@ export function createOutboundDispatcher({
             leaseExpiresAt: new Date(Date.parse(now) + 30000).toISOString()
           });
         } catch {
-          counts.unknown += 1;
+          counts.claimErrors += 1;
           continue;
         }
         if (!lease) continue;
