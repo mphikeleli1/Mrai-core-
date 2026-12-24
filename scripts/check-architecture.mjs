@@ -44,7 +44,7 @@ const source = new Map(await Promise.all(files.map(async (file) => [file, await 
 const executionSource = source.get("src/core/execution-service.js");
 if (!executionSource) fail("The Core execution service is missing.");
 else if (!executionSource.includes("artifactSealer.open") || !executionSource.includes("consentRepository.getActiveGrant") || !executionSource.includes("capabilityRegistry.isExecutableAction")) fail("Execution must revalidate consent, open the approved snapshot and check capability authority.");
-const executionCompositionCalls = files.filter((file) => (source.get(file) ?? "").includes("createExecutionService("));
+const executionCompositionCalls = files.filter((file) => normalized(file) !== "src/core/execution-service.js" && (source.get(file) ?? "").includes("createExecutionService("));
 if (executionCompositionCalls.length !== 1 || normalized(executionCompositionCalls[0]) !== "src/core/green-api-composition.js") fail("The execution service must be composed exactly once by the Core composition root.");
 if (!(source.get("src/core/green-api-composition.js") ?? "").includes("createD1ExecutionRepository")) fail("Core composition must wire the D1 execution repository.");
 if (!(source.get("src/worker.js") ?? "").includes("composition.executionService.dispatchBatch")) fail("Scheduled Core lifecycle must invoke the execution queue.");
