@@ -6,13 +6,8 @@ const states=Object.freeze({
   tradeJob:new Set(["ENQUIRY","SCOPING","QUOTED","APPROVED","SCHEDULED","IN_PROGRESS","AWAITING_INSPECTION","AWAITING_ACCEPTANCE","COMPLETED","DISPUTED","CANCELLED"])
 });
 const transitions=Object.freeze({
-  NOT_STARTED:["IN_PROGRESS","CANCELLED"],IN_PROGRESS:["BLOCKED","IN_REVIEW","CANCELLED"],
-  BLOCKED:["IN_PROGRESS","CANCELLED"],IN_REVIEW:["IN_PROGRESS","COMPLETED"],
-  COMPLETED:[],CANCELLED:[],
-  ENQUIRY:["SCOPING","CANCELLED"],SCOPING:["QUOTED","CANCELLED"],QUOTED:["APPROVED","SCOPING","CANCELLED"],
-  APPROVED:["SCHEDULED","CANCELLED"],SCHEDULED:["IN_PROGRESS","CANCELLED"],IN_PROGRESS:["AWAITING_INSPECTION","AWAITING_ACCEPTANCE","DISPUTED"],
-  AWAITING_INSPECTION:["IN_PROGRESS","AWAITING_ACCEPTANCE","DISPUTED"],AWAITING_ACCEPTANCE:["COMPLETED","DISPUTED","IN_PROGRESS"],
-  DISPUTED:["IN_PROGRESS","COMPLETED"],COMPLETED:[],CANCELLED:[]
+ professional:Object.freeze({NOT_STARTED:["IN_PROGRESS","CANCELLED"],IN_PROGRESS:["BLOCKED","IN_REVIEW","CANCELLED"],BLOCKED:["IN_PROGRESS","CANCELLED"],IN_REVIEW:["IN_PROGRESS"],COMPLETED:[],CANCELLED:[]}),
+ trades:Object.freeze({ENQUIRY:["SCOPING","CANCELLED"],SCOPING:["QUOTED","CANCELLED"],QUOTED:["SCOPING","CANCELLED"],APPROVED:["SCHEDULED","CANCELLED"],SCHEDULED:["IN_PROGRESS","CANCELLED"],IN_PROGRESS:["AWAITING_INSPECTION","AWAITING_ACCEPTANCE","DISPUTED"],AWAITING_INSPECTION:["IN_PROGRESS","AWAITING_ACCEPTANCE","DISPUTED"],AWAITING_ACCEPTANCE:["IN_PROGRESS","DISPUTED"],DISPUTED:["IN_PROGRESS"],COMPLETED:[],CANCELLED:[]})
 });
 export function createDomainWorkflows({workRecordService,reviewAuthority,coreApprovalAuthority,clock=()=>new Date().toISOString()}){
  if(!workRecordService||typeof workRecordService.get!=="function"||typeof workRecordService.put!=="function")throw new TypeError("Shared encrypted work-record service required");
@@ -20,7 +15,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
  const get=(actorId,domain,recordType,recordId)=>workRecordService.get({actorId,domain,recordType,recordId});
  async function transition({actorId,eventId,domain,recordType,recordId,expectedVersion,nextStatus,allowedStates,requiredEvidence=[]}){
   const found=await get(actorId,domain,recordType,recordId);if(!found.ok)return found;
-  const current=found.record.status;if(!allowedStates.has(current)||!(transitions[current]||[]).includes(nextStatus))return{ok:false,code:"WORKFLOW_TRANSITION_NOT_ALLOWED",from:current,to:nextStatus};
+  const current=found.record.status;const transitionMap=domain==="professional-work"?transitions.professional:transitions.trades;\n  if(!allowedStates.has(current)||!(transitionMap[current]||[]).includes(nextStatus))return{ok:false,code:"WORKFLOW_TRANSITION_NOT_ALLOWED",from:current,to:nextStatus};
   if(nextStatus==="COMPLETED"&&(!list(requiredEvidence,100)||requiredEvidence.length===0))return{ok:false,code:"COMPLETION_EVIDENCE_REQUIRED"};
   const updated={...found.record,status:nextStatus, ...(nextStatus==="COMPLETED"?{completionEvidence:[...requiredEvidence],completedAt:clock()}:{}),updatedAt:clock()};
   return save(actorId,eventId,domain,recordType,recordId,expectedVersion,updated);
