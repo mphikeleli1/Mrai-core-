@@ -11,18 +11,18 @@ function normalize(value){
  if(typeof value.confidence!=="number"||!Number.isFinite(value.confidence)||value.confidence<0||value.confidence>1)return null;
  if(value.clarificationRequired!==undefined&&typeof value.clarificationRequired!=="boolean")return null;
  const entities=Array.isArray(value.entities)?value.entities.slice(0,30).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.type==="string"&&typeof x.value==="string"&&x.type.length<=80&&x.value.length<=500).map(x=>({type:x.type,value:x.value})): [];
- return {summary:value.summary.trim(),confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities};
+ const requestDisposition=["new","continue"].includes(value.requestDisposition)?value.requestDisposition:"ambiguous";\n const taskId=typeof value.taskId==="string"&&value.taskId.length<=200?value.taskId:null;\n return {summary:value.summary.trim(),confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities,requestDisposition,taskId};
 }
 
 /** Natural-language interpretation only. This adapter cannot call tools or execute user requests. */
 export function createCloudflareAiInterpreter({ai,model}){
  if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
- return Object.freeze({async interpret({content,modality,channel}){
+ return Object.freeze({async interpret({content,modality,channel,requestContext=[]}){
   if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
   const prompt=[
    "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
    "Extract only the user's intended request and explicit entities. If ambiguous, incomplete, unsafe to infer, or not reliably understood, set clarificationRequired true and confidence below 0.75.",
-   "Return one JSON object only with keys: summary (string), confidence (number 0..1), clarificationRequired (boolean), entities (array of {type:string,value:string}).",
+   "Return one JSON object only with keys: summary (string), confidence (number 0..1), clarificationRequired (boolean), entities (array of {type:string,value:string}), requestDisposition (new|continue|ambiguous), taskId (string or null).",\n   "Choose continue only when the current message clearly answers or continues exactly one supplied active task. Select only its exact taskId. If no supplied task clearly matches, choose new. If multiple tasks could match, choose ambiguous. Never invent a taskId.",
    "Do not invent missing values, availability, prices, requirements, deadlines, eligibility, status, or facts.",
    "User message:"
   ].join("\n");
