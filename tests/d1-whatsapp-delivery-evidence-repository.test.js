@@ -39,6 +39,7 @@ function harness({ known = true, storedHash = "sha256:evidence", rows = [] } = {
 const evidence = {
   evidenceId: "wa-status:evidence-1",
   idempotencyKey: "event-1:response:0",
+  providerAccountId: "phone-number-123",
   providerMessageId: "wamid.123",
   status: "delivered",
   providerTimestamp: "2026-12-24T06:00:00.000Z",
@@ -50,7 +51,7 @@ test("persists only minimal verified evidence for a known outbox key", async () 
   const { repository, calls } = harness();
   assert.deepEqual(await repository.record(evidence), { outcome: "recorded" });
   assert.equal(calls.length, 3);
-  assert.match(calls[1].sql, /ON CONFLICT\(idempotency_key,provider_message_id,status,provider_timestamp\) DO NOTHING/);
+  assert.match(calls[1].sql, /ON CONFLICT\(idempotency_key,provider_account_id,provider_message_id,status,provider_timestamp\) DO NOTHING/);
 });
 
 test("ignores signed provider statuses unrelated to this Core outbox", async () => {
@@ -78,5 +79,5 @@ test("queries evidence by opaque outbox idempotency key", async () => {
   const rows = [{ provider_message_id: "wamid.123", status: "delivered" }];
   const { repository, calls } = harness({ rows });
   assert.deepEqual(await repository.findByIdempotencyKey({ idempotencyKey: evidence.idempotencyKey }), rows);
-  assert.match(calls[0].sql, /WHERE idempotency_key=\?/);
+  assert.match(calls[0].sql, /WHERE idempotency_key=\? AND provider_account_id=\?/);
 });
