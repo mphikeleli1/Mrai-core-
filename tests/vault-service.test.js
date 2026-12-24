@@ -24,7 +24,16 @@ test("Vault encrypts document bytes and metadata, then verifies owner and integr
  const result=await h.service.download({actorId:"student-1",itemRef:saved.itemRef,consentAuthorization:read});
  assert.equal(result.ok,true);assert.deepEqual(result.bytes,pdf);assert.equal(result.metadata.fileName,"proof.pdf");
 });
-test("Vault upload retries return the same item and reject event reuse with different content",async()=>{\n const h=setup();\n const first=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});\n const retry=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});\n assert.equal(first.ok,true);assert.equal(retry.ok,true);assert.equal(retry.replayed,true);assert.equal(retry.itemRef,first.itemRef);assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);\n const changed=new TextEncoder().encode("%PDF-1.7\\ndifferent document");\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:changed,consentAuthorization:write})).code,"VAULT_UPLOAD_EVENT_REPLAY_MISMATCH");\n assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);\n});\ntest("Vault rejects unsupported, oversized and content-type-spoofed documents",async()=>{
+test("Vault upload retries return the same item and reject event reuse with different content",async()=>{
+ const h=setup();
+ const first=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
+ const retry=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
+ assert.equal(first.ok,true);assert.equal(retry.ok,true);assert.equal(retry.replayed,true);assert.equal(retry.itemRef,first.itemRef);assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);
+ const changed=new TextEncoder().encode("%PDF-1.7\ndifferent document");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:changed,consentAuthorization:write})).code,"VAULT_UPLOAD_EVENT_REPLAY_MISMATCH");
+ assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);
+});
+test("Vault rejects unsupported, oversized and content-type-spoofed documents",async()=>{
  const h=setup();
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"x.exe",contentType:"application/pdf",bytes:new TextEncoder().encode("MZ"),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"x.txt",contentType:"text/plain",bytes:new TextEncoder().encode("hello"),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
