@@ -1,4 +1,4 @@
-# Initial domain portfolio and reuse plan
+# Initial domain portfolio and reusable capability plan
 
 This is a product inventory and implementation plan, not a claim that these services are connected or operational. All external access, eligibility, fees, deadlines, portal routes and permissions must be verified against current authoritative sources before use.
 
@@ -66,23 +66,25 @@ Specialist templates define workstreams and review requirements. They do not cre
 - Legal service discovery, document preparation and verified professional referral, without unauthorised legal practice.
 - Insurance and regulated financial-product referrals through authorised providers.
 
-## How to port old-repo knowledge
+## Domain knowledge acceptance standard
 
-For each domain, use a four-stage extraction:
+Each new destination is designed independently from:
+1. The user's product requirements and approved capability contracts.
+2. Current authoritative government, regulator and provider documentation.
+3. Direct provider access specifications and written permission where required.
+4. Independently created test fixtures, adversarial cases and verified evidence.
 
-1. **Inventory** — list old docs, pure rules, provider adapters, tests, secrets/config assumptions, database dependencies and external side effects.
-2. **Evidence audit** — classify each item as verified working, partially implemented, preparation-only, declaration-only, obsolete or unsafe. A class name or URL is not proof of a live integration.
-3. **Contract translation** — move only stable domain knowledge into a domain pack; rewrite pure calculations/rules as isolated tested modules; rewrite provider API code behind new provider ports; discard old orchestration, routing, state and persistence assumptions.
-4. **Proof** — add current source/permission checks, fixtures, adversarial tests, sandbox/live provider evidence, idempotency/reconciliation tests and truthful readiness status.
+For every proposed rule or integration, record its authoritative source, jurisdiction, last verification date, permission status, failure modes and readiness. Classify providers as CONFIGURED, VERIFIED, PREPARATION_ONLY, NOT_CONFIGURED, UNAVAILABLE or RETIRED. A URL, SDK, class or successful mock test is not proof of an operational integration.
 
-No wholesale directory copies. No old D1 migrations, session state, Worker config, deployment workflow, production resource identifiers or old execution engines.
+Domain packs remain declarative. They may describe sources, input schemas, consent scopes, evidence requirements and provider readiness. They may not define their own task lifecycle, state machine, approval logic, interpreter, execution handler or provider-call orchestration.
 
 ## Build sequence
 
-1. Finish and test Core identity, ingress, task persistence, state transitions, consent, exact approval, idempotency, audit and recovery.
+1. Complete and validate Core identity, ingress, task persistence, state transitions, consent, exact approval, idempotency, audit and recovery.
 2. Establish encrypted Vault, event verification, WhatsApp transport and one complete text-based end-to-end task.
 3. Prove one official public-service workflow through preparation, approval, permitted execution, receipt verification and recovery.
 4. Prove tender discovery and a Professional Work OS work item using the same Core lifecycle.
 5. Add trade quote/work-order capability and one commerce/booking provider.
-6. Port remaining domain packs and providers incrementally, based on user value, access permissions and measurable readiness.
-7. Migrate existing user data only through separately approved, tested and reconciled migration. Production stays untouched until explicit cutover approval.
+6. Add remaining destinations incrementally using the same shared capabilities and lifecycle, based on user value, current source evidence, provider access and measurable readiness.
+
+No production resource is connected or changed by this work. Production integration or cutover requires separate explicit approval.
