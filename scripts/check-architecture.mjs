@@ -48,7 +48,7 @@ else if (!executionSource.includes("artifactSealer.open") || !executionSource.in
 const executionCompositionCalls = files.filter((file) => normalized(file) !== "src/core/execution-service.js" && (source.get(file) ?? "").includes("createExecutionService("));
 if (executionCompositionCalls.length !== 1 || normalized(executionCompositionCalls[0]) !== "src/core/green-api-composition.js") fail("The execution service must be composed exactly once by the Core composition root.");
 if (!(source.get("src/core/green-api-composition.js") ?? "").includes("createD1ExecutionRepository")) fail("Core composition must wire the D1 execution repository.");
-if (!(source.get("src/worker.js") ?? "").includes("composition.executionService.dispatchBatch")) fail("Scheduled Core lifecycle must invoke the execution queue.");
+if (!(source.get("src/worker.js") ?? "").includes("composition.executionService.dispatchBatch") || !(source.get("src/worker.js") ?? "").includes("composition.executionService.recoverExpiredBatch") || !(source.get("src/worker.js") ?? "").includes("composition.executionService.reconcileUnknownBatch")) fail("Scheduled Core lifecycle must recover and reconcile execution before dispatch.");
 for (const [file, text] of source) { if (text.includes(".execute(") && normalized(file) !== "src/core/execution-service.js") fail("Provider execution must be invoked only by the Core executor: " + normalized(file)); }
 const workerEntrypoints = files.filter((file) => normalized(file) === "src/worker.js");
 if (workerEntrypoints.length !== 1) fail(`Expected exactly one Worker entrypoint at src/worker.js; found ${workerEntrypoints.length}.`);
