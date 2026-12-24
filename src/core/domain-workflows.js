@@ -67,6 +67,53 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     }
     return transition({actorId,eventId,domain:"professional-work",recordType:"work-item",recordId:workItemId,expectedVersion,nextStatus,allowedStates:states.professional,requiredEvidence:evidenceRefs});
    },
+   async saveDeliverableDraft({actorId,eventId,deliverableId,expectedVersion=0,workItemRef,title,purpose,scope,ownerRef,dueAt=null,acceptanceCriteria=[],sourceRefs=[],ownerConfirmed}){
+    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+    if(!id(deliverableId)||!id(workItemRef)||!validText(title,180)||!validText(purpose,1000)||!validText(scope,4000)||!id(ownerRef)||!list(acceptanceCriteria,50)||!acceptanceCriteria.length||acceptanceCriteria.some(x=>!validText(x,500))||!list(sourceRefs,100)||sourceRefs.some(x=>!id(x))||(dueAt!==null&&!validText(dueAt,50)))return{ok:false,code:"PROFESSIONAL_DELIVERABLE_INVALID"};
+    const workItem=await get(actorId,"professional-work","work-item",workItemRef);if(!workItem.ok)return workItem;
+    if(["COMPLETED","CANCELLED"].includes(workItem.record.status))return{ok:false,code:"DELIVERABLE_WORK_ITEM_CLOSED"};
+    const previous=expectedVersion?await get(actorId,"professional-work","deliverable",deliverableId):null;
+    if(expectedVersion&&(!previous?.ok||previous.version!==expectedVersion))return previous?.ok?{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"}:previous;
+    if(previous?.ok&&["IN_REVIEW","APPROVED","CANCELLED"].includes(previous.record.status))return{ok:false,code:"DELIVERABLE_CHANGE_LOCKED"};
+    if(previous?.ok&&previous.record.workItemRef!==workItemRef)return{ok:false,code:"DELIVERABLE_PARENT_LOCKED"};
+    const record={schema:"professional-deliverable:v1",workItemRef,title:title.trim(),purpose:purpose.trim(),scope:scope.trim(),ownerRef,dueAt,acceptanceCriteria:[...acceptanceCriteria],sourceRefs:[...sourceRefs],status:"DRAFT",releaseStatus:"NOT_RELEASED",createdAt:previous?.record.createdAt??clock(),updatedAt:clock(),reviewHistory:previous?.record.reviewHistory??[]};
+    return save(actorId,eventId,"professional-work","deliverable",deliverableId,expectedVersion,record);
+   },
+   async submitDeliverableForReview({actorId,eventId,deliverableId,expectedVersion,reviewerActorId,evidenceRefs=[]}){
+    if(!id(deliverableId)||!id(reviewerActorId)||reviewerActorId===actorId||!list(evidenceRefs,100)||!evidenceRefs.length||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"DELIVERABLE_REVIEW_REQUEST_INVALID"};
+    if(!reviewAuthority||typeof reviewAuthority.assertIndependentReviewer!=="function")return{ok:false,code:"REVIEW_AUTHORITY_NOT_CONFIGURED"};
+    const authority=await reviewAuthority.assertIndependentReviewer({ownerActorId:actorId,reviewerActorId,deliverableId});
+    if(!authority?.allowed)return{ok:false,code:"INDEPENDENT_REVIEWER_NOT_AUTHORIZED"};
+    const found=await get(actorId,"professional-work","deliverable",deliverableId);if(!found.ok)return found;
+    if(found.version!==expectedVersion||found.record.status!=="DRAFT")return{ok:false,code:"DELIVERABLE_NOT_REVIEWABLE"};
+    const workItem=await get(actorId,"professional-work","work-item",found.record.workItemRef);if(!workItem.ok)return workItem;
+    if(["COMPLETED","CANCELLED"].includes(workItem.record.status))return{ok:false,code:"DELIVERABLE_WORK_ITEM_CLOSED"};
+    if(typeof reviewAuthority.captureEvidenceSnapshot!=="function")return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_AUTHORITY_NOT_CONFIGURED"};
+    const snapshot=await reviewAuthority.captureEvidenceSnapshot({ownerActorId:actorId,deliverableId,evidenceRefs:[...evidenceRefs],reviewerActorId});
+    if(!snapshot?.snapshotRef)return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_CAPTURE_FAILED"};
+    const review={reviewerActorId,evidenceRefs:[...evidenceRefs],snapshotRef:snapshot.snapshotRef,requestedAt:clock(),decision:null};
+    return save(actorId,eventId,"professional-work","deliverable",deliverableId,expectedVersion,{...found.record,status:"IN_REVIEW",review});
+   },
+   async decideDeliverableReview({actorId,ownerActorId,eventId,deliverableId,expectedVersion,decision,findings=[]}){
+    if(!id(ownerActorId)||!id(deliverableId)||!["APPROVE","RETURN"].includes(decision)||!list(findings,100)||findings.some(x=>!validText(x,1000)))return{ok:false,code:"DELIVERABLE_REVIEW_DECISION_INVALID"};
+    if(!reviewAuthority||typeof reviewAuthority.assertIndependentReviewer!=="function")return{ok:false,code:"REVIEW_DECISION_AUTHORITY_REQUIRED"};
+    const authority=await reviewAuthority.assertIndependentReviewer({ownerActorId,reviewerActorId:actorId,deliverableId});
+    if(!authority?.allowed)return{ok:false,code:"REVIEW_DECISION_NOT_AUTHORIZED"};
+    const found=await get(ownerActorId,"professional-work","deliverable",deliverableId);if(!found.ok)return found;
+    const review=found.record.review;
+    if(found.version!==expectedVersion||found.record.status!=="IN_REVIEW"||!review||review.reviewerActorId!==actorId||review.decision)return{ok:false,code:"DELIVERABLE_REVIEW_DECISION_NOT_AUTHORIZED"};
+    if(typeof reviewAuthority.assertEvidenceSnapshot!=="function")return{ok:false,code:"REVIEW_EVIDENCE_AUTHORITY_NOT_CONFIGURED"};
+    const evidence=await reviewAuthority.assertEvidenceSnapshot({ownerActorId,deliverableId,evidenceRefs:review.evidenceRefs,snapshotRef:review.snapshotRef,reviewerActorId:actorId});
+    if(!evidence?.unchanged)return{ok:false,code:"DELIVERABLE_EVIDENCE_SNAPSHOT_MISMATCH"};
+    if(decision==="APPROVE"){
+     if(typeof reviewAuthority.assertAcceptanceCriteria!=="function")return{ok:false,code:"REVIEW_ACCEPTANCE_AUTHORITY_NOT_CONFIGURED"};
+     const acceptance=await reviewAuthority.assertAcceptanceCriteria({ownerActorId,deliverableId,acceptanceCriteria:found.record.acceptanceCriteria,evidenceRefs:review.evidenceRefs,reviewerActorId:actorId});
+     if(!acceptance?.satisfied)return{ok:false,code:"DELIVERABLE_ACCEPTANCE_CRITERIA_UNSATISFIED"};
+    }
+    const completedReview={...review,decision,findings:[...findings],decidedBy:actorId,decidedAt:clock()};
+    const next={...found.record,status:decision==="APPROVE"?"APPROVED":"DRAFT",releaseStatus:"NOT_RELEASED",completionEvidence:decision==="APPROVE"?[...review.evidenceRefs]:[],review:completedReview,reviewHistory:[...(found.record.reviewHistory??[]),completedReview],updatedAt:clock()};
+    return save(ownerActorId,eventId,"professional-work","deliverable",deliverableId,expectedVersion,next);
+   },
    async requestIndependentReview({actorId,eventId,workItemId,expectedVersion,reviewerActorId,evidenceRefs=[]}){
     if(!id(reviewerActorId)||reviewerActorId===actorId||!list(evidenceRefs,100)||evidenceRefs.length===0||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"INDEPENDENT_REVIEW_INVALID"};
     if(!reviewAuthority||typeof reviewAuthority.assertIndependentReviewer!=="function")return{ok:false,code:"REVIEW_AUTHORITY_NOT_CONFIGURED"};
