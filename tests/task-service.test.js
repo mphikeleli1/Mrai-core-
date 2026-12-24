@@ -4,7 +4,8 @@ import {createTaskService} from "../src/core/task-service.js";
 function harness({createResult=true,casResult=true,policyResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
-  async createTask(task,event){if(!createResult||stored.has(task.taskId))return false;stored.set(task.taskId,task);events.push(event);return true;},
+  async getTaskByCorrelation({ownerActorId,correlationId}){return [...stored.values()].find(t=>t.ownerActorId===ownerActorId&&t.correlationId===correlationId)??null;},
+  async createTask(task,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
   async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
    if(!casResult||!current||current.ownerActorId!==ownerActorId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef||current.correlationId!==expectedCorrelationId||current.createdAt!==expectedCreatedAt)return false;
