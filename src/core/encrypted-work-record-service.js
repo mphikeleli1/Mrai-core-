@@ -3,7 +3,7 @@ const TYPES=Object.freeze({
  trades:new Set(["trade-business-profile","trade-customer","trade-site","trade-job","trade-work-order","trade-boq","trade-quote","trade-variation","trade-invoice","trade-payment","trade-compliance-check","trade-inspection","trade-completion","trade-dispute"])
 });
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
-const safeRecord=v=>v&&typeof v==="object"&&!Array.isArray(v)&&JSON.stringify(v).length<=200000;
+const safeRecord=v=>{try{return!!v&&typeof v==="object"&&!Array.isArray(v)&&JSON.stringify(v).length<=200000;}catch{return false;}};
 export function createEncryptedWorkRecordService({repository,consentRepository,artifactSealer,clock=()=>new Date().toISOString()}){
  if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function")throw new TypeError("Work-record repository is required");
  if(!consentRepository||typeof consentRepository.hasActiveGrant!=="function")throw new TypeError("Consent repository is required");
