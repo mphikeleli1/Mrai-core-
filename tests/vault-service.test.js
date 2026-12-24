@@ -5,9 +5,9 @@ const keyHex="0123456789abcdef".repeat(4);
 const purposeHash="sha256:"+"a".repeat(64);
 const authorization=(scope,overrides={})=>({actorId:"student-1",taskId:"task-1",consentId:"consent:"+scope,purposeHash,scope,...overrides});
 function setup(){
- const objects=new Map(),rows=new Map();
+ const objects=new Map(),rows=new Map(),events=new Map();
  const bucket={async put(k,v){objects.set(k,new Uint8Array(v));},async get(k){const v=objects.get(k);return v?{async arrayBuffer(){return v.slice().buffer;}}:null;},async delete(k){objects.delete(k);}};
- const repository={async get({itemId,ownerActorId}){const r=rows.get(itemId);return r?.ownerActorId===ownerActorId?r:null;},async put(v){if(rows.has(v.itemId))return false;rows.set(v.itemId,{...v,deletedAt:null});return true;},async softDelete({itemId,ownerActorId,deletedAt}){const r=rows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}};
+ const repository={async get({itemId,ownerActorId}){const r=rows.get(itemId);return r?.ownerActorId===ownerActorId?r:null;},async reserveUpload(v){const k=v.ownerActorId+"|"+v.eventId;let r=events.get(k);if(!r){r={...v,status:"PENDING"};events.set(k,r);}return{ok:true,...r};},async completeUpload({ownerActorId,eventId,itemId}){const r=events.get(ownerActorId+"|"+eventId);if(!r||r.itemId!==itemId)return false;r.status="STORED";return true;},async put(v){if(rows.has(v.itemId))return false;rows.set(v.itemId,{...v,deletedAt:null});return true;},async softDelete({itemId,ownerActorId,deletedAt}){const r=rows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}};
  const consentRepository={async getActiveGrantForTask(v){return v.actorId==="student-1"&&v.taskId==="task-1"&&v.consentId==="consent:"+v.scope&&v.purposeHash===purposeHash?{consentId:v.consentId,actorId:v.actorId,scope:v.scope,purposeHash:v.purposeHash}:null;}};
  return{service:createVaultService({bucket,repository,consentRepository,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
 }
@@ -24,7 +24,7 @@ test("Vault encrypts document bytes and metadata, then verifies owner and integr
  const result=await h.service.download({actorId:"student-1",itemRef:saved.itemRef,consentAuthorization:read});
  assert.equal(result.ok,true);assert.deepEqual(result.bytes,pdf);assert.equal(result.metadata.fileName,"proof.pdf");
 });
-test("Vault rejects unsupported, oversized and content-type-spoofed documents",async()=>{
+test("Vault upload retries return the same item and reject event reuse with different content",async()=>{\n const h=setup();\n const first=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});\n const retry=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});\n assert.equal(first.ok,true);assert.equal(retry.ok,true);assert.equal(retry.replayed,true);assert.equal(retry.itemRef,first.itemRef);assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);\n const changed=new TextEncoder().encode("%PDF-1.7\\ndifferent document");\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:changed,consentAuthorization:write})).code,"VAULT_UPLOAD_EVENT_REPLAY_MISMATCH");\n assert.equal(h.rows.size,1);assert.equal(h.objects.size,1);\n});\ntest("Vault rejects unsupported, oversized and content-type-spoofed documents",async()=>{
  const h=setup();
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"x.exe",contentType:"application/pdf",bytes:new TextEncoder().encode("MZ"),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"x.txt",contentType:"text/plain",bytes:new TextEncoder().encode("hello"),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
