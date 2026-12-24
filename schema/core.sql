@@ -356,3 +356,25 @@ ON execution_intents
 BEGIN
   SELECT RAISE(ABORT, 'execution action snapshot is immutable');
 END;
+
+
+-- Shared encrypted records for the Professional Work OS and Trades OS.
+-- Domain-specific record semantics remain separate; ownership, encryption and versioning are shared.
+CREATE TABLE work_records (
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  domain TEXT NOT NULL CHECK (domain IN ('professional-work','trades')),
+  record_type TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  record_ciphertext BLOB NOT NULL,
+  record_hash TEXT NOT NULL,
+  record_version INTEGER NOT NULL CHECK (record_version > 0),
+  last_event_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (owner_actor_id, domain, record_type, record_id)
+);
+
+CREATE INDEX work_records_owner_domain_updated
+  ON work_records(owner_actor_id, domain, updated_at);
+
+CREATE INDEX work_records_type_updated
+  ON work_records(domain, record_type, updated_at);
