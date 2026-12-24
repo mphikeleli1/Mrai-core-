@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createDomainWorkflows} from "../src/core/domain-workflows.js";
 
-function setup({reviewAllowed=true,approvalValid=true}={}){
+function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"}}={}){
  const rows=new Map();const key=(a,d,t,id)=>[a,d,t,id].join("|");
  const workRecordService={
   async get({actorId,domain,recordType,recordId}){const r=rows.get(key(actorId,domain,recordType,recordId));return r?{ok:true,record:structuredClone(r.record),version:r.version}:{ok:false,code:"WORK_RECORD_NOT_FOUND"};},
@@ -10,7 +10,7 @@ function setup({reviewAllowed=true,approvalValid=true}={}){
   seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
   async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
- const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};},async assertTradeCompletion(){return{inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
+ const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
 }
 test("professional work item requires scope, owner and acceptance criteria",async()=>{const{workflows}=setup();const bad=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1"});assert.equal(bad.code,"PROFESSIONAL_WORK_ITEM_INVALID");const ok=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed calculation"]});assert.equal(ok.ok,true);});
@@ -131,7 +131,7 @@ test("payment reconciliation rejects currency mismatches instead of silently net
 
 test("trade job completion requires independent inspection and customer acceptance evidence",async()=>{
  const{workflows,workRecordService}=setup();
- workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"AWAITING_ACCEPTANCE",customerRef:"c1",siteRef:"s1"}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"AWAITING_ACCEPTANCE",customerRef:"c1",siteRef:"s1",inspectionRef:"inspection-1",inspectionPassedAt:"2026-12-24T11:00:00.000Z"}});
  const result=await workflows.trades.completeJob({actorId:"a1",eventId:"e1",jobId:"j1",expectedVersion:1,evidenceRefs:["photo-1","acceptance-1"]});
  assert.equal(result.ok,true);
  const job=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1"});
@@ -142,4 +142,11 @@ test("trade job cannot complete when inspection or customer acceptance is missin
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"AWAITING_ACCEPTANCE",customerRef:"c1",siteRef:"s1"}});
  const result=await workflows.trades.completeJob({actorId:"a1",eventId:"e1",jobId:"j1",expectedVersion:1,evidenceRefs:["photo-1"]});
  assert.equal(result.code,"INSPECTION_AND_CUSTOMER_ACCEPTANCE_REQUIRED");
+});
+
+test("trade job cannot enter customer acceptance without verified passed inspection",async()=>{
+ const{workflows,workRecordService}=setup({tradeInspection:{passed:false,evidenceUnchanged:true}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"IN_PROGRESS",customerRef:"c1",siteRef:"s1"}});
+ const result=await workflows.trades.transitionJob({actorId:"a1",eventId:"e1",jobId:"j1",expectedVersion:1,nextStatus:"AWAITING_ACCEPTANCE",evidenceRefs:["inspection-photo"]});
+ assert.equal(result.code,"INSPECTION_NOT_PASSED");
 });
