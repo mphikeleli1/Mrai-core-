@@ -10,6 +10,6 @@ test("professional profile discovery shows the draft and never claims it was sav
   }}});
   assert.match(reply,/Chemical engineer/);
   assert.match(reply,/What is your specialisation/);
-  assert.match(reply,/Nothing has been saved/);
-  assert.match(reply,/separate consent/);
+  assert.match(reply,/I have not saved it/);
+  assert.match(reply,/separate permission/);
 });
