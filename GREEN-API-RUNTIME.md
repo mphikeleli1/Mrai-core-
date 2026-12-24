@@ -113,3 +113,17 @@ Reference documentation:
 - ClamAV Docker deployment and memory guidance: https://docs.clamav.net/manual/Installing/Docker.html
 - ClamAV TCP socket warning (no caller authentication): https://docs.clamav.net/manual/Usage/Scanning.html
 - Cloudflare Workers VPC services and private Tunnel routing: https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/
+
+
+## Private ClamAV Worker adapter
+
+The rebuild now includes a Worker-side adapter at `src/providers/clamav-vpc-scanner.js`. It speaks ClamAV's documented `VERSION` and `INSTREAM` commands through a Cloudflare Workers VPC TCP service binding named `MRAI_VAULT_SCANNER`. The Worker-side adapter:
+- sends file bytes in bounded 64 KiB chunks, with a hard 10 MiB input ceiling;
+- accepts only the exact `stream: OK` clean reply;
+- treats `FOUND`, protocol errors, timeouts, malformed version output and stale signature dates as blocked/unavailable;
+- returns the SHA-256 of the exact scanned bytes and signature database version/date;
+- does not use a public scanner URL or third-party file-scanning API.
+
+The Worker will only pass this scanner into Vault when the `MRAI_VAULT_SCANNER` private TCP binding exists. The Vault layer independently checks that the scanner's SHA-256 matches the exact bytes and that signature definitions are no more than 48 hours old (allowing five minutes of clock skew). A fake test scanner is used only in tests.
+
+This is not live yet. The private ClamAV host, Cloudflare Tunnel, VPC TCP service and Worker binding have not been provisioned. The ClamAV TCP socket must remain unreachable from the public Internet because the protocol has no built-in authentication. ClamAV official Docker guidance recommends 4 GiB RAM; budget for a separate private host. No production binding or deployment has been changed.
