@@ -39,6 +39,9 @@ CREATE TABLE identity_security_events (
 CREATE INDEX identity_security_events_identity_time
   ON identity_security_events(identity_id, occurred_at);
 
+CREATE UNIQUE INDEX identity_security_challenge_once
+  ON identity_security_events(challenge_id) WHERE challenge_id IS NOT NULL;
+
 CREATE TABLE request_threads (
   thread_id TEXT PRIMARY KEY,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
