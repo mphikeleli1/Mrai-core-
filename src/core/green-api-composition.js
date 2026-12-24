@@ -38,7 +38,7 @@ export function createGreenApiCoreComposition({
  const taskService=createTaskService({
   repository:taskRepository,
   clock,
-  idGenerator:{next:({kind})=>kind+":"+(randomUUID?randomUUID():crypto.randomUUID())},
+  idGenerator:{next:(context={})=>(context.kind??"task_event")+":"+(randomUUID?randomUUID():crypto.randomUUID())},
   transitionPolicy:{async authorize({task,actorId,nextStatus,evidence}){
    return task.ownerActorId===actorId&&task.capabilityRef==="core.request.intake"&&evidence===null&&
     ((task.status==="RECEIVED"&&nextStatus==="UNDERSTANDING")||
