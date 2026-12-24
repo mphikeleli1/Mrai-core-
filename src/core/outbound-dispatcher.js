@@ -21,7 +21,8 @@ export function createOutboundDispatcher({
       typeof inboundEvents.claimDispatch !== "function" ||
       typeof inboundEvents.markSent !== "function" ||
       typeof inboundEvents.markFailed !== "function" ||
-      typeof inboundEvents.markUnknown !== "function") {
+      typeof inboundEvents.markUnknown !== "function" ||
+      typeof inboundEvents.markCompleted !== "function") {
     throw new TypeError("Complete outbound event repository port is required");
   }
   if (!artifactSealer || typeof artifactSealer.open !== "function") {
@@ -50,7 +51,7 @@ export function createOutboundDispatcher({
       try { messages = await inboundEvents.listReadyForDispatch({ limit }); }
       catch { return Object.freeze({ outcome: "outbox_unavailable", attempted: 0 }); }
 
-      const counts = { attempted: 0, sent: 0, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0 };
+      const counts = { attempted: 0, sent: 0, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0, finaliseErrors: 0 };
       for (const message of messages) {
         const now = clock.now();
         if (!validTime(now)) break;
@@ -113,8 +114,18 @@ export function createOutboundDispatcher({
             providerMessageId: sendResult.providerMessageId,
             sentAt: clock.now()
           });
-          if (saved) counts.sent += 1;
-          else counts.leaseLost += 1;
+          if (saved) {
+            counts.sent += 1;
+            try {
+              await inboundEvents.markCompleted({
+                eventId: lease.inbound_event_id,
+                outcomeCode: "REPLY_DELIVERED",
+                completedAt: clock.now()
+              });
+            } catch {
+              counts.finaliseErrors += 1;
+            }
+          } else counts.leaseLost += 1;
           continue;
         }
 
