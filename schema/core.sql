@@ -56,7 +56,7 @@ CREATE TABLE outbound_messages (
   payload_ciphertext BLOB NOT NULL,
   payload_hash TEXT NOT NULL,
   idempotency_key TEXT NOT NULL UNIQUE,
-  status TEXT NOT NULL CHECK (status IN ('READY','DISPATCHING','SENT','UNKNOWN','FAILED')),
+  status TEXT NOT NULL CHECK (status IN ('READY','DISPATCHING','SENT','UNKNOWN','RECONCILING','FAILED')),
   attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
   dispatch_owner TEXT,
   fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
