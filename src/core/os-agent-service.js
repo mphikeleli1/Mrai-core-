@@ -139,6 +139,20 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
    const start=Date.parse(proposedStartAt),end=Date.parse(proposedEndAt);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return{ok:false,code:"SCHEDULE_PROPOSAL_TIME_INVALID"};
    return{ok:true,proposal:{jobRef,proposedStartAt:new Date(start).toISOString(),proposedEndAt:new Date(end).toISOString(),assignedWorkerRef,assignedTeamRef,siteAccessConfirmed:siteAccessConfirmed===true,materialsReady:materialsReady===true,calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED",status:"PROPOSAL_ONLY"},saved:false,externalAction:false,limitations:["No live calendar is connected; conflicts and availability have not been checked.","This proposal does not book a worker or confirm a visit with the customer."]};
   },
+  async prepareTradeProcurementDraft({actorId,jobRef,boqRef}){
+   if(!valid(actorId)||!valid(jobRef)||!valid(boqRef))return{ok:false,code:"PROCUREMENT_DRAFT_INPUT_INVALID"};
+   const boq=await workRecordService.get({actorId,domain:"trades",recordType:"trade-boq",recordId:boqRef});if(!boq.ok)return boq;
+   if(boq.record.jobRef!==jobRef||!Array.isArray(boq.record.lines))return{ok:false,code:"PROCUREMENT_BOQ_JOB_MISMATCH"};
+   const materials=boq.record.lines.filter(x=>x.category==="material").map(x=>({description:x.description,unit:x.unit,quantityMilli:x.quantityMilli,sourceUnitPriceMinor:x.unitPriceMinor}));
+   if(!materials.length)return{ok:false,code:"PROCUREMENT_MATERIALS_NOT_FOUND"};
+   return{ok:true,draft:{jobRef,boqRef,materials,supplier:"NOT_SELECTED",currentSupplierPricing:"NOT_SOURCED",availability:"NOT_CHECKED",purchaseApproval:"NOT_REQUESTED",status:"DRAFT"},saved:false,externalAction:false,limitations:["Supplier prices and stock have not been checked.","No supplier has been selected and no order has been placed."]};
+  },
+  async saveTradeProcurementDraft({actorId,eventId,procurementId,expectedVersion=0,jobRef,boqRef,ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!domainWorkflows?.trades?.saveProcurementDraft)return{ok:false,code:"PROCUREMENT_DRAFT_SERVICE_NOT_CONFIGURED"};
+   const result=await domainWorkflows.trades.saveProcurementDraft({actorId,eventId,procurementId,expectedVersion,jobRef,boqRef,ownerConfirmed:true});
+   return result.ok?{...result,saved:true,externalAction:false,status:"DRAFT",supplierPricing:"NOT_SOURCED",purchaseApproval:"NOT_REQUESTED"}:result;
+  },
   async saveTradeScheduleDraft({actorId,eventId,workOrderId,expectedVersion=0,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false,ownerConfirmed}){
    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
    if(!domainWorkflows?.trades?.saveScheduleProposal)return{ok:false,code:"SCHEDULE_DRAFT_SERVICE_NOT_CONFIGURED"};
