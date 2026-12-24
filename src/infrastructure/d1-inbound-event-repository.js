@@ -114,12 +114,25 @@ export function createD1InboundEventRepository(db) {
       if (!Array.isArray(results) || results.length !== statements.length) {
         throw new Error("D1 outbox batch outcome is ambiguous");
       }
-      // An already inserted event/index is an idempotent replay. Any result
-      // other than one insert or a no-op conflict is treated as ambiguous.
-      for (const result of results) {
+      // A zero-change insert may mean either an idempotent duplicate or that
+      // the parent event was not RESPONSE_PENDING. Read back every row and
+      // compare immutable identifiers/hashes before accepting either case.
+      for (let i = 0; i < results.length; i += 1) {
+        const result = results[i];
         if (result?.success === false || ![0, 1].includes(result?.meta?.changes)) {
           throw new Error("D1 outbox insert failed or was ambiguous");
         }
+        const response = responses[i];
+        const stored = await statement(db,
+          "SELECT o.message_id,o.idempotency_key,o.payload_hash,e.status AS event_status " +
+          "FROM outbound_messages o JOIN inbound_events e ON e.event_id=o.inbound_event_id " +
+          "WHERE o.inbound_event_id=? AND o.response_index=?",
+          [eventId, i]
+        ).first();
+        if (!stored || stored.event_status !== "RESPONSE_PENDING" ||
+            stored.message_id !== response.messageId ||
+            stored.idempotency_key !== response.idempotencyKey ||
+            stored.payload_hash !== response.payloadHash) return false;
       }
       return true;
     },
