@@ -6,10 +6,11 @@ function reject(code){return Object.freeze({outcome:"rejected",code,attempted:0}
  * The single deterministic Core executor. It accepts no natural-language
  * authority, only persisted READY intents created by exact approval.
  */
-export function createExecutionService({repository,consentRepository,artifactSealer,adapters={},clock,idGenerator}){
+export function createExecutionService({repository,consentRepository,artifactSealer,capabilityRegistry,adapters={},clock,idGenerator}){
  if(!repository||typeof repository.listReady!=="function"||typeof repository.claim!=="function"||typeof repository.finish!=="function")throw new TypeError("Execution repository ports are required");
  if(!consentRepository||typeof consentRepository.getActiveGrant!=="function")throw new TypeError("Exact consent repository is required");
  if(!artifactSealer||typeof artifactSealer.open!=="function")throw new TypeError("Artifact opener is required");
+ if(!capabilityRegistry||typeof capabilityRegistry.isExecutableAction!=="function")throw new TypeError("Verified capability provider registry is required");
  if(!record(adapters)||!clock||typeof clock.now!=="function"||!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("Execution adapters, clock and ID generator are required");
  const adapterMap=new Map();
  for(const [ref,adapter] of Object.entries(adapters)){
@@ -32,6 +33,7 @@ export function createExecutionService({repository,consentRepository,artifactSea
     try{lease=await repository.claim({intentId:item.intent_id,workerId,now,leaseExpiresAt:new Date(Date.parse(now)+30000).toISOString(),eventId});}catch{continue;}
     if(!lease)continue;
     counts.claimed++;
+    if(!capabilityRegistry.isExecutableAction({capabilityRef:lease.capability_ref,actionRef:lease.action_ref,providerRef:lease.provider_ref})){const saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome:"FAILED",now:clock.now(),eventId:resultEventId});if(saved)counts.failed++;else counts.leaseLost++;continue;}
     let active;
     try{active=await consentRepository.getActiveGrant({actorId:lease.actor_id,consentId:lease.consent_id,scope:lease.consent_scope,purposeHash:lease.consent_purpose_hash,now:clock.now()});}catch{active=null;}
     if(!active||active.version!==lease.consent_version){const resultEvent=resultEventId;let saved=false;try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome:"FAILED",now:clock.now(),eventId:resultEvent});}catch{}if(saved){counts.failed++;counts.consentRejected++;}else counts.leaseLost++;continue;}
