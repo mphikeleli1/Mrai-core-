@@ -7,16 +7,16 @@ export const TRADES_OS_RECORD_TYPES = Object.freeze([
   "trade-compliance-check","trade-inspection","trade-completion","trade-dispute"
 ]);
 export const TRADES_OS_CAPABILITIES = Object.freeze([
-  {ref:"trades.customer-manage",operation:"trades.customer-manage",riskClasses:["OWNER_SCOPED_RECORD_CHANGE"]},
-  {ref:"trades.job-scope",operation:"trades.job-scope",riskClasses:["SCOPE_REQUIRES_CUSTOMER_CONFIRMATION"]},
-  {ref:"trades.boq-prepare",operation:"trades.boq-prepare",riskClasses:["PREPARATION_REQUIRES_REVIEW"]},
-  {ref:"trades.quote-prepare",operation:"trades.quote-prepare",riskClasses:["QUOTE_REQUIRES_OWNER_REVIEW"]},
-  {ref:"trades.quote-approve",operation:"trades.quote-approve",riskClasses:["EXACT_CUSTOMER_APPROVAL_REQUIRED"]},
-  {ref:"trades.work-order-track",operation:"trades.work-order-track",riskClasses:["WORK_TRACKING"]},
-  {ref:"trades.invoice-prepare",operation:"trades.invoice-prepare",riskClasses:["INVOICE_REQUIRES_OWNER_REVIEW"]},
-  {ref:"trades.payment-record",operation:"trades.payment-record",riskClasses:["PAYMENT_EVIDENCE_REQUIRED"]},
-  {ref:"trades.compliance-check",operation:"trades.compliance-check",riskClasses:["AUTHORITATIVE_RULES_AND_HUMAN_REVIEW"]},
-  {ref:"trades.completion-record",operation:"trades.completion-record",riskClasses:["CUSTOMER_ACCEPTANCE_REQUIRED"]}
+  {ref:"trades.customer-manage",operation:"trades.customer-manage",inputSchema:{type:"object",properties:{customerRef:{type:"string"}},additionalProperties:false},riskClasses:["OWNER_SCOPED_RECORD_CHANGE"],actions:["create-customer","update-customer"]},
+  {ref:"trades.job-scope",operation:"trades.job-scope",inputSchema:{type:"object",properties:{jobRef:{type:"string"},scope:{type:"string"}},additionalProperties:false},riskClasses:["SCOPE_REQUIRES_CUSTOMER_CONFIRMATION"],actions:["scope-job","confirm-scope"]},
+  {ref:"trades.boq-prepare",operation:"trades.boq-prepare",inputSchema:{type:"object",properties:{jobRef:{type:"string"},lineRefs:{type:"array",items:{type:"string"}}},additionalProperties:false},riskClasses:["PREPARATION_REQUIRES_REVIEW"],actions:["prepare-boq","prepare-takeoff"]},
+  {ref:"trades.quote-prepare",operation:"trades.quote-prepare",inputSchema:{type:"object",properties:{jobRef:{type:"string"},boqRef:{type:"string"}},additionalProperties:false},riskClasses:["QUOTE_REQUIRES_OWNER_REVIEW"],actions:["prepare-quote","revise-quote"]},
+  {ref:"trades.quote-approve",operation:"trades.quote-approve",inputSchema:{type:"object",properties:{quoteRef:{type:"string"},version:{type:"integer"}},additionalProperties:false},riskClasses:["EXACT_CUSTOMER_APPROVAL_REQUIRED"],actions:["request-customer-approval"]},
+  {ref:"trades.work-order-track",operation:"trades.work-order-track",inputSchema:{type:"object",properties:{jobRef:{type:"string"},workOrderRef:{type:"string"}},additionalProperties:false},riskClasses:["WORK_TRACKING"],actions:["track-work-order","record-milestone"]},
+  {ref:"trades.invoice-prepare",operation:"trades.invoice-prepare",inputSchema:{type:"object",properties:{jobRef:{type:"string"},quoteRef:{type:"string"}},additionalProperties:false},riskClasses:["INVOICE_REQUIRES_OWNER_REVIEW"],actions:["prepare-invoice"]},
+  {ref:"trades.payment-record",operation:"trades.payment-record",inputSchema:{type:"object",properties:{invoiceRef:{type:"string"},amountMinor:{type:"integer"}},additionalProperties:false},riskClasses:["PAYMENT_EVIDENCE_REQUIRED"],actions:["record-owner-reported-payment","verify-payment-evidence"]},
+  {ref:"trades.compliance-check",operation:"trades.compliance-check",inputSchema:{type:"object",properties:{jobRef:{type:"string"},jurisdiction:{type:"string"}},additionalProperties:false},riskClasses:["AUTHORITATIVE_RULES_AND_HUMAN_REVIEW"],actions:["prepare-compliance-check"]},
+  {ref:"trades.completion-record",operation:"trades.completion-record",inputSchema:{type:"object",properties:{jobRef:{type:"string"},evidenceRefs:{type:"array",items:{type:"string"}}},additionalProperties:false},riskClasses:["CUSTOMER_ACCEPTANCE_REQUIRED"],actions:["record-completion","record-customer-acceptance"]}
 ]);
 export const TRADES_OS_DOMAIN_PACK = Object.freeze({
   id:"trades",
