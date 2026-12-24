@@ -18,17 +18,17 @@ The repository must return literal `true` only after the complete atomic operati
 
 - One shared task shape and explicit transition graph in `src/core/task-service.js`.
 - Green API composition now creates the D1 task repository, shared task service, capability registry and request-intake coordinator.
-- Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then receives one owner-bound Core intake task.
+- Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then is assigned to one owner-bound Core task, either new or safely resumed.
 - The task is created as `RECEIVED`, then deterministically advanced to `UNDERSTANDING`; ambiguous or failed interpretations advance to `NEEDS_INPUT`.
 - New-task creation is idempotently correlated to the inbound event and protected by a unique owner/correlation index.
 - The AI Front Door receives at most ten active resumable task summaries belonging to the authenticated actor. It may propose `new`, `continue` with one exact candidate task ID, or `ambiguous`; it cannot invent an executable reference.
 - A deterministic continuity resolver checks the proposed task ID against that bounded owner-scoped candidate set. Only `NEEDS_INPUT`, `UNDERSTANDING` and `PREPARING` tasks are resumable.
-- A validated follow-up can resume the selected task instead of creating a second task. The current candidate summaries do not yet include decrypted user-goal context, so production continuation must remain fail-closed until encrypted task context is integrated. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.
+- A validated follow-up can resume the selected task instead of creating a second task. Candidate goal summaries are decrypted only for the authenticated owner and are supplied in a bounded context list. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.
 - The inbound event stores an explicit task foreign key alongside its encrypted interpretation, making the event-to-task association durable.
 - User-goal summaries and extracted entities are stored separately in `task_contexts`, encrypted with task-owner and context-version-bound associated data; task rows remain metadata-only.
 - The AI Front Door receives decrypted context only for the authenticated owner’s bounded active tasks. Context updates use compare-and-set versions and inbound-event idempotency.
 - Actor ownership, exact version and repository compare-and-set are required for transitions.
-- The current transition policy authorises only the two non-executing intake transitions. It cannot authorise preparation, approval, execution or completion.
+- The current transition policy authorises only three non-executing intake transitions: receive, clarification, and resume. It cannot authorise preparation, approval, execution or completion.
 - Task and task-event writes are committed through one D1 batch operation.
 - Task rows contain metadata only; user content, PII, document bytes, provider payloads and secrets remain outside the task table.
 - The only runtime capability currently registered is `core.request.intake`. This is a shared intake capability, not a resolved government, jobs, trades, professional or commerce destination.
