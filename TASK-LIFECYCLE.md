@@ -8,7 +8,7 @@ Every destination creates and advances the same Core task. A task references a c
 
 Injected ports:
 - `repository.createTask(task, event)`: atomically creates the task and first audit event.
-- `repository.compareAndSetTask(...)`: atomically checks owner and expected version, then stores the next task and event.
+- `repository.compareAndSetTask(...)`: atomically checks owner, expected version, expected status and immutable capability reference, then stores the next task and event. The adapter must reject stale or forged task snapshots.
 - `clock.now()` and `idGenerator.next()`: infrastructure ports.
 
 The repository must return literal `true` only after the complete atomic operation commits. False, thrown, or ambiguous results are never reported as success.
