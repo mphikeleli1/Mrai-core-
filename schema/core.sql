@@ -76,6 +76,20 @@ CREATE TABLE outbound_messages (
 CREATE INDEX outbound_messages_dispatch ON outbound_messages(status, lease_expires_at, created_at);
 CREATE INDEX outbound_messages_event ON outbound_messages(inbound_event_id, response_index);
 
+CREATE TABLE outbound_delivery_evidence (
+  evidence_id TEXT PRIMARY KEY,
+  idempotency_key TEXT NOT NULL REFERENCES outbound_messages(idempotency_key),
+  provider_message_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('sent','delivered','read','failed')),
+  provider_timestamp TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  UNIQUE(idempotency_key, provider_message_id, status, provider_timestamp)
+);
+
+CREATE INDEX outbound_delivery_evidence_lookup
+  ON outbound_delivery_evidence(idempotency_key, provider_timestamp);
+
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
