@@ -132,6 +132,10 @@ export function assessNsfasFundingCase(input) {
     return { ok: true, route: "IDENTIFY_EXACT_REJECTION_REASON_AND_GROUND", appeal: "POTENTIALLY_AVAILABLE", sideEffects: false,
       explanation: "Match the exact rejection reason to a recognised appeal ground before preparing the student's case." };
   }
+  if (ground === "FEW_TVET_SUBJECTS_LEFT" && category !== "CONTINUING_TVET") {
+    return { ok: true, route: "TVET_GROUND_REQUIRES_TVET_STUDENT", appeal: "NOT_CONFIRMED", sideEffects: false,
+      explanation: "The remaining-subjects appeal ground is specifically for TVET students. Check the exact reason shown on myNSFAS." };
+  }
   if (CONTINUING_ONLY_GROUNDS.has(ground) && !["CONTINUING_UNIVERSITY","CONTINUING_TVET"].includes(category)) {
     return { ok: true, route: "ACADEMIC_GROUND_NOT_APPLICABLE_TO_NEW_APPLICANT", appeal: "NOT_CONFIRMED", sideEffects: false,
       explanation: "This academic appeal ground is listed for continuing students. Check the exact rejection reason and available grounds on myNSFAS." };
@@ -145,7 +149,7 @@ export function assessNsfasFundingCase(input) {
   if (academicYear === 2027 && category === "NEW_APPLICANT") windowDays = 15;
   if (academicYear === 2027 && ["CONTINUING_UNIVERSITY","CONTINUING_TVET"].includes(category)) windowDays = 30;
   const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.filter(v => validText(v, 300)) : [];
-  const evidenceRequired = EVIDENCE_BY_GROUND[ground] ?? ["official-document-matched-to-the-specific-appeal-ground"];
+  const evidenceRequired = ground === "N_PLUS_RULE" && category === "CONTINUING_UNIVERSITY" ? ["university-completed-and-signed-propensity-form"] : ground === "N_PLUS_RULE" && category === "CONTINUING_TVET" ? ["TVET-college-completed-and-signed-propensity-form"] : EVIDENCE_BY_GROUND[ground] ?? ["official-document-matched-to-the-specific-appeal-ground"];
   const suppliedEvidenceTypes = Array.isArray(input.evidenceTypes) ? input.evidenceTypes.filter(v => validText(v, 120)) : [];
   const missingEvidence = evidenceRequired.filter(required => !suppliedEvidenceTypes.includes(required));
   if (windowDays === null) {
