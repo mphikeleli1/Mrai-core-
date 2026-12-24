@@ -66,3 +66,13 @@ test("active consent lookup for a task joins the exact granted request",async()=
  assert.match(query,/r.task_id=\?/);
  assert.deepEqual(values,["actor-1","task-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"actor-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"2026-12-24T12:01:00.000Z"]);
 });
+
+test("NSFAS write grant lookup also binds the exact consent ID",async()=>{
+ let query,values;
+ const db={prepare(sql){query=sql;return{bind(...args){values=args;return{async first(){return{consent_id:"consent:req-2",actor_id:"actor-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"c".repeat(64),version:1,granted_at:"2026-12-24T12:00:00.000Z",expires_at:"2026-12-24T12:10:00.000Z"};}};}};}};
+ const repository=createD1ConsentRepository(db);
+ const result=await repository.getActiveGrantForTask({actorId:"actor-1",taskId:"task-1",consentId:"consent:req-2",scope:"nsfas:case:write",purposeHash:"sha256:"+"c".repeat(64),now:"2026-12-24T12:01:00.000Z"});
+ assert.equal(result.consentId,"consent:req-2");
+ assert.match(query,/g\.consent_id=\?/);
+ assert.equal(values[0],"consent:req-2");
+});
