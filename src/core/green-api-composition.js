@@ -44,7 +44,8 @@ export function createGreenApiCoreComposition({
   transitionPolicy:{async authorize({task,actorId,nextStatus,evidence}){
    return task.ownerActorId===actorId&&task.capabilityRef==="core.request.intake"&&evidence===null&&
     ((task.status==="RECEIVED"&&nextStatus==="UNDERSTANDING")||
-     (task.status==="UNDERSTANDING"&&nextStatus==="NEEDS_INPUT"));
+     (task.status==="UNDERSTANDING"&&nextStatus==="NEEDS_INPUT")||
+     (task.status==="NEEDS_INPUT"&&nextStatus==="UNDERSTANDING"));
   }}
  });
  const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
