@@ -25,11 +25,28 @@ function clarificationReply(result){
  if(valid(summary))return "I think you want: "+summary+". What would you like me to know before I take the next step?";
  return "I’m not quite sure what you need yet. Could you explain what you want me to do? Nothing has been started or changed.";
 }
+const NSFAS_QUESTIONS = Object.freeze([
+ ["nsfas_student_category","Are you a new NSFAS applicant, or are you a continuing university or TVET student?"],
+ ["nsfas_academic_year","Which academic funding year is this about?"],
+ ["nsfas_portal_status","What exact status does your myNSFAS account show?"],
+ ["nsfas_rejection_reason","What reason does myNSFAS give for stopping or rejecting the funding?"],
+ ["nsfas_outcome_received_date","When did you receive the message or notice about this outcome?"],
+ ["nsfas_appeal_option_visible","Does your myNSFAS account currently show an option to appeal?"],
+ ["nsfas_appeal_ground","What has changed or what do you believe NSFAS got wrong?"]
+]);
+function nsfasQuestion(result){
+ const entities=Array.isArray(result?.proposal?.entities)?result.proposal.entities:[];
+ const known=new Set(entities.filter(x=>x&&typeof x.type==="string"&&typeof x.value==="string"&&x.value.trim()).map(x=>x.type));
+ const next=NSFAS_QUESTIONS.find(([type])=>!known.has(type));
+ if(next)return next[1];
+ return "I have the main details. May I save them in a private NSFAS case so I can help prepare your next steps? Nothing has been saved yet.";
+}
 /** User-facing replies use everyday language and never grant consent or imply execution. */
 export function createDefaultReplyComposer(){
  return Object.freeze({async compose({result}){
   const profile=result?.proposal?.professionalProfile;
   if(profile)return [profileReply(profile,result.proposal.profileQuestion)];
+  if(result?.proposal?.domainRef==="nsfas.student-funding-support")return [nsfasQuestion(result)];
   if(result?.outcome==="clarification_required")return [clarificationReply(result)];
   const summary=result?.proposal?.summary;
   if(result?.outcome==="proposal_ready"&&valid(summary))return ["I understand. You want me to: "+summary+". I haven’t started anything. Is there anything important I should know before I prepare this for you?"];
