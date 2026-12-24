@@ -110,7 +110,7 @@ CREATE TABLE tasks (
 
 CREATE INDEX tasks_owner_updated ON tasks(owner_actor_id, updated_at);
 CREATE INDEX tasks_status_updated ON tasks(status, updated_at);
-CREATE INDEX tasks_correlation ON tasks(owner_actor_id, correlation_id);
+CREATE UNIQUE INDEX tasks_correlation ON tasks(owner_actor_id, correlation_id);
 
 CREATE TABLE task_events (
   event_id TEXT PRIMARY KEY,
