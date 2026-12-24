@@ -522,6 +522,7 @@ export function createCore({
         let saved = false;
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
+        let replyOverride = null;
         if (consentDecision.outcome === "granted" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
             consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
           outcome = "nsfas_appeal_preparation_allowed";
@@ -545,19 +546,20 @@ export function createCore({
             message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal.";
             const appealRequest = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:consentDecision.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
             if (appealRequest.outcome === "pending") {
-              result.replyOverride = [{
+              replyOverride = [{
                 body:"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.",
                 buttons:[
                   {type:"reply",buttonId:"consent:grant:"+appealRequest.requestId,buttonText:"Allow"},
                   {type:"reply",buttonId:"consent:deny:"+appealRequest.requestId,buttonText:"No"}
                 ]
               }];
+              message = "Your private case is saved. I haven't submitted an appeal.";
             } else {
-              result.replyOverride = ["Your private case is saved. I couldn't request appeal-preparation permission just now, so I haven't prepared a draft. You can ask me to continue when ready."];
+              message = "Your private case is saved. I couldn't request appeal-preparation permission just now, so I haven't prepared a draft. You can ask me to continue when ready.";
             }
           }
         }
-        const result = {outcome,replyOverride:[message]};
+        const result = {outcome,replyOverride:replyOverride??[message]};
         let sealed;
         try { sealed = await artifactSealer.seal(result,{ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
         catch { return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE"); }
