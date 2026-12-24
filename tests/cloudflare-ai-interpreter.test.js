@@ -31,3 +31,12 @@ test("returns a single natural-language clarification question and applies the n
  assert.match(calls[0].input.messages[0].content,/PLATFORM-WIDE NO-JARGON RULE/);
  assert.match(calls[0].input.messages[0].content,/one short question/);
 });
+
+test("recognizes NSFAS as a domain hint without granting execution authority",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Help with stopped NSFAS funding",confidence:0.8,clarificationRequired:true,clarificationQuestion:"What exact status and reason does myNSFAS show?",entities:[],requestDisposition:"new",taskId:null,domainRef:"nsfas.student-funding-support"}));
+ const result=await interpreter.interpret({content:"My NSFAS funding was stopped",modality:"text",channel:"whatsapp"});
+ assert.equal(result.domainRef,"nsfas.student-funding-support");
+ assert.equal(result.clarificationQuestion,"What exact status and reason does myNSFAS show?");
+ assert.equal(calls.length,1);
+ assert.match(calls[0].input.messages[0].content,/Do not ask for passwords, ID numbers, bank details or document uploads in chat/);
+});
