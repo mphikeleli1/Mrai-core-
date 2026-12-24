@@ -50,7 +50,7 @@ The interpreter returns a proposal, never an instruction to execute:
 
 Core validates the proposal against the capability registry, task context, actor permissions and policy. Low confidence, malformed output, timeout or model disagreement produces a safe clarification with zero external side effects. The model cannot write state, issue approvals, call providers, choose arbitrary URLs, or supply authority claims.
 
-## 4. One task lifecycle
+## 3A. Platform-wide plain-language requirement\n\nEvery user-facing surface must follow [PLAIN-LANGUAGE-STANDARD.md](PLAIN-LANGUAGE-STANDARD.md). Users communicate in ordinary language; the Core and OS systems handle the complexity invisibly. Clarification is one concise, natural question at a time. Internal codes, system names and technical terms must never leak into user-facing replies.\n\n## 4. One task lifecycle
 
 All capabilities use the same state machine:
 
