@@ -1,3 +1,4 @@
+import {createClamAvVpcScanner} from "./providers/clamav-vpc-scanner.js";
 import {createGreenApiCoreComposition} from "./core/green-api-composition.js";
 
 function nonEmpty(value,min=1,max=8192){return typeof value==="string"&&value.length>=min&&value.length<=max&&value.trim().length>0;}
@@ -26,6 +27,7 @@ function compose(env){
   artifactKeyHex:env.MRAI_ARTIFACT_KEY_HEX,
   vaultBucket:env.MRAI_VAULT_BUCKET??null,
   vaultKeyHex:env.MRAI_VAULT_KEY_HEX??null,
+  vaultMalwareScanner:env.MRAI_VAULT_SCANNER?createClamAvVpcScanner({socketBinding:env.MRAI_VAULT_SCANNER}):null,
   ai:env.AI,
   interpreterModel:env.MRAI_INTERPRETER_MODEL,
   clock:{now:()=>new Date().toISOString()}
