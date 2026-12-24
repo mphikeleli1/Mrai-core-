@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createVaultService} from "../src/core/vault-service.js";
+const keyHex="0123456789abcdef".repeat(4);
+function setup(){
+ const objects=new Map(),rows=new Map();
+ const bucket={async put(k,v){objects.set(k,new Uint8Array(v));},async get(k){const v=objects.get(k);return v?{async arrayBuffer(){return v.slice().buffer;}}:null;},async delete(k){objects.delete(k);}};
+ const repository={async get({itemId,ownerActorId}){const r=rows.get(itemId);return r?.ownerActorId===ownerActorId?r:null;},async put(v){if(rows.has(v.itemId))return false;rows.set(v.itemId,{...v,deletedAt:null});return true;},async softDelete({itemId,ownerActorId,deletedAt}){const r=rows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}};
+ const consentRepository={async hasActiveGrant({actorId,scope}){return actorId==="student-1"&&["vault:write","vault:read","vault:delete"].includes(scope);}};
+ return{service:createVaultService({bucket,repository,consentRepository,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
+}
+const pdf=new TextEncoder().encode("%PDF-1.7\nprivate student document");
+test("Vault encrypts document bytes and metadata, then verifies owner and integrity on read",async()=>{
+ const h=setup();const saved=await h.service.upload({actorId:"student-1",eventId:"evt-1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf});
+ assert.equal(saved.ok,true);assert.equal(saved.verificationStatus,"CONTENT_HASHED_NOT_REVIEWED");
+ const row=h.rows.get(saved.itemRef);const object=[...h.objects.values()][0];
+ assert.equal(new TextDecoder().decode(object).includes("private student document"),false);
+ assert.equal(new TextDecoder().decode(row.encryptedMetadata).includes("proof.pdf"),false);
+ assert.equal((await h.service.verifyReference({actorId:"student-1",vaultItemRef:saved.itemRef})).ok,true);
+ assert.equal((await h.service.verifyReference({actorId:"student-2",vaultItemRef:saved.itemRef})).ok,false);
+ const read=await h.service.download({actorId:"student-1",itemRef:saved.itemRef});
+ assert.equal(read.ok,true);assert.deepEqual(read.bytes,pdf);assert.equal(read.metadata.fileName,"proof.pdf");
+});
+test("Vault rejects unsupported, oversized and content-type-spoofed documents",async()=>{
+ const h=setup();
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"x.exe",contentType:"application/pdf",bytes:new TextEncoder().encode("MZ")})).code,"VAULT_FILE_INVALID");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"x.txt",contentType:"text/plain",bytes:new TextEncoder().encode("hello")})).code,"VAULT_FILE_INVALID");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"e3",fileName:"x.pdf",contentType:"application/pdf",bytes:new Uint8Array(10*1024*1024+1)})).code,"VAULT_FILE_INVALID");
+});
+test("Vault requires owner-scoped permission and does not reveal another owner's item",async()=>{
+ const h=setup();const saved=await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf});
+ assert.equal((await h.service.download({actorId:"student-2",itemRef:saved.itemRef})).code,"VAULT_READ_CONSENT_REQUIRED");
+ assert.equal((await h.service.verifyReference({actorId:"student-2",vaultItemRef:saved.itemRef})).ok,false);
+});
+test("Vault deletion soft-deletes the owner record and removes encrypted object",async()=>{
+ const h=setup();const saved=await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf});
+ assert.equal((await h.service.delete({actorId:"student-1",itemRef:saved.itemRef,eventId:"e2"})).ok,true);
+ assert.equal((await h.service.verifyReference({actorId:"student-1",vaultItemRef:saved.itemRef})).ok,false);
+ assert.equal(h.objects.size,0);
+});
