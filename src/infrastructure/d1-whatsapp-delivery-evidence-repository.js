@@ -8,7 +8,7 @@ export function createD1WhatsAppDeliveryEvidenceRepository(db){
   return Object.freeze({
     async record({evidenceId,providerAccountId,providerMessageId,status,providerTimestamp,receivedAt,evidenceHash}){
       if(!valid(evidenceId)||!valid(providerAccountId)||!valid(providerMessageId)||!["sent","delivered","read","failed","noAccount"].includes(status)||!validTime(providerTimestamp)||!validTime(receivedAt)||!valid(evidenceHash,256))return {outcome:"rejected",code:"INVALID_DELIVERY_EVIDENCE"};
-      const known=await statement(db,"SELECT idempotency_key FROM outbound_messages WHERE provider_message_id=? LIMIT 1",[providerMessageId]).first();
+      const known=await statement(db,"SELECT idempotency_key FROM outbound_messages WHERE provider_message_id=? AND provider_account_id=? LIMIT 1",[providerMessageId,providerAccountId]).first();
       // Green API does not echo Core idempotency keys. Unmatched callbacks are safely ignored;
       // Green API retries callbacks, allowing a later match after the send receipt is persisted.
       if(!known)return {outcome:"unmatched"};
