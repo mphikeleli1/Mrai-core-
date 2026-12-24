@@ -119,3 +119,20 @@ test("trade BOQ draft checks line completeness and requires owner confirmation t
  const result=await configured.saveTradeBoqDraft({...args,ownerConfirmed:true});
  assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(result.externalAction,false);assert.equal(saved.jobRef,"j1");
 });
+
+test("invoice preparation requires an approved exact quote and never issues an invoice",async()=>{
+ const quote={ok:true,version:3,record:{status:"APPROVED",approvalRef:"approval-1",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[{description:"Pipe",amountMinor:1000}],subtotalMinor:1000,vatMinor:150,totalMinor:1150}}};
+ const workRecordService={async list(){return{ok:true,records:[]};},async get(){return quote;}};
+ const{service}=setup({});
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService,domainWorkflows:{trades:{async prepareInvoiceDraftFromApprovedQuote(args){assert.equal(args.ownerConfirmed,true);return{ok:true,version:1};}}}});
+ const preview=await configured.prepareTradeInvoiceDraft({actorId:"a1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15"});
+ assert.equal(preview.ok,true);assert.equal(preview.saved,false);assert.equal(preview.draft.status,"DRAFT");assert.equal(preview.draft.totalMinor,1150);
+ const saved=await configured.saveTradeInvoiceDraft({actorId:"a1",eventId:"e1",invoiceId:"i1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15",ownerConfirmed:true});
+ assert.equal(saved.ok,true);assert.equal(saved.status,"DRAFT");assert.equal(saved.externalAction,false);assert.equal(saved.issueApprovalRequired,true);
+});
+test("scheduling agent creates only a proposal and discloses unavailable calendar checks",()=>{
+ const{service}=setup({});
+ const result=service.prepareTradeScheduleProposal({actorId:"a1",jobRef:"j1",proposedStartAt:"2027-01-05T09:00:00Z",proposedEndAt:"2027-01-05T11:00:00Z",assignedWorkerRef:"worker-1"});
+ assert.equal(result.ok,true);assert.equal(result.saved,false);assert.equal(result.proposal.calendarAvailability,"NOT_CHECKED");
+ assert.ok(result.limitations.some(x=>x.includes("No live calendar")));
+});
