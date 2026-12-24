@@ -57,7 +57,8 @@ export function createCore({
   audit,
   clock,
   requestIntakeCoordinator,
-  approvalService
+  approvalService,
+  consentService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -366,8 +367,30 @@ export function createCore({
       }
 
       let verified = false;
+      let structuredOutcome = null;
       try {
-        if (["button", "list"].includes(envelope.eventType) && approvalService) {
+        if (["button", "list"].includes(envelope.eventType) &&
+            typeof envelope.payload.selectionId === "string" &&
+            envelope.payload.selectionId.startsWith("consent:")) {
+          const match = /^consent:(grant|deny):(.+)$/.exec(envelope.payload.selectionId);
+          if (match && consentService && typeof consentService.decide === "function") {
+            const decision = await consentService.decide({
+              requestId: match[2],
+              actorId: identity.actorId,
+              identityId: identity.identityId,
+              selectionId: match[1] === "grant" ? "consent:grant" : "consent:deny",
+              eventId
+            });
+            if (decision?.outcome === "unavailable") return reject("CONSENT_PERSISTENCE_UNAVAILABLE");
+            if (decision?.outcome === "granted") {
+              verified = true;
+              structuredOutcome = "CONSENT_GRANTED";
+            } else if (decision?.outcome === "denied") {
+              verified = true;
+              structuredOutcome = "CONSENT_DENIED";
+            }
+          }
+        } else if (["button", "list"].includes(envelope.eventType) && approvalService) {
           const approvalOutcome = await approvalService.consumeSelection({
             identity,
             payload: envelope.payload,
@@ -375,8 +398,10 @@ export function createCore({
           });
           if (approvalOutcome === "unavailable") return reject("APPROVAL_PERSISTENCE_UNAVAILABLE");
           verified = approvalOutcome === "consumed";
+          if (verified) structuredOutcome = "APPROVAL_CONSUMED";
         } else {
           verified = await protocolVerifier.verify(envelope, identity);
+          if (verified) structuredOutcome = "STRUCTURED_EVENT_VERIFIED";
         }
       } catch {
         verified = false;
@@ -393,7 +418,7 @@ export function createCore({
       }
 
       try {
-        await audit.record({ kind: ["button", "list"].includes(envelope.eventType) ? "APPROVAL_CONSUMED" : "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
+        await audit.record({ kind: structuredOutcome ?? "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
@@ -403,7 +428,7 @@ export function createCore({
           eventId,
           workerId,
           fencingToken,
-          outcomeCode: ["button", "list"].includes(envelope.eventType) ? "APPROVAL_CONSUMED" : "STRUCTURED_EVENT_VERIFIED",
+          outcomeCode: structuredOutcome ?? "STRUCTURED_EVENT_VERIFIED",
           completedAt: clock.now()
         });
       } catch {}
