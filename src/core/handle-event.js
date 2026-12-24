@@ -563,19 +563,23 @@ export function createCore({
           }
           if (saved) {
             outcome = "nsfas_case_saved";
-            message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal.";
-            const appealRequest = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:consentDecision.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
-            if (appealRequest.outcome === "pending") {
-              replyOverride = [{
-                body:"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.",
-                buttons:[
-                  {type:"reply",buttonId:"consent:grant:"+appealRequest.requestId,buttonText:"Allow"},
-                  {type:"reply",buttonId:"consent:deny:"+appealRequest.requestId,buttonText:"No"}
-                ]
-              }];
-              message = "Your private case is saved. I haven't submitted an appeal.";
+            if (details.portalStatus !== "REJECTED") {
+              message = "Your NSFAS details are saved privately. This is not recorded as a rejected application, so I won't start an appeal. I'll help identify the correct next step first.";
             } else {
-              message = "Your private case is saved. I couldn't request appeal-preparation permission just now, so I haven't prepared a draft. You can ask me to continue when ready.";
+              message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal.";
+              const appealRequest = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:consentDecision.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
+              if (appealRequest.outcome === "pending") {
+                replyOverride = [{
+                  body:"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.",
+                  buttons:[
+                    {type:"reply",buttonId:"consent:grant:"+appealRequest.requestId,buttonText:"Allow"},
+                    {type:"reply",buttonId:"consent:deny:"+appealRequest.requestId,buttonText:"No"}
+                  ]
+                }];
+                message = "Your private case is saved. I haven't submitted an appeal.";
+              } else {
+                message = "Your private case is saved. I couldn't request appeal-preparation permission just now, so I haven't prepared a draft. You can ask me to continue when ready.";
+              }
             }
           }
         }
