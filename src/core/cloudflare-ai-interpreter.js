@@ -25,7 +25,7 @@ export function createCloudflareAiInterpreter({ai,model}){
  if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
  return Object.freeze({async interpret({content,modality,channel,requestContext=[]}){
   if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
-  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,threadId:task.threadId,status:task.status,pausedFromStatus:task.pausedFromStatus??null,capabilityRef:task.capabilityRef,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
+  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,threadId:task.threadId,status:task.status,pausedFromStatus:task.pausedFromStatus??null,capabilityRef:task.capabilityRef,domainRef:task.domainRef??null,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
   const prompt=[
    "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
    "PLATFORM-WIDE NO-JARGON RULE: users speak ordinary natural language. Understand their meaning without requiring technical, professional, trade, legal, financial or system terminology. Never ask users to learn internal names, codes, workflows, record types or software concepts. Keep every clarification question short, natural and specific; ask only one question at a time. Never expose internal implementation details.",
