@@ -52,7 +52,9 @@ export function createGreenApiMediaIntakeService({consentService,vaultService,ns
    let stored;
    try{stored=await vaultService.upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization:{actorId,taskId,consentId:grant.consentId,scope,purposeHash}});}catch{return{ok:false,code:"MEDIA_VAULT_UNAVAILABLE"};}
    if(!stored?.ok)return{ok:false,code:stored?.code??"MEDIA_VAULT_UNAVAILABLE"};
-   return{ok:true,itemRef:stored.itemRef,metadata:stored.metadata,verificationStatus:stored.verificationStatus};
+   let linked;try{linked=await nsfasCaseService.addEvidenceReference({actorId,eventId:nsfasEvidence.evidenceEventId,taskId,caseId:nsfasEvidence.caseId,evidenceId:nsfasEvidence.evidenceId,vaultItemRef:stored.itemRef,evidenceType:nsfasEvidence.evidenceType,description:nsfasEvidence.description,ownerConfirmed:true,consentId:grant.consentId,purposeHash});}catch{return{ok:false,code:"MEDIA_EVIDENCE_LINK_PENDING",itemRef:stored.itemRef};}
+   if(!linked?.ok)return{ok:false,code:"MEDIA_EVIDENCE_LINK_PENDING",itemRef:stored.itemRef,linkCode:linked?.code??"NSFAS_EVIDENCE_LINK_FAILED"};
+   return{ok:true,itemRef:stored.itemRef,metadata:stored.metadata,verificationStatus:stored.verificationStatus,evidenceId:nsfasEvidence.evidenceId};
   }
  });
 }
