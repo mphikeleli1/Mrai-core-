@@ -131,6 +131,20 @@ CREATE TABLE task_events (
 
 CREATE INDEX task_events_task_order ON task_events(task_id, to_version);
 
+-- User-goal context is encrypted separately from task metadata.
+CREATE TABLE task_contexts (
+  task_id TEXT PRIMARY KEY REFERENCES tasks(task_id),
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  context_ciphertext BLOB NOT NULL,
+  context_hash TEXT NOT NULL,
+  context_version INTEGER NOT NULL CHECK (context_version > 0),
+  last_event_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX task_context_owner_updated ON task_contexts(owner_actor_id, updated_at);
+
+
 CREATE TABLE consent_grants (
   consent_id TEXT PRIMARY KEY,
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
