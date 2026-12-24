@@ -17,6 +17,7 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
     if(type==="incomingMessageReceived") return {outcome:"core_not_ready"};
     if(type!=="outgoingMessageStatus") return {outcome:"accepted",ignored:1};
     if(payload.sendByApi!==true||!valid(payload.idMessage)||!valid(payload.status)||!valid(payload.chatId)) return {outcome:"rejected",code:"INVALID_GREEN_API_STATUS"};
+    if(!["sent","delivered","read","failed","noAccount"].includes(payload.status)) return {outcome:"accepted",ignored:1};
     const seconds=Number(payload.timestamp);if(!Number.isSafeInteger(seconds)||seconds<1||seconds>253402300799) return {outcome:"rejected",code:"INVALID_PROVIDER_TIMESTAMP"};
     const receivedAt=clock.now();if(!validTime(receivedAt)) return {outcome:"unavailable",code:"CLOCK_UNAVAILABLE"};
     const providerTimestamp=new Date(seconds*1000).toISOString();
