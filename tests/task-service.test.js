@@ -74,7 +74,14 @@ test("task creation is idempotent for the same owner and correlation",async()=>{
  assert.equal(first.outcome,"created");assert.equal(second.outcome,"existing");
  assert.equal(second.task.taskId,first.task.taskId);assert.equal(stored.size,1);assert.equal(events.length,1);
 });
-test("separate goals receive separate owner-bound request threads",async()=>{\n const {service}=harness();\n const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-one"});\n const second=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-two"});\n assert.notEqual(first.task.threadId,second.task.threadId);\n assert.equal(first.task.ownerActorId,second.task.ownerActorId);\n});\ntest("task correlation cannot be reused for another capability",async()=>{
+test("separate goals receive separate owner-bound request threads",async()=>{
+ const {service}=harness();
+ const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-one"});
+ const second=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-two"});
+ assert.notEqual(first.task.threadId,second.task.threadId);
+ assert.equal(first.task.ownerActorId,second.task.ownerActorId);
+});
+test("task correlation cannot be reused for another capability",async()=>{
  const {service}=harness();
  await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
  const second=await service.create({actorId:"actor-1",capabilityRef:"other.capability",correlationId:"same-event"});
