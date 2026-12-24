@@ -8,18 +8,18 @@ function harness({grant=true,fetchImpl}={}){
  const calls=[];
  const service=createGreenApiMediaIntakeService({
   consentService:{async activeGrantForTask(v){calls.push(["consent",v]);return grant?{...v,consentId:"consent-1"}:null;}},
-  vaultService:{async upload(v){calls.push(["vault",v]);return{ok:true,itemRef:"vault:1",metadata:{size:v.bytes.length},verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};}},
+  vaultService:{async upload(v){calls.push(["vault",v]);return{ok:true,itemRef:"vault:1",metadata:{size:v.bytes.length},verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};}},\n  nsfasCaseService:{async addEvidenceReference(v){calls.push(["evidence",v]);return{ok:true};}},
   fetchImpl:fetchImpl??(async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}}))
  });
  return{service,calls};
 }
-const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash};
+const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
 
 test("checks exact task consent before downloading and stores through shared Vault",async()=>{
  const h=harness();const result=await h.service.ingest(input);
  assert.equal(result.ok,true);assert.equal(result.itemRef,"vault:1");
  assert.equal(h.calls[0][0],"consent");assert.equal(h.calls[1][0],"vault");
- assert.equal(h.calls[1][1].consentAuthorization.consentId,"consent-1");
+ assert.equal(h.calls[1][1].consentAuthorization.consentId,"consent-1");\n assert.equal(h.calls[2][0],"evidence");assert.equal(h.calls[2][1].vaultItemRef,"vault:1");
  assert.deepEqual([...h.calls[1][1].bytes],[...pdf]);
 });
 test("does not download or store without exact active task consent",async()=>{
