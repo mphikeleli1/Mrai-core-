@@ -85,8 +85,14 @@ export function createCore({
       channel: identity.channel,
       result
     });
-    if (!Array.isArray(replies) || replies.length > 20 ||
-        replies.some(reply => typeof reply !== "string" || reply.trim().length === 0 || reply.length > 12000)) {
+    const validReply = reply => typeof reply === "string"
+      ? reply.trim().length > 0 && reply.length <= 12000
+      : isRecord(reply) && typeof reply.body === "string" && reply.body.trim().length > 0 &&
+        reply.body.length <= 12000 && Array.isArray(reply.buttons) && reply.buttons.length >= 1 &&
+        reply.buttons.length <= 3 && reply.buttons.every(button => isRecord(button) &&
+          button.type === "reply" && validText(button.buttonId,256) &&
+          validText(button.buttonText,25));
+    if (!Array.isArray(replies) || replies.length > 20 || replies.some(reply => !validReply(reply))) {
       throw new Error("Reply composer returned an invalid response set");
     }
     if (replies.length === 0) {
@@ -103,7 +109,9 @@ export function createCore({
     for (let index = 0; index < replies.length; index += 1) {
       const messageId = responseIdFactory.create({ eventId, responseIndex: index });
       if (!validText(messageId)) throw new Error("Response ID factory returned an invalid ID");
-      const sealed = await artifactSealer.seal({ body: replies[index] }, {ownerId:identity.identityId,eventId,messageId,purpose:"outbound_reply"});
+      const reply = replies[index];
+      const payload = typeof reply === "string" ? { body: reply } : { body: reply.body, buttons: reply.buttons };
+      const sealed = await artifactSealer.seal(payload, {ownerId:identity.identityId,eventId,messageId,purpose:"outbound_reply"});
       if (!validSealed(sealed)) throw new Error("Reply encryption failed");
       responses.push({
         messageId,
