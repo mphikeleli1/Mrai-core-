@@ -38,4 +38,4 @@ Reconciliation is lookup-only and uses persisted status evidence correlated by p
 
 ## Current implementation boundary
 
-The Green API send adapter, bearer-authenticated webhook handler, minimal status evidence repository and Worker route are authored. The existing live webhook path is represented in the new runtime, but no live Green API settings or credentials have been changed. Incoming user events remain closed until full Core composition, identity proofing and durable inbox acceptance are wired and validated. No schema has been applied and no production deployment has occurred.
+The Green API send adapter, bearer-authenticated webhook handler, status evidence repository, text ingress normalizer, event-bound identity proof and conditional Core Worker composition are authored. The full outbound path is still incomplete because recipient-route resolution and dispatch scheduling are not wired. No live Green API settings or credentials have been changed. No schema has been applied and no production deployment has occurred.
