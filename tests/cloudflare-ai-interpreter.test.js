@@ -23,3 +23,11 @@ test("supplies only the bounded decrypted owner task summaries to the model",asy
  assert.match(prompt,/decrypted goalSummary/);
  assert.doesNotMatch(prompt,/passport number/);
 });
+
+test("returns a single natural-language clarification question and applies the no-jargon rule",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Find a plumber",clarificationQuestion:"Which town should I look in?",confidence:0.5,clarificationRequired:true,entities:[],requestDisposition:"new",taskId:null}));
+ const result=await interpreter.interpret({content:"I need a plumber",modality:"text",channel:"whatsapp"});
+ assert.equal(result.clarificationQuestion,"Which town should I look in?");
+ assert.match(calls[0].input.messages[0].content,/PLATFORM-WIDE NO-JARGON RULE/);
+ assert.match(calls[0].input.messages[0].content,/one short question/);
+});
