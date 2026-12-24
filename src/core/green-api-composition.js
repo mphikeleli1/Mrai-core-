@@ -81,8 +81,8 @@ export function createGreenApiCoreComposition({
  const consentRepository=createD1ConsentRepository(db);
  const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
- const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,clock});
- const tradesWorkService=createTradesWorkService({workRecordService});
+ const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
+ const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority,clock});
  const chiefOfStaffService=createChiefOfStaffService({workRecordService,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
