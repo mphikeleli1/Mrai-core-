@@ -19,7 +19,15 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+recordType+":"+recordId});
    return{ok:true,record,version:row.version};
   },
-  async list({actorId,domain}){\n   if(!valid(actorId)||!TYPES[domain])return{ok:false,code:"WORK_RECORD_DOMAIN_INVALID"};\n   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};\n   const rows=await repository.list({ownerActorId:actorId,domain});\n   const records=[];\n   for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}\n   return{ok:true,records};\n  },\n  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
+  async list({actorId,domain}){
+   if(!valid(actorId)||!TYPES[domain])return{ok:false,code:"WORK_RECORD_DOMAIN_INVALID"};
+   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
+   const rows=await repository.list({ownerActorId:actorId,domain});
+   const records=[];
+   for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
+   return{ok:true,records};
+  },
+  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
    if(!valid(actorId)||!valid(eventId)||!TYPES[domain]?.has(recordType)||!valid(recordId)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!safeRecord(record))return{ok:false,code:"WORK_RECORD_REQUEST_INVALID"};
    if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
