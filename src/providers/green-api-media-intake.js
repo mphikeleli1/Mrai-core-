@@ -1,6 +1,6 @@
 const MAX_BYTES=10*1024*1024;
 const ALLOWED_TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
-const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=500;
+const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 
 function trustedDownloadUrl(value){
  if(typeof value!=="string"||value.length>2048)return false;
@@ -24,7 +24,7 @@ async function boundedBody(response,maxBytes){
    size+=value.length;if(size>maxBytes)throw new Error("MEDIA_TOO_LARGE");
    parts.push(value);
   }
- }finally{reader.releaseLock();}
+ }catch(error){try{await reader.cancel();}catch{}throw error;}finally{reader.releaseLock();}
  if(size<1)throw new Error("MEDIA_EMPTY");
  const bytes=new Uint8Array(size);let offset=0;
  for(const part of parts){bytes.set(part,offset);offset+=part.length;}
