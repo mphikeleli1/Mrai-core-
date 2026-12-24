@@ -4,15 +4,15 @@ import {createNsfasCaseService} from "../src/core/nsfas-case-service.js";
 import {createEncryptedWorkRecordService} from "../src/core/encrypted-work-record-service.js";
 import {createAesGcmArtifactSealer} from "../src/core/aes-gcm-artifact-sealer.js";
 
-const keyHex="0123456789abcdef".repeat(4),now="2026-12-24T10:00:00.000Z",purposeHash="sha256:"+"a".repeat(64),consentId="consent:request-1";
-function setup(grants=["nsfas:case:read","nsfas:case:write"]){
+const keyHex="0123456789abcdef".repeat(4),now="2026-12-24T10:00:00.000Z",purposeHash="sha256:"+"a".repeat(64),consentId="consent:request-1",appealPurposeHash="sha256:"+"b".repeat(64),appealConsentId="consent:appeal-1";
+function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepare"]){
  const rows=new Map();
  const repository={
   async get(k){return rows.get([k.ownerActorId,k.domain,k.recordType,k.recordId].join("|"))??null;},
   async list({ownerActorId,domain}){return [...rows.entries()].filter(([k])=>k.startsWith(ownerActorId+"|"+domain+"|")).map(([,v])=>v);},
   async put(v){const k=[v.ownerActorId,v.domain,v.recordType,v.recordId].join("|"),old=rows.get(k);if((old?.version??0)!==v.expectedVersion)return false;rows.set(k,{...v,version:v.expectedVersion+1,lastEventId:v.eventId});return true;}
  };
- const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrant({consentId:id,scope,purposeHash:hash}){return grants.includes(scope)&&id===consentId&&hash===purposeHash?{consentId:id,scope,purposeHash:hash}:null;}};
+ const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrant({consentId:id,scope,purposeHash:hash}){const validCase=scope==="nsfas:case:write"&&id===consentId&&hash===purposeHash;const validAppeal=scope==="nsfas:appeal:prepare"&&id===appealConsentId&&hash===appealPurposeHash;return grants.includes(scope)&&(validCase||validAppeal)?{consentId:id,scope,purposeHash:hash}:null;}};
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
 }
@@ -38,8 +38,8 @@ test("appeal evidence is linked to a case and stores a Vault reference, not raw 
 });
 test("appeal draft requires case-linked evidence and remains an unsubmitted draft",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId,purposeHash});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const draft=list.records.find(x=>x.recordType==="nsfas-appeal-draft").record;
@@ -51,14 +51,14 @@ test("appeal draft requires case-linked evidence and remains an unsubmitted draf
 });
 test("appeal draft rejects evidence references not linked to the student's case",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["missing-evidence"],ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["missing-evidence"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.equal(result.code,"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED");
 });
 
 test("appeal draft does not treat an unconfirmed notice date as the received date",async()=>{
  const h=setup();const {outcomeReceivedAt,...withoutReceivedDate}=caseInput;await h.service.saveCase(withoutReceivedDate);
  await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.equal(result.code,"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED");
  assert.equal(result.assessment.route,"CONFIRM_OUTCOME_DATE");
 });
@@ -90,10 +90,17 @@ test("evidence checker reports required documents and does not claim a Vault fil
 });
 test("draft can be prepared with a visible missing-evidence checklist without claiming readiness",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-missing",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-missing",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.deepEqual(result,{ok:true,version:1});
  const draft=(await h.service.listCases({actorId:"student-1"})).records.find(x=>x.recordId==="draft-missing").record;
  assert.equal(draft.status,"DRAFT_NEEDS_EVIDENCE");
  assert.deepEqual(draft.missingEvidence,["official-institutional-academic-record"]);
  assert.equal(draft.submissionStatus,"NOT_SUBMITTED");
+});
+
+test("case-saving permission alone cannot authorize appeal-draft preparation",async()=>{
+ const h=setup();
+ await h.service.saveCase(caseInput);
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-unauthorized",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId,purposeHash});
+ assert.equal(result.code,"NSFAS_APPEAL_DRAFT_INVALID");
 });
