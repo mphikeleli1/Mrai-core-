@@ -5,7 +5,7 @@ import {createD1TaskRepository} from "../src/infrastructure/d1-task-repository.j
 function harness({changes=[1,1]}={}){
  const batches=[];
  const db={
-  prepare(sql){return {sql,bind(...values){return {sql,values};}};},
+  prepare(sql){return {sql,bind(...values){return {sql,values,first:async()=>null};}};},
   async batch(statements){batches.push(statements);return changes.map(n=>({success:true,meta:{changes:n}}));}
  };
  return {repository:createD1TaskRepository(db),batches};
