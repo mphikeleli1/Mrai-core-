@@ -49,3 +49,10 @@ test("NSFAS follow-up prompt preserves canonical field names and prior task fact
  assert.match(prompt,/nsfas_student_category/);
  assert.match(prompt,/Preserve previously confirmed NSFAS entities/);
 });
+
+test("preserves the student's own NSFAS appeal statement and requested outcome as separate entities",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Prepare an NSFAS appeal draft",confidence:0.9,clarificationRequired:false,entities:[{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}],requestDisposition:"continue",taskId:"task-nsfas",domainRef:"nsfas.student-funding-support"}));
+ const result=await interpreter.interpret({content:"My results were recorded incorrectly and I want them corrected so my funding can be reassessed.",modality:"text",channel:"whatsapp"});
+ assert.deepEqual(result.entities,[{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}]);
+ assert.match(calls[0].input.messages[0].content,/nsfas_student_statement and nsfas_requested_outcome/);
+});
