@@ -33,8 +33,6 @@ const NSFAS_QUESTIONS = Object.freeze([
  ["nsfas_outcome_received_date","When did you receive the message or notice about this outcome?"],
  ["nsfas_appeal_option_visible","Does your myNSFAS account currently show an option to appeal?"],
  ["nsfas_appeal_ground","What has changed or what do you believe NSFAS got wrong?"],
- ["nsfas_student_statement","In your own words, explain what happened and why you believe the funding decision should be reconsidered."],
- ["nsfas_requested_outcome","What would you like NSFAS to do — for example, correct your results or reassess your funding?"]
 ]);
 function nsfasQuestion(result){
  const entities=Array.isArray(result?.proposal?.entities)?result.proposal.entities:[];
