@@ -76,8 +76,12 @@ export function createOutboundDispatcher({
             ciphertext: lease.payload_ciphertext,
             hash: lease.payload_hash
           }, {ownerId:lease.recipient_identity_id,eventId:lease.inbound_event_id,messageId:lease.message_id,purpose:"outbound_reply"});
+          const buttonsValid = opened?.buttons === undefined || (Array.isArray(opened.buttons) &&
+            opened.buttons.length >= 1 && opened.buttons.length <= 3 &&
+            opened.buttons.every(button => button && button.type === "reply" &&
+              valid(button.buttonId,256) && valid(button.buttonText,25)));
           if (!opened || typeof opened.body !== "string" ||
-              opened.body.length === 0 || opened.body.length > 12000) {
+              opened.body.length === 0 || opened.body.length > 12000 || !buttonsValid) {
             throw new Error("Invalid sealed reply");
           }
           body = opened.body;
@@ -101,6 +105,7 @@ export function createOutboundDispatcher({
             channel: lease.channel,
             recipientIdentityId: lease.recipient_identity_id,
             body,
+            ...(opened.buttons ? { buttons: opened.buttons } : {}),
             idempotencyKey: lease.idempotency_key
           });
         } catch {
