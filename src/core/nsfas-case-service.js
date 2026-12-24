@@ -11,7 +11,7 @@ const STATUSES=new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSIN
  * copied into work records. All writes require the student's confirmation
  * and the dedicated NSFAS consent scope enforced by the shared Core service.
  */
-export function createNsfasCaseService({workRecordService,clock=()=>new Date().toISOString()}){
+export function createNsfasCaseService({workRecordService,vaultReferenceVerifier=null,clock=()=>new Date().toISOString()}){
  if(!workRecordService||typeof workRecordService.put!=="function"||typeof workRecordService.get!=="function"||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
  return Object.freeze({
   assess:assessNsfasFundingCase,
@@ -27,6 +27,10 @@ export function createNsfasCaseService({workRecordService,clock=()=>new Date().t
    if(![actorId,eventId,taskId,caseId,evidenceId,vaultItemRef,evidenceType,description,consentId,purposeHash].every(valid)||ownerConfirmed!==true)return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_INVALID"};
    const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
    if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
+   if(typeof vaultReferenceVerifier!=="function")return{ok:false,code:"NSFAS_VAULT_REFERENCE_VERIFIER_NOT_CONFIGURED"};
+   let verifiedReference;
+   try{verifiedReference=await vaultReferenceVerifier({actorId,taskId,caseId,vaultItemRef});}catch{return{ok:false,code:"NSFAS_VAULT_REFERENCE_UNAVAILABLE"};}
+   if(!verifiedReference||verifiedReference.ok!==true||verifiedReference.ownerActorId!==actorId||verifiedReference.vaultItemRef!==vaultItemRef)return{ok:false,code:"NSFAS_VAULT_REFERENCE_NOT_OWNED"};
    const record={schema:"nsfas-evidence:v1",caseRef:caseId,vaultItemRef,evidenceType,description:description.trim(),verificationStatus:"NOT_VERIFIED",confirmed:true,addedAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-evidence",recordId:evidenceId,expectedVersion,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
   },
