@@ -32,7 +32,7 @@ test("NSFAS intake asks for the first missing fact one question at a time",async
  const composer=createDefaultReplyComposer();
  const first=await composer.compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities:[]}}});
  assert.equal(first[0],"What exact status does your myNSFAS account show?");
- const second=await composer.compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]}}});
+ const second=await composer.compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},{type:"nsfas_portal_status",value:"FUNDING_STOPPED"}]}}});
  assert.equal(second[0],"What reason does myNSFAS give for stopping or rejecting the funding?");
 });
 test("NSFAS intake asks permission before any case is saved",async()=>{
