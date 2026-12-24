@@ -147,3 +147,20 @@ test("schedule draft save requires explicit owner confirmation and remains unboo
  const result=await configured.saveTradeScheduleDraft({...args,ownerConfirmed:true});
  assert.equal(result.ok,true);assert.equal(result.status,"DRAFT");assert.equal(result.calendarAvailability,"NOT_CHECKED");assert.equal(result.customerConfirmation,"NOT_REQUESTED");assert.equal(captured.ownerConfirmed,true);
 });
+
+test("procurement agent prepares material list without inventing suppliers or prices",async()=>{
+ const workRecordService={async list(){return{ok:true,records:[]};},async get(){return{ok:true,record:{jobRef:"j1",lines:[{category:"material",description:"Cable",unit:"m",quantityMilli:5000,unitPriceMinor:300}]},version:1};}};
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService});
+ const r=await configured.prepareTradeProcurementDraft({actorId:"a1",jobRef:"j1",boqRef:"b1"});
+ assert.equal(r.ok,true);assert.equal(r.saved,false);assert.equal(r.draft.supplier,"NOT_SELECTED");assert.equal(r.draft.currentSupplierPricing,"NOT_SOURCED");assert.equal(r.draft.materials[0].quantityMilli,5000);
+});
+test("procurement draft persistence requires owner confirmation and stays unapproved",async()=>{
+ let saved;
+ const domainWorkflows={trades:{async saveProcurementDraft(args){saved=args;return{ok:true,version:1};}}};
+ const workRecordService={async list(){return{ok:true,records:[]};}};
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService,domainWorkflows});
+ const args={actorId:"a1",eventId:"e1",procurementId:"p1",jobRef:"j1",boqRef:"b1"};
+ assert.equal((await configured.saveTradeProcurementDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const r=await configured.saveTradeProcurementDraft({...args,ownerConfirmed:true});
+ assert.equal(r.ok,true);assert.equal(r.saved,true);assert.equal(r.externalAction,false);assert.equal(r.purchaseApproval,"NOT_REQUESTED");assert.equal(saved.ownerConfirmed,true);
+});
