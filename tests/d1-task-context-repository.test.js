@@ -11,12 +11,12 @@ function harness({row=null,changes=1}={}){
  };}};}};
  return{repository:createD1TaskContextRepository(db),calls};
 }
-const row={task_id:"task-1",owner_actor_id:"actor-1",status:"NEEDS_INPUT",version:2,capability_ref:"core.request.intake",updated_at:"2026-12-24T10:00:00Z",context_ciphertext:new Uint8Array([1,2]),context_hash:"sha256:context",context_version:3,last_event_id:"event-old",context_updated_at:"2026-12-24T10:00:00Z"};
+const row={task_id:"task-1",owner_actor_id:"actor-1",status:"NEEDS_INPUT",version:2,capability_ref:"core.request.intake",correlation_id:"corr-1",created_at:"2026-12-24T09:00:00Z",updated_at:"2026-12-24T10:00:00Z",context_ciphertext:new Uint8Array([1,2]),context_hash:"sha256:context",context_version:3,last_event_id:"event-old",context_updated_at:"2026-12-24T10:00:00Z"};
 
 test("lists only active tasks belonging to the authenticated owner and returns encrypted context",async()=>{
  const{repository,calls}=harness({row});
  const tasks=await repository.listForOwner({ownerActorId:"actor-1",limit:5});
- assert.equal(tasks.length,1);assert.equal(tasks[0].taskId,"task-1");assert.equal(tasks[0].contextVersion,3);
+ assert.equal(tasks.length,1);assert.equal(tasks[0].taskId,"task-1");assert.equal(tasks[0].contextVersion,3);assert.equal(tasks[0].correlationId,"corr-1");
  assert.match(calls[0].sql,/t.owner_actor_id=\?/);assert.match(calls[0].sql,/LEFT JOIN task_contexts/);
 });
 
