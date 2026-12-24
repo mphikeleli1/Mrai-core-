@@ -55,3 +55,13 @@ test("capability metadata cannot smuggle executable behavior",()=>{
  const bad={...sharedCapabilities[0],execute:"provider call"};
  assert.throws(()=>createCapabilityRegistry({capabilities:[bad],domainPacks:[]}),/cannot own Core behavior/);
 });
+
+test("only declared actions with a VERIFIED provider are executable",()=>{
+ const verified=pack("verified-domain",["shared.prepare"]);verified.providerRefs[0].readiness="VERIFIED";
+ const registry=createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[verified]});
+ assert.equal(registry.isExecutableAction({capabilityRef:"shared.prepare",actionRef:"prepare",providerRef:"official-provider"}),true);
+ assert.equal(registry.isExecutableAction({capabilityRef:"shared.prepare",actionRef:"invented-action",providerRef:"official-provider"}),false);
+ assert.equal(registry.isExecutableAction({capabilityRef:"shared.prepare",actionRef:"prepare",providerRef:"other-provider"}),false);
+ const preparationOnly=createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[pack("not-ready",["shared.prepare"])]});
+ assert.equal(preparationOnly.isExecutableAction({capabilityRef:"shared.prepare",actionRef:"prepare",providerRef:"official-provider"}),false);
+});
