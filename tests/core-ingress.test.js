@@ -568,3 +568,17 @@ test("a stopped but non-rejected NSFAS case saves without appeal-only details or
  assert.equal(requested,0);
  assert.match(calls.sealed.at(-1).body,/won't start an appeal/);
 });
+
+test("NSFAS follow-up replies use the full saved case context, not only the latest message",async()=>{
+ const savedEntities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"}
+ ];
+ let replyProposal;
+ const proposal={summary:"Check my stopped NSFAS funding",confidence:0.6,clarificationRequired:true,domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_rejection_reason",value:"January funding stopped"}],requestDisposition:"continue",taskId:"task-evt-1"};
+ const {core}=harness({proposal,requestContext:[{taskId:"task-evt-1",threadId:"thread-evt-1",domainRef:"nsfas.student-funding-support",entities:savedEntities}],replyComposer:{async compose({result}){replyProposal=result.proposal;return["When did you receive the notice?"];}}});
+ const result=await core.handle({...base,eventType:"text",content:"The reason says January funding stopped"});
+ assert.equal(result.replyQueued,true);
+ assert.deepEqual(replyProposal.entities,[...savedEntities,{type:"nsfas_rejection_reason",value:"January funding stopped"}]);
+});
