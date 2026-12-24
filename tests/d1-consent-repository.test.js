@@ -35,10 +35,10 @@ test("consent request insertion refuses a second active request for the same tas
 });
 
 test("grant consumption atomically binds the grant to its request and decision event",async()=>{
- const calls=[];
+ const calls=[];let firstCount=0;
  const db={
-  prepare(sql){return{sql,bind(...values){return{sql,values,async first(){calls.push({kind:"first",sql,values});return null;}};}},
-  async batch(statements){calls.push({kind:"batch",statements:statements.map(x=>({sql:x.sql,values:x.values}))});return[{results:[{request_id:"request-1",actor_id:"actor-1",task_id:"task-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"a".repeat(64)}]},{meta:{changes:1}}];}
+  prepare(sql){return{sql,bind(...values){return{sql,values,async first(){calls.push({kind:"first",sql,values});firstCount++;if(firstCount===1)return null;if(firstCount===2)return{task_id:"task-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"a".repeat(64),status:"GRANTED",decision_event_id:"decision-1"};return{consent_id:"consent:request-1"};}};}}},
+  async batch(statements){calls.push({kind:"batch",statements:statements.map(x=>({sql:x.sql,values:x.values}))});return[{results:[]},{meta:{changes:1}}];}
  };
  const repository=createD1ConsentRepository(db);
  const result=await repository.consumeRequest({requestId:"request-1",actorId:"actor-1",identityId:"identity-1",decision:"GRANTED",eventId:"decision-1",decidedAt:"2026-12-24T12:01:00.000Z"});
