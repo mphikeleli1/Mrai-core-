@@ -19,6 +19,7 @@ import {createProfessionalWorkService} from "./professional-work-service.js";
 import {createTradesWorkService} from "./trades-work-service.js";
 import {createDomainWorkflows} from "./domain-workflows.js";
 import {createChiefOfStaffService} from "./chief-of-staff-service.js";
+import {createOsAgentService} from "./os-agent-service.js";
 import {createD1ProfessionalProfileRepository} from "../infrastructure/d1-professional-profile-repository.js";
 import {createEncryptedWorkRecordService} from "./encrypted-work-record-service.js";
 import {createD1WorkRecordRepository} from "../infrastructure/d1-work-record-repository.js";
@@ -85,6 +86,7 @@ export function createGreenApiCoreComposition({
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority,clock});
  const chiefOfStaffService=createChiefOfStaffService({workRecordService,clock});
+ const osAgentService=createOsAgentService({workRecordService,knowledgeBaseService,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
@@ -111,5 +113,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,knowledgeRepository,knowledgeBaseService,consentRepository,professionalWorkService,tradesWorkService,domainWorkflows,chiefOfStaffService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,knowledgeRepository,knowledgeBaseService,consentRepository,professionalWorkService,tradesWorkService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
