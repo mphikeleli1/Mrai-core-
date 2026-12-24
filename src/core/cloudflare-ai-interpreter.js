@@ -21,7 +21,7 @@ export function createCloudflareAiInterpreter({ai,model}){
  if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
  return Object.freeze({async interpret({content,modality,channel,requestContext=[]}){
   if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
-  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,status:task.status,capabilityRef:task.capabilityRef,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
+  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,threadId:task.threadId,status:task.status,capabilityRef:task.capabilityRef,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
   const prompt=[
    "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
    "Extract only the user's intended request and explicit entities. If ambiguous, incomplete, unsafe to infer, or not reliably understood, set clarificationRequired true and confidence below 0.75.",
