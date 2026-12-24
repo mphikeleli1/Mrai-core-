@@ -18,6 +18,10 @@ function harness({ changes = 1, success = true, returned = null } = {}) {
             async first() {
               calls.push(call);
               return returned;
+            },
+            async all() {
+              calls.push(call);
+              return { success, results: Array.isArray(returned) ? returned : [] };
             }
           };
         }
@@ -127,8 +131,9 @@ test("outbox records are inserted as one batch before provider dispatch", async 
       payloadHash: "sha256:payload"
     }]
   }), true);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(calls[0].sql, /status='RESPONSE_PENDING'/);
+  assert.match(calls[1].sql, /JOIN inbound_events/);
   assert.match(calls[0].sql, /ON CONFLICT\(inbound_event_id,response_index\) DO NOTHING/);
 });
 
@@ -198,4 +203,20 @@ test("expired in-flight dispatches become UNKNOWN for reconciliation, never auto
   assert.match(calls[0].sql, /SET status='UNKNOWN'/);
   assert.match(calls[0].sql, /lease_expires_at<=\?/);
   assert.doesNotMatch(calls[0].sql, /SET status='READY'/);
+});
+
+test("ready outbox listing is bounded and excludes uncertain sends", async () => {
+  const rows = [{ message_id: "m1", status: "READY" }];
+  const { repository, calls } = harness({ returned: rows });
+  assert.deepEqual(await repository.listReadyForDispatch({ limit: 10 }), rows);
+  assert.match(calls[0].sql, /status='READY'/);
+  assert.equal(calls[0].values[0], 10);
+});
+
+test("unknown outbox listing is a separate reconciliation queue", async () => {
+  const rows = [{ message_id: "m2", status: "UNKNOWN" }];
+  const { repository, calls } = harness({ returned: rows });
+  assert.deepEqual(await repository.listUnknownForReconciliation({ limit: 5 }), rows);
+  assert.match(calls[0].sql, /status='UNKNOWN'/);
+  assert.equal(calls[0].values[0], 5);
 });
