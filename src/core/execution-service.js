@@ -41,14 +41,17 @@ export function createExecutionService({repository,consentRepository,artifactSea
     }catch{snapshot=null;}
     const matches=record(snapshot)&&snapshot.taskId===lease.task_id&&snapshot.actorId===lease.actor_id&&snapshot.capabilityRef===lease.capability_ref&&snapshot.actionRef===lease.action_ref&&snapshot.providerRef===lease.provider_ref&&snapshot.targetRef===lease.target_ref&&snapshot.taskVersion===lease.task_version-2&&record(snapshot.consent)&&snapshot.consent.consentId===lease.consent_id&&snapshot.consent.scope===lease.consent_scope&&snapshot.consent.purposeHash===lease.consent_purpose_hash&&snapshot.consent.version===lease.consent_version&&record(snapshot.payload);
     if(!matches){let resultEvent;try{resultEvent=idGenerator.next({kind:"execution_snapshot_invalid",intentId:lease.intent_id});}catch{counts.leaseLost++;continue;}let saved=false;try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome:"FAILED",now:clock.now(),eventId:resultEvent});}catch{}if(saved)counts.failed++;else counts.leaseLost++;continue;}
+    let resultEventId,evidenceId;
+    try{resultEventId=idGenerator.next({kind:"execution_result",intentId:lease.intent_id});evidenceId=idGenerator.next({kind:"provider_evidence",intentId:lease.intent_id});}
+    catch{counts.leaseLost++;continue;}
     let result;
     try{result=await adapter.execute({actionRef:lease.action_ref,targetRef:lease.target_ref,payload:snapshot.payload,idempotencyKey:lease.idempotency_key,actorId:lease.actor_id,taskId:lease.task_id});}catch{result=null;}
     let outcome="UNKNOWN",evidence;
     if(result?.outcome==="verified"&&result.authoritative===true&&valid(result.evidenceType)&&/^sha256:[a-f0-9]{64}$/i.test(result.evidenceHash||"")&&valid(result.evidenceRef)){
-     outcome="VERIFIED";evidence={evidenceId:idGenerator.next({kind:"provider_evidence",intentId:lease.intent_id}),evidenceType:result.evidenceType,evidenceHash:result.evidenceHash,evidenceRef:result.evidenceRef};
+     outcome="VERIFIED";evidence={evidenceId,evidenceType:result.evidenceType,evidenceHash:result.evidenceHash,evidenceRef:result.evidenceRef};
     }else if(result?.outcome==="failed"&&result.definitive===true){outcome="FAILED";}
     let saved=false;
-    try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome,now:clock.now(),eventId:idGenerator.next({kind:"execution_result",intentId:lease.intent_id}),evidence});}catch{}
+    try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome,now:clock.now(),eventId:resultEventId,evidence});}catch{}
     if(!saved){counts.leaseLost++;continue;}
     if(outcome==="VERIFIED")counts.verified++;else if(outcome==="FAILED")counts.failed++;else counts.unknown++;
    }
