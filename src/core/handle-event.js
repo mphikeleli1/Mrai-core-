@@ -73,7 +73,7 @@ export function createCore({
   if (!responseIdFactory || typeof responseIdFactory.create !== "function") throw new TypeError("responseIdFactory.create is required");
   if (!audit || typeof audit.record !== "function") throw new TypeError("audit.record is required");
   if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
-  if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function" || typeof requestIntakeCoordinator.contextFor !== "function") throw new TypeError("requestIntakeCoordinator context and coordinate ports are required");
+  if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function" || typeof requestIntakeCoordinator.contextFor !== "function" || typeof requestIntakeCoordinator.recordContext !== "function") throw new TypeError("requestIntakeCoordinator context, record and coordinate ports are required");
 
   async function queueReplies({ eventId, identity, result }) {
     const replies = await replyComposer.compose({
@@ -287,6 +287,19 @@ export function createCore({
           return reject(intake?.code ?? "REQUEST_TASK_UNAVAILABLE");
         }
         result = { ...result, taskId: intake.taskId };
+
+        let contextSaved;
+        try {
+          contextSaved = await requestIntakeCoordinator.recordContext({
+            actorId: identity.actorId,
+            taskId: intake.taskId,
+            eventId,
+            proposal
+          });
+        } catch {
+          return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+        }
+        if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
 
         let sealed;
         try { sealed = await artifactSealer.seal(result, {ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
