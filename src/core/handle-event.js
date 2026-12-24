@@ -4,9 +4,6 @@ const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", 
 function reject(code) {
   return Object.freeze({ outcome: "rejected", code, sideEffects: false });
 }
-function clarify(code) {
-  return Object.freeze({ outcome: "clarification_required", code, sideEffects: false });
-}
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -214,11 +211,12 @@ export function createCore({
       const eventId = stored?.event_id ?? envelope.eventId;
       let lease;
       try {
+        const processingNow = clock.now();
         lease = await inboundEvents.claimProcessing({
           eventId,
           workerId: `ingress:${envelope.eventId}`,
-          now: clock.now(),
-          leaseExpiresAt: new Date(Date.parse(clock.now()) + 30000).toISOString()
+          now: processingNow,
+          leaseExpiresAt: new Date(Date.parse(processingNow) + 30000).toISOString()
         });
       } catch {
         return reject("INBOUND_PERSISTENCE_UNAVAILABLE");
