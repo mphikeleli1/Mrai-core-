@@ -67,8 +67,8 @@ CREATE TABLE outbound_messages (
   sent_at TEXT,
   UNIQUE(inbound_event_id, response_index),
   CHECK (
-    (status = 'DISPATCHING' AND dispatch_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0)
-    OR status <> 'DISPATCHING'
+    (status IN ('DISPATCHING','RECONCILING') AND dispatch_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0)
+    OR status NOT IN ('DISPATCHING','RECONCILING')
   ),
   CHECK ((status = 'SENT' AND sent_at IS NOT NULL) OR (status <> 'SENT' AND sent_at IS NULL))
 );
