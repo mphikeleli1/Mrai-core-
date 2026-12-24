@@ -105,7 +105,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
