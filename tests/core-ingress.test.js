@@ -102,7 +102,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -293,4 +293,11 @@ test("Core binds a clear follow-up to the exact encrypted-context candidate",asy
  assert.equal(calls.taskCoordinates[0].requestDisposition,"continue");
  assert.equal(calls.taskCoordinates[0].taskId,"task-existing");
  assert.equal(calls.persisted[0].taskId,"task-existing");
+});
+
+test("ambiguous request association is returned as a clarification, not a false ready proposal",async()=>{
+ const proposal={summary:"I need help",confidence:0.91,clarificationRequired:false,entities:[],requestDisposition:"ambiguous",taskId:null};
+ const{core}=harness({proposal});
+ const result=await core.handle({...base,eventType:"text",content:"Can you help?"});
+ assert.equal(result.outcome,"clarification_required");
 });
