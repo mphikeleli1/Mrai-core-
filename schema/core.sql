@@ -477,3 +477,26 @@ CREATE TABLE invoice_number_reservations (
 
 CREATE INDEX invoice_number_reservations_invoice
   ON invoice_number_reservations(owner_actor_id, business_ref, invoice_id);
+
+
+-- One-use, owner/task-bound confirmation for a specific incoming NSFAS attachment.
+-- Sensitive provider metadata and download URL are encrypted; only hashes and lifecycle metadata are queryable.
+CREATE TABLE nsfas_media_confirmations (
+  confirmation_id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  provider_event_id TEXT NOT NULL,
+  selection_hash TEXT NOT NULL,
+  metadata_ciphertext BLOB NOT NULL,
+  metadata_hash TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('PENDING','CONFIRMED','DECLINED')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  decision_event_id TEXT UNIQUE,
+  decided_at TEXT,
+  UNIQUE(actor_id, provider_event_id),
+  CHECK ((status = 'PENDING' AND decision_event_id IS NULL AND decided_at IS NULL) OR (status <> 'PENDING' AND decision_event_id IS NOT NULL AND decided_at IS NOT NULL))
+);
+CREATE INDEX nsfas_media_confirmations_task_status
+  ON nsfas_media_confirmations(actor_id, task_id, status, expires_at);
