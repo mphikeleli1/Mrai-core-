@@ -279,7 +279,8 @@ export function createCore({
             eventId,
             outcome: result.outcome,
             requestDisposition: proposal?.requestDisposition ?? "ambiguous",
-            taskId: proposal?.taskId ?? null
+            taskId: proposal?.taskId ?? null,
+            pauseTaskId: proposal?.pauseTaskId ?? null
           });
         } catch {
           return reject("REQUEST_TASK_UNAVAILABLE");
