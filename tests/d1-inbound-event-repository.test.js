@@ -176,3 +176,21 @@ test("inbound completion waits until every outbox message is SENT", async () => 
   assert.match(calls[0].sql, /status<>'SENT'/);
   assert.match(calls[0].sql, /status='RESPONSE_PENDING'/);
 });
+
+test("duplicate event lookup returns persisted state without interpreting again", async () => {
+  const row = { event_id: event.eventId, status: "RESPONSE_PENDING", result_hash: "sha256:result" };
+  const { repository, calls } = harness({ returned: row });
+  assert.deepEqual(await repository.getByProviderEvent({
+    channel: event.channel,
+    providerEventId: event.providerEventId
+  }), row);
+  assert.match(calls[0].sql, /WHERE channel=\? AND provider_event_id=\?/);
+});
+
+test("expired in-flight dispatches become UNKNOWN for reconciliation, never automatic resend", async () => {
+  const { repository, calls } = harness({ changes: 2 });
+  assert.equal(await repository.expireDispatchLeases({ now: "2026-12-24T06:01:00Z" }), 2);
+  assert.match(calls[0].sql, /SET status='UNKNOWN'/);
+  assert.match(calls[0].sql, /lease_expires_at<=\?/);
+  assert.doesNotMatch(calls[0].sql, /SET status='READY'/);
+});
