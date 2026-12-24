@@ -13,8 +13,15 @@ export function createTradesWorkService({workRecordService,knowledgeBaseService=
    return saved.ok?{...saved,quote:calculated.quote,status:"DRAFT"}:saved;
   },
   async savePayment({actorId,eventId,paymentId,invoiceRef,expectedVersion=0,payment}){
-   if(!valid(invoiceRef))return{ok:false,code:"PAYMENT_INVOICE_REFERENCE_REQUIRED"};
+   if(![actorId,eventId,paymentId,invoiceRef].every(valid))return{ok:false,code:"PAYMENT_IDENTITY_OR_INVOICE_REFERENCE_REQUIRED"};
+   const invoice=await workRecordService.get({actorId,domain:"trades",recordType:"trade-invoice",recordId:invoiceRef});
+   if(!invoice.ok)return{ok:false,code:"PAYMENT_INVOICE_NOT_FOUND"};
    const checked=validateTradePayment(payment);if(!checked.valid)return{ok:false,code:checked.code};
+   if(checked.value.currency!==invoice.record.currency)return{ok:false,code:"PAYMENT_CURRENCY_MISMATCH"};
+   if(checked.value.status!=="OWNER_REPORTED"){
+    const existing=await workRecordService.list({actorId,domain:"trades"});if(!existing.ok)return existing;
+    if(existing.records.some(x=>x.recordType==="trade-payment"&&x.recordId!==paymentId&&x.record.invoiceRef===invoiceRef&&x.record.evidenceRef===checked.value.evidenceRef))return{ok:false,code:"PAYMENT_EVIDENCE_ALREADY_RECORDED"};
+   }
    const record={schema:"trade-payment:v1",invoiceRef,...checked.value,confirmed:true};
    return workRecordService.put({actorId,eventId,domain:"trades",recordType:"trade-payment",recordId:paymentId,expectedVersion,record});
   },
