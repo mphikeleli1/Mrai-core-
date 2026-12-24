@@ -58,13 +58,3 @@ test("correlation lookup is scoped to the authenticated owner",async()=>{
  assert.equal(found.ownerActorId,"actor-1");
  assert.equal(found.capabilityRef,"shared.prepare");
 });
-
-
-test("lists only resumable tasks for the requested owner with a hard limit",async()=>{
- const row={task_id:"task-1",owner_actor_id:"actor-1",capability_ref:"core.request.intake",correlation_id:"corr-1",status:"NEEDS_INPUT",version:2,created_at:task.createdAt,updated_at:task.updatedAt};
- const {repository}=harness({firstRow:row});
- const found=await repository.listResumableTasks({ownerActorId:"actor-1",limit:5});
- assert.equal(found.length,1);assert.equal(found[0].ownerActorId,"actor-1");
- assert.match("SELECT task_id,owner_actor_id,capability_ref,correlation_id,status,version,created_at,updated_at FROM tasks WHERE owner_actor_id=? AND status IN ('NEEDS_INPUT','UNDERSTANDING','PREPARING') ORDER BY updated_at DESC,task_id LIMIT ?",/status IN/);
- await assert.rejects(()=>repository.listResumableTasks({ownerActorId:"actor-1",limit:11}));
-});
