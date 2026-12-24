@@ -339,6 +339,7 @@ export function createCore({
           const queued = await queueReplies({ eventId, identity, result });
           return Object.freeze({
             outcome: result.outcome,
+            ...(result.code ? { code: result.code } : {}),
             replyQueued: queued > 0,
             sideEffects: false
           });
