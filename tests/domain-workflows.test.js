@@ -45,3 +45,14 @@ test("review acceptance is bound to captured evidence and records reviewer ident
  assert.equal(stored.record.review.decidedBy,"a2");
  assert.equal(stored.record.review.snapshotRef,"snapshot-1");
 });
+
+test("invoice draft copies only an approved quote and never issues it",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-quote",recordId:"q1",record:{status:"APPROVED",approvalRef:"approval-1",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[{description:"Cable",amountMinor:500}],subtotalMinor:500,vatMinor:75,totalMinor:575}}});
+ const args={actorId:"a1",eventId:"e1",invoiceId:"i1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15"};
+ assert.equal((await workflows.trades.prepareInvoiceDraftFromApprovedQuote({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await workflows.trades.prepareInvoiceDraftFromApprovedQuote({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);
+ const invoice=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
+ assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.totalMinor,575);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
+});
