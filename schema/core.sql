@@ -411,3 +411,33 @@ CREATE TABLE knowledge_entries (
 );
 CREATE INDEX knowledge_shared_lookup ON knowledge_entries(visibility,status,domain,jurisdiction,knowledge_type,fresh_until);
 CREATE INDEX knowledge_private_owner ON knowledge_entries(owner_actor_id,status,updated_at);
+
+-- Invoice numbering is allocated atomically per owner, business, series and period.
+-- Reservations are never reused; failed issuance may leave a visible sequence gap.
+CREATE TABLE invoice_number_counters (
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  business_ref TEXT NOT NULL,
+  series TEXT NOT NULL,
+  period TEXT NOT NULL,
+  last_sequence INTEGER NOT NULL CHECK (last_sequence > 0),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (owner_actor_id, business_ref, series, period)
+);
+
+CREATE TABLE invoice_number_reservations (
+  event_id TEXT PRIMARY KEY,
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  business_ref TEXT NOT NULL,
+  invoice_id TEXT NOT NULL,
+  series TEXT NOT NULL,
+  period TEXT NOT NULL,
+  sequence_number INTEGER NOT NULL CHECK (sequence_number > 0),
+  invoice_number TEXT NOT NULL,
+  reserved_at TEXT NOT NULL,
+  UNIQUE (owner_actor_id, business_ref, invoice_id),
+  UNIQUE (owner_actor_id, business_ref, invoice_number),
+  UNIQUE (owner_actor_id, business_ref, series, period, sequence_number)
+);
+
+CREATE INDEX invoice_number_reservations_invoice
+  ON invoice_number_reservations(owner_actor_id, business_ref, invoice_id);
