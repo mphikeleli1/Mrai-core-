@@ -200,13 +200,13 @@ export function createD1InboundEventRepository(db) {
       ).first() ?? null;
     },
 
-    async markReconciledSent({ messageId, workerId, fencingToken, providerMessageId, reconciledAt }) {
+    async markReconciledSent({ messageId, workerId, fencingToken, providerMessageId, providerAccountId, reconciledAt }) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
-          fencingToken < 1 || !valid(providerMessageId) || !validTime(reconciledAt)) return false;
+          fencingToken < 1 || !valid(providerMessageId) || !valid(providerAccountId) || !validTime(reconciledAt)) return false;
       const result = await statement(db,
-        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,provider_account_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
         "WHERE message_id=? AND status='RECONCILING' AND dispatch_owner=? AND fencing_token=?",
-        [providerMessageId, reconciledAt, reconciledAt, messageId, workerId, fencingToken]
+        [providerMessageId, providerAccountId, reconciledAt, reconciledAt, messageId, workerId, fencingToken]
       ).run();
       return changedExactlyOnce(result);
     },
@@ -233,13 +233,13 @@ export function createD1InboundEventRepository(db) {
       return changedExactlyOnce(result);
     },
 
-    async markSent({ messageId, workerId, fencingToken, providerMessageId, sentAt }) {
+    async markSent({ messageId, workerId, fencingToken, providerMessageId, providerAccountId, sentAt }) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
-          fencingToken < 1 || !valid(providerMessageId) || !validTime(sentAt)) return false;
+          fencingToken < 1 || !valid(providerMessageId) || !valid(providerAccountId) || !validTime(sentAt)) return false;
       const result = await statement(db,
-        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,provider_account_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
         "WHERE message_id=? AND status='DISPATCHING' AND dispatch_owner=? AND fencing_token=?",
-        [providerMessageId, sentAt, sentAt, messageId, workerId, fencingToken]
+        [providerMessageId, providerAccountId, sentAt, sentAt, messageId, workerId, fencingToken]
       ).run();
       return changedExactlyOnce(result);
     },
