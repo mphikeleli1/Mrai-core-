@@ -24,7 +24,7 @@ export function createChiefOfStaffService({workRecordService,agentService=null,c
     if(r.recordType==="risk"||r.recordType==="issue"){
      if(["OPEN","ACTIVE","UNMITIGATED"].includes(status))add(r,r.recordType,"OPEN_RISK_OR_ISSUE","HIGH","An open risk or issue is recorded.","Review impact, controls, owner and mitigation evidence.",dueAt);
     }
-    if(r.recordType==="deliverable"&&["DRAFT","IN_REVIEW"].includes(status))add(r,r.recordType,"DELIVERABLE_NOT_RELEASED","MEDIUM","A deliverable is not recorded as approved or released.","Check evidence, review disposition and authorised sign-off before release.",dueAt);
+    if(r.recordType==="deliverable"&&status!=="CANCELLED"&&x.releaseStatus!=="RELEASED")add(r,r.recordType,status==="APPROVED"?"DELIVERABLE_APPROVED_NOT_RELEASED":"DELIVERABLE_NOT_RELEASED","MEDIUM",status==="APPROVED"?"The deliverable passed review but has not been released.":"The deliverable is not yet approved and released.","Confirm the required recipient, sharing scope and exact release approval before sending or publishing.",dueAt);
    }else{
     if(status==="DISPUTED"){add(r,r.recordType,"JOB_DISPUTED","CRITICAL","The job is explicitly marked disputed.","Review the dispute record and agree the authorised next step.",dueAt);}
     if(status==="AWAITING_INSPECTION"){add(r,r.recordType,"INSPECTION_PENDING","HIGH","The job is awaiting inspection.","Confirm the inspection requirement, responsible person and evidence.",dueAt);}
