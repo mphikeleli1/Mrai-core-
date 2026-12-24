@@ -13,10 +13,20 @@ function isRecord(value) {
 function validText(value, max = 200) {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
 }
+function validVerifiedIdentity(identity) {
+  return isRecord(identity) && validText(identity.actorId) &&
+    validText(identity.identityId) && validText(identity.channel, 80) &&
+    typeof identity.verifiedAt === "string" && !Number.isNaN(Date.parse(identity.verifiedAt));
+}
+function validSealed(value) {
+  return isRecord(value) && value.ciphertext instanceof Uint8Array &&
+    value.ciphertext.byteLength > 0 && validText(value.hash, 256);
+}
 
 export function validateEnvelope(envelope) {
   if (!isRecord(envelope)) return "INVALID_ENVELOPE";
   if (!validText(envelope.eventId)) return "INVALID_EVENT_ID";
+  if (!validText(envelope.providerEventId)) return "INVALID_PROVIDER_EVENT_ID";
   if (typeof envelope.eventType !== "string") return "INVALID_EVENT_TYPE";
   // The transport supplies opaque proof, never an actorId to be trusted.
   if (!isRecord(envelope.identityProof)) return "MISSING_CHANNEL_IDENTITY_PROOF";
@@ -32,25 +42,114 @@ export function validateEnvelope(envelope) {
   return "UNSUPPORTED_EVENT_TYPE";
 }
 
-function validVerifiedIdentity(identity) {
-  return isRecord(identity) &&
-    validText(identity.actorId) &&
-    validText(identity.identityId) &&
-    validText(identity.channel, 80) &&
-    typeof identity.verifiedAt === "string" &&
-    !Number.isNaN(Date.parse(identity.verifiedAt));
+function resultCode(result) {
+  if (result.outcome === "proposal_ready") return "PROPOSAL_READY";
+  if (result.outcome === "clarification_required") return result.code ?? "CLARIFICATION_REQUIRED";
+  return "EVENT_PROCESSED";
 }
 
-/**
- * Sole ingress into Core. Actor ownership is derived only from the trusted
- * IdentityVerificationPort; caller-supplied actor identifiers are ignored.
- * Interpretation and verified callbacks remain non-executing in this slice.
- */
-export function createCore({ interpreter, identityVerifier, protocolVerifier, audit }) {
+export function createCore({
+  interpreter,
+  identityVerifier,
+  protocolVerifier,
+  inboundEvents,
+  artifactSealer,
+  replyComposer,
+  responseIdFactory,
+  audit,
+  clock
+}) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
   if (!protocolVerifier || typeof protocolVerifier.verify !== "function") throw new TypeError("protocolVerifier.verify is required");
+  if (!inboundEvents || typeof inboundEvents.claim !== "function" ||
+      typeof inboundEvents.getByProviderEvent !== "function" ||
+      typeof inboundEvents.claimProcessing !== "function" ||
+      typeof inboundEvents.persistInterpretation !== "function" ||
+      typeof inboundEvents.enqueueResponses !== "function" ||
+      typeof inboundEvents.completeWithoutReply !== "function" ||
+      typeof inboundEvents.markCompleted !== "function") throw new TypeError("Complete inbound event repository port is required");
+  if (!artifactSealer || typeof artifactSealer.seal !== "function" ||
+      typeof artifactSealer.open !== "function") throw new TypeError("artifactSealer seal/open are required");
+  if (!replyComposer || typeof replyComposer.compose !== "function") throw new TypeError("replyComposer.compose is required");
+  if (!responseIdFactory || typeof responseIdFactory.create !== "function") throw new TypeError("responseIdFactory.create is required");
   if (!audit || typeof audit.record !== "function") throw new TypeError("audit.record is required");
+  if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
+
+  async function queueReplies({ eventId, identity, result }) {
+    const replies = await replyComposer.compose({
+      actorId: identity.actorId,
+      identityId: identity.identityId,
+      channel: identity.channel,
+      result
+    });
+    if (!Array.isArray(replies) || replies.length > 20 ||
+        replies.some(reply => typeof reply !== "string" || reply.trim().length === 0 || reply.length > 12000)) {
+      throw new Error("Reply composer returned an invalid response set");
+    }
+    if (replies.length === 0) {
+      const completed = await inboundEvents.markCompleted({
+        eventId,
+        outcomeCode: resultCode(result),
+        completedAt: clock.now()
+      });
+      if (!completed) throw new Error("Inbound event could not be completed");
+      return 0;
+    }
+
+    const responses = [];
+    for (let index = 0; index < replies.length; index += 1) {
+      const messageId = responseIdFactory.create({ eventId, responseIndex: index });
+      if (!validText(messageId)) throw new Error("Response ID factory returned an invalid ID");
+      const sealed = await artifactSealer.seal({ body: replies[index] });
+      if (!validSealed(sealed)) throw new Error("Reply encryption failed");
+      responses.push({
+        messageId,
+        idempotencyKey: `${eventId}:response:${index}`,
+        payloadCiphertext: sealed.ciphertext,
+        payloadHash: sealed.hash
+      });
+    }
+
+    const queued = await inboundEvents.enqueueResponses({
+      eventId,
+      channel: identity.channel,
+      recipientIdentityId: identity.identityId,
+      responses,
+      createdAt: clock.now()
+    });
+    if (queued !== true) throw new Error("Outbound replies could not be durably queued");
+    return responses.length;
+  }
+
+  async function resumePending({ stored, identity }) {
+    if (!(stored.result_ciphertext instanceof Uint8Array) || !validText(stored.result_hash, 256)) {
+      return reject("PERSISTED_INTERPRETATION_UNAVAILABLE");
+    }
+    let result;
+    try {
+      result = await artifactSealer.open({
+        ciphertext: stored.result_ciphertext,
+        hash: stored.result_hash
+      });
+    } catch {
+      return reject("PERSISTED_INTERPRETATION_UNAVAILABLE");
+    }
+    if (!isRecord(result) || !validText(result.outcome, 80)) {
+      return reject("PERSISTED_INTERPRETATION_INVALID");
+    }
+    try {
+      const queued = await queueReplies({ eventId: stored.event_id, identity, result });
+      return Object.freeze({
+        outcome: result.outcome,
+        replyQueued: queued > 0,
+        duplicate: true,
+        sideEffects: false
+      });
+    } catch {
+      return reject("OUTBOUND_QUEUE_UNAVAILABLE");
+    }
+  }
 
   return Object.freeze({
     async handle(envelope) {
@@ -65,10 +164,66 @@ export function createCore({ interpreter, identityVerifier, protocolVerifier, au
       }
       if (!validVerifiedIdentity(identity)) return reject("CHANNEL_IDENTITY_UNVERIFIED");
 
+      let claim;
+      try {
+        claim = await inboundEvents.claim({
+          eventId: envelope.eventId,
+          channel: identity.channel,
+          providerEventId: envelope.providerEventId,
+          actorId: identity.actorId,
+          identityId: identity.identityId,
+          eventType: envelope.eventType,
+          receivedAt: envelope.receivedAt
+        });
+      } catch {
+        return reject("INBOUND_PERSISTENCE_UNAVAILABLE");
+      }
+      if (claim?.outcome === "rejected") return reject(claim.code ?? "INVALID_INBOUND_EVENT");
+
+      let stored;
+      if (claim?.outcome === "duplicate") {
+        try {
+          stored = await inboundEvents.getByProviderEvent({
+            channel: identity.channel,
+            providerEventId: envelope.providerEventId
+          });
+        } catch {
+          return reject("INBOUND_PERSISTENCE_UNAVAILABLE");
+        }
+        if (!stored || stored.actor_id !== identity.actorId || stored.identity_id !== identity.identityId) {
+          return reject("INBOUND_EVENT_OWNERSHIP_MISMATCH");
+        }
+        if (stored.status === "COMPLETED") {
+          return Object.freeze({ outcome: "already_completed", duplicate: true, sideEffects: false });
+        }
+        if (stored.status === "RESPONSE_PENDING") return resumePending({ stored, identity });
+        if (stored.status === "UNKNOWN" || stored.status === "FAILED") {
+          return reject("INBOUND_EVENT_REQUIRES_RECONCILIATION");
+        }
+      } else if (claim?.outcome !== "claimed") {
+        return reject("INBOUND_CLAIM_OUTCOME_INVALID");
+      }
+
+      const eventId = stored?.event_id ?? envelope.eventId;
+      let lease;
+      try {
+        lease = await inboundEvents.claimProcessing({
+          eventId,
+          workerId: `ingress:${envelope.eventId}`,
+          now: clock.now(),
+          leaseExpiresAt: new Date(Date.parse(clock.now()) + 30000).toISOString()
+        });
+      } catch {
+        return reject("INBOUND_PERSISTENCE_UNAVAILABLE");
+      }
+      if (!lease) return Object.freeze({ outcome: "in_progress", sideEffects: false });
+      const workerId = lease.processing_owner;
+      const fencingToken = lease.fencing_token;
+
       try {
         await audit.record({
           kind: "INGRESS_ACCEPTED",
-          eventId: envelope.eventId,
+          eventId,
           actorId: identity.actorId,
           identityId: identity.identityId,
           eventType: envelope.eventType
@@ -78,53 +233,103 @@ export function createCore({ interpreter, identityVerifier, protocolVerifier, au
       }
 
       if (FREE_FORM_TYPES.has(envelope.eventType)) {
-        let proposal;
+        let result;
         try {
-          proposal = await interpreter.interpret({
+          const proposal = await interpreter.interpret({
             actorId: identity.actorId,
             identityId: identity.identityId,
             channel: identity.channel,
             modality: envelope.eventType,
             content: envelope.content
           });
+          if (!isRecord(proposal) || typeof proposal.summary !== "string" ||
+              typeof proposal.confidence !== "number" || !Number.isFinite(proposal.confidence)) {
+            result = { outcome: "clarification_required", code: "INTERPRETATION_INVALID", sideEffects: false };
+          } else {
+            result = {
+              outcome: proposal.confidence >= 0.75 && proposal.clarificationRequired !== true
+                ? "proposal_ready" : "clarification_required",
+              proposal: {
+                summary: proposal.summary,
+                entities: Array.isArray(proposal.entities) ? proposal.entities : [],
+                clarificationRequired: proposal.clarificationRequired === true
+              },
+              sideEffects: false
+            };
+          }
         } catch {
-          try { await audit.record({ kind: "INTERPRETATION_FAILED", eventId: envelope.eventId, actorId: identity.actorId }); } catch {}
-          return clarify("INTERPRETATION_UNAVAILABLE");
+          result = { outcome: "clarification_required", code: "INTERPRETATION_UNAVAILABLE", sideEffects: false };
         }
 
-        if (!isRecord(proposal) || typeof proposal.summary !== "string" ||
-            typeof proposal.confidence !== "number" || !Number.isFinite(proposal.confidence)) {
-          try { await audit.record({ kind: "INTERPRETATION_INVALID", eventId: envelope.eventId, actorId: identity.actorId }); } catch {}
-          return clarify("INTERPRETATION_INVALID");
+        let sealed;
+        try { sealed = await artifactSealer.seal(result); }
+        catch { return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE"); }
+        if (!validSealed(sealed)) return reject("INTERPRETATION_PERSISTENCE_INVALID");
+
+        try {
+          const persisted = await inboundEvents.persistInterpretation({
+            eventId,
+            workerId,
+            fencingToken,
+            resultCiphertext: sealed.ciphertext,
+            resultHash: sealed.hash
+          });
+          if (persisted !== true) return reject("INBOUND_LEASE_LOST");
+        } catch {
+          return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE");
         }
 
-        try { await audit.record({ kind: "INTERPRETATION_PROPOSED", eventId: envelope.eventId, actorId: identity.actorId }); }
-        catch { return reject("AUDIT_UNAVAILABLE"); }
+        try {
+          await audit.record({ kind: "INTERPRETATION_PERSISTED", eventId, actorId: identity.actorId });
+        } catch {
+          return reject("AUDIT_UNAVAILABLE");
+        }
 
-        return Object.freeze({
-          outcome: proposal.confidence >= 0.75 && proposal.clarificationRequired !== true ? "proposal_ready" : "clarification_required",
-          proposal: Object.freeze({
-            summary: proposal.summary,
-            entities: Array.isArray(proposal.entities) ? proposal.entities : [],
-            clarificationRequired: proposal.clarificationRequired === true
-          }),
-          sideEffects: false
-        });
+        try {
+          const queued = await queueReplies({ eventId, identity, result });
+          return Object.freeze({
+            outcome: result.outcome,
+            replyQueued: queued > 0,
+            sideEffects: false
+          });
+        } catch {
+          return reject("OUTBOUND_QUEUE_UNAVAILABLE");
+        }
       }
 
-      let verified;
+      let verified = false;
       try {
         verified = await protocolVerifier.verify(envelope, identity);
       } catch {
-        return reject("STRUCTURED_EVENT_VERIFICATION_FAILED");
+        verified = false;
       }
-      if (verified !== true) return reject("STRUCTURED_EVENT_UNVERIFIED");
+      if (verified !== true) {
+        try {
+          await inboundEvents.completeWithoutReply({
+            eventId, workerId, fencingToken,
+            outcomeCode: "STRUCTURED_EVENT_REJECTED",
+            completedAt: clock.now()
+          });
+        } catch {}
+        return reject("STRUCTURED_EVENT_UNVERIFIED");
+      }
 
       try {
-        await audit.record({ kind: "STRUCTURED_EVENT_VERIFIED", eventId: envelope.eventId, actorId: identity.actorId, identityId: identity.identityId });
+        await audit.record({ kind: "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
+      let completed = false;
+      try {
+        completed = await inboundEvents.completeWithoutReply({
+          eventId,
+          workerId,
+          fencingToken,
+          outcomeCode: "STRUCTURED_EVENT_VERIFIED",
+          completedAt: clock.now()
+        });
+      } catch {}
+      if (!completed) return reject("INBOUND_FINALISATION_FAILED");
       return Object.freeze({ outcome: "verified_event_received", sideEffects: false });
     }
   });
