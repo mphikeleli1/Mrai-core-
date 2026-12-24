@@ -9,6 +9,11 @@ import {createCloudflareAiInterpreter} from "./cloudflare-ai-interpreter.js";
 import {createDefaultReplyComposer} from "./default-reply-composer.js";
 import {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier,createGreenApiWebhookHandler,createGreenApiEventIdFactory} from "../providers/green-api-webhook-handler.js";
 import {createGreenApiWebhookRouter} from "../transport/whatsapp-webhook-router.js";
+import {createD1ChannelRouteRepository,createEncryptedWhatsAppRecipientResolver} from "../infrastructure/d1-channel-route-repository.js";
+import {createGreenApiWhatsAppDeliveryPort} from "../providers/green-api-whatsapp-delivery-port.js";
+import {createGreenApiReadinessPort} from "../providers/green-api-readiness-port.js";
+import {createOutboundDispatcher} from "./outbound-dispatcher.js";
+import {createOutboxReconciler} from "./outbox-reconciler.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -16,7 +21,7 @@ import {createGreenApiWebhookRouter} from "../transport/whatsapp-webhook-router.
  * and reply composition remain owned by their shared Core ports.
  */
 export function createGreenApiCoreComposition({
- db,webhookToken,instanceId,subjectHashKey,proofSigningKey,
+ db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
 }){
@@ -35,7 +40,13 @@ export function createGreenApiCoreComposition({
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
+ const routeRepository=createD1ChannelRouteRepository(db);
+ const recipientResolver=createEncryptedWhatsAppRecipientResolver({routeRepository,artifactSealer:sealer,providerAccountId:instanceId});
+ const readinessPort=createGreenApiReadinessPort({apiUrl,instanceId,apiToken,fetchImpl});
+ const deliveryPort=createGreenApiWhatsAppDeliveryPort({apiUrl,instanceId,apiToken,fetchImpl,readinessPort,recipientResolver,deliveryEvidence});
+ const outboundDispatcher=createOutboundDispatcher({inboundEvents,artifactSealer:sealer,deliveryPort,clock});
+ const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,deliveryEvidence,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,deliveryEvidence,routeRepository,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
