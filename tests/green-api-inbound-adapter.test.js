@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier,createGreenApiWebhookHandler} from "../src/providers/green-api-webhook-handler.js";
+import {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier,createGreenApiWebhookHandler,createGreenApiEventIdFactory} from "../src/providers/green-api-webhook-handler.js";
 const subjectHashKey="subject-hash-key-with-at-least-32-characters";
 const proofSigningKey="proof-signing-key-with-at-least-32-characters";
 const raw=value=>new TextEncoder().encode(JSON.stringify(value));
@@ -50,3 +50,5 @@ test("does not acknowledge unsupported media as if it were text",async()=>{
  assert.equal((await handler.handle({rawBody:raw(body),authorization:"Bearer webhook-secret"})).outcome,"unsupported_inbound");
  assert.equal(calls.length,0);
 });
+
+test("event IDs come from a cryptographic UUID source",()=>{const factory=createGreenApiEventIdFactory({randomUUID:()=>"secure-event-id"});assert.equal(factory.create(),"secure-event-id");assert.throws(()=>createGreenApiEventIdFactory({randomUUID:()=>" "} ).create());});
