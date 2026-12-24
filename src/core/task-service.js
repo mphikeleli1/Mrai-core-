@@ -1,6 +1,5 @@
 const STATES = Object.freeze(["RECEIVED","UNDERSTANDING","NEEDS_INPUT","PREPARING","AWAITING_APPROVAL","APPROVED","EXECUTING","VERIFYING","SUCCEEDED","CANCELLED","REJECTED","FAILED","UNKNOWN"]);
 const TERMINAL = new Set(["SUCCEEDED","CANCELLED","REJECTED","FAILED"]);
-const RESUMABLE = new Set(["NEEDS_INPUT","UNDERSTANDING","PREPARING"]);
 const TRANSITIONS = Object.freeze({
   RECEIVED:new Set(["UNDERSTANDING","CANCELLED"]),
   UNDERSTANDING:new Set(["NEEDS_INPUT","PREPARING","CANCELLED","FAILED"]),
@@ -19,19 +18,11 @@ function reject(code){return Object.freeze({outcome:"rejected",code,sideEffects:
 
 /** Repository methods must atomically persist task + event and return true only after commit. */
 export function createTaskService({repository,clock,idGenerator,transitionPolicy}){
-  if(!repository||typeof repository.createTask!=="function"||typeof repository.getTaskByCorrelation!=="function"||typeof repository.listResumableTasks!=="function"||typeof repository.compareAndSetTask!=="function")throw new TypeError("Atomic, idempotent task repository is required");
+  if(!repository||typeof repository.createTask!=="function"||typeof repository.getTaskByCorrelation!=="function"||typeof repository.compareAndSetTask!=="function")throw new TypeError("Atomic, idempotent task repository is required");
   if(!clock||typeof clock.now!=="function")throw new TypeError("clock.now is required");
   if(!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("idGenerator.next is required");
   if(!transitionPolicy||typeof transitionPolicy.authorize!=="function")throw new TypeError("transitionPolicy.authorize is required");
   return Object.freeze({
-    async listResumable({actorId,limit=10}){
-      if(!nonEmpty(actorId)||!Number.isSafeInteger(limit)||limit<1||limit>10)return reject("INVALID_REQUEST_CONTEXT_QUERY");
-      try{
-        const tasks=await repository.listResumableTasks({ownerActorId:actorId,limit});
-        if(!Array.isArray(tasks)||tasks.some(task=>task.ownerActorId!==actorId||!RESUMABLE.has(task.status)))return reject("REQUEST_CONTEXT_UNTRUSTED");
-        return Object.freeze({outcome:"listed",tasks:Object.freeze(tasks.map(frozen)),sideEffects:false});
-      }catch{return reject("TASK_CONTEXT_UNAVAILABLE");}
-    },
     async create({actorId,capabilityRef,correlationId}){
       if(!nonEmpty(actorId))return reject("INVALID_ACTOR");
       if(!nonEmpty(capabilityRef))return reject("INVALID_CAPABILITY_REFERENCE");
