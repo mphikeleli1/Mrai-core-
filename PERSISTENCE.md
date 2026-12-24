@@ -7,8 +7,8 @@
 - Authenticated inbound events are keyed by channel and stable provider event ID so webhook redelivery can be detected durably. Event rows contain no message body.
 - Inbound processing uses a lease owner, expiry and monotonically increasing fencing token. An expired claim can be recovered only by acquiring a newer fence; a stale worker cannot finalise work under an earlier token.
 - Interpretation results are retained only as authenticated ciphertext plus a hash. Replays can reuse the stored result without re-running interpretation; plaintext and personal content do not belong in event rows.
-- Outbound replies are separate durable records. Each response has a stable per-event index, encrypted payload, payload hash and unique idempotency key. Dispatch state distinguishes READY, DISPATCHING, SENT, UNKNOWN and FAILED.
-- An uncertain provider acknowledgement is UNKNOWN, not SENT or FAILED. It must be reconciled against provider evidence before retry; never blindly resend.
+- Outbound replies are separate durable records. Each response has a stable per-event index, encrypted payload, payload hash and unique idempotency key. Dispatch state distinguishes READY, DISPATCHING, SENT, UNKNOWN, RECONCILING and FAILED. Both dispatch and reconciliation claims are lease-fenced.
+- An uncertain provider acknowledgement is UNKNOWN, not SENT or FAILED. It must be reconciled against authoritative provider evidence before retry; a non-final not-found response remains UNKNOWN.
 - Actors and verified channel identities use opaque IDs and hashed channel subjects.
 - Tasks contain owner, capability reference, status, version and correlation metadata only.
 - Task events are append-only lifecycle evidence; raw message content and personal documents do not belong in these rows.
