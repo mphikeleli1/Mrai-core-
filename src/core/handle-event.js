@@ -6,7 +6,8 @@ const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe6
 const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
-const NSFAS_REQUIRED_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date","nsfas_appeal_option_visible","nsfas_appeal_ground"];
+const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date"];
+const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
 const NSFAS_EVIDENCE_LABELS = Object.freeze({
  "latest-SARS-ITA34":"your latest SARS income-tax assessment",
  "death-certificate":"the death certificate",
@@ -24,7 +25,11 @@ const NSFAS_EVIDENCE_LABELS = Object.freeze({
 });
 function nsfasEvidenceLabels(items){return Array.isArray(items)?items.map(item=>NSFAS_EVIDENCE_LABELS[item]??"the official document supporting your appeal").filter(Boolean):[];}
 
-function hasAllNsfasFields(entities) { return Array.isArray(entities) && NSFAS_REQUIRED_FIELDS.every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
+function nsfasRequiredFields(entities) {
+  const status = Array.isArray(entities) ? entities.find(item => isRecord(item) && item.type === "nsfas_portal_status")?.value?.trim().toUpperCase().replace(/[ -]+/g,"_") : null;
+  return status === "REJECTED" ? [...NSFAS_BASE_FIELDS,...NSFAS_APPEAL_FIELDS] : NSFAS_BASE_FIELDS;
+}
+function hasAllNsfasFields(entities) { return Array.isArray(entities) && nsfasRequiredFields(entities).every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
 function nsfasDetails(entities) {
   if (!Array.isArray(entities)) return null;
   const values = new Map(entities.filter(x => isRecord(x) && typeof x.type === "string" && typeof x.value === "string").map(x => [x.type, x.value.trim()]));
@@ -44,8 +49,9 @@ function nsfasDetails(entities) {
   const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",HOUSEHOLD_INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",PARENT_DIED:"PARENT_OR_GUARDIAN_DIED",GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DEATH:"PARENT_OR_GUARDIAN_DIED",SASSA:"SASSA_GRANT_RECIPIENT",SASSA_RECIPIENT:"SASSA_GRANT_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTING_STUDIES:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTS_STUDIES:"DISABILITY_AFFECTED_STUDIES",CHILDBIRTH:"GAVE_BIRTH_DURING_TERM",ONE_PARENT_PAYING_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",ONE_PARENT_SUPPORT_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",FEW_TVET_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",TVET_FEW_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",COURT_ORDERED_INDEPENDENT:"COURT_DECLARED_INDEPENDENT",OTHER:"OTHER"};
   const appealGround = groundAliases[groundRaw] ?? groundRaw;
   if (!studentCategory || !Number.isInteger(academicYear) || academicYear < 2020 || academicYear > 2100 ||
-      !portalStatus || !validText(reason,500) || !receivedDate || appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround)) return null;
-  return {academicYear,studentCategory,portalStatus,reason,noticeDate:null,outcomeReceivedAt:receivedDate,appealButtonVisible,appealGround};
+      !portalStatus || !validText(reason,500) || !receivedDate) return null;
+  if (portalStatus === "REJECTED" && (appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround))) return null;
+  return {academicYear,studentCategory,portalStatus,reason,noticeDate:null,outcomeReceivedAt:receivedDate,appealButtonVisible:portalStatus === "REJECTED" ? appealButtonVisible : null,appealGround:portalStatus === "REJECTED" ? appealGround : null};
 }
 
 function reject(code) {
@@ -390,6 +396,7 @@ export function createCore({
             } catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
             if (activeTask?.domainRef !== "nsfas.student-funding-support") activeTask = null;
             const activeEntities = activeTask?.entities ?? [];
+            if (result.proposal) result = {...result,proposal:{...result.proposal,entities:activeEntities}};
             const details = nsfasDetails(activeEntities);
             const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
             const requestedOutcome = activeEntities.find(item => item?.type === "nsfas_requested_outcome")?.value;
