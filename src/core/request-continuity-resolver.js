@@ -1,4 +1,4 @@
-const RESUMABLE_STATUSES = new Set(["NEEDS_INPUT","UNDERSTANDING","PREPARING"]);
+const RESUMABLE_STATUSES = new Set(["NEEDS_INPUT","UNDERSTANDING","PREPARING","PAUSED"]);
 const MAX_CANDIDATES = 10;
 
 function validId(value){return typeof value==="string"&&value.trim().length>0&&value.length<=200;}
@@ -18,12 +18,15 @@ export function createRequestContinuityResolver(){
       if(new Set(safeCandidates.map(task=>task?.taskId)).size!==safeCandidates.length)return clarify("REQUEST_CONTEXT_DUPLICATE_TASK");
       if(safeCandidates.some(task=>!task||task.ownerActorId!==actorId||!validId(task.taskId)||!validId(task.threadId)||!RESUMABLE_STATUSES.has(task.status)))return clarify("REQUEST_CONTEXT_UNTRUSTED");
       if(proposal.requestDisposition==="new")return Object.freeze({outcome:"new_request",task:null,sideEffects:false});
-      if(proposal.requestDisposition==="continue"){
+      if(["continue","pause","resume"].includes(proposal.requestDisposition)){
         if(!validId(proposal.taskId))return clarify("REQUEST_CONTINUATION_UNSPECIFIED");
         const matches=safeCandidates.filter(task=>task.taskId===proposal.taskId);
         if(matches.length!==1)return clarify("REQUEST_CONTINUATION_NOT_AVAILABLE");
         if(!validGoalSummary(matches[0].goalSummary))return clarify("REQUEST_CONTEXT_SUMMARY_UNAVAILABLE");
-        return Object.freeze({outcome:"continue_request",task:Object.freeze({...matches[0]}),sideEffects:false});
+        if(proposal.requestDisposition==="pause"&&!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].status))return clarify("REQUEST_PAUSE_NOT_SAFE");
+        if(proposal.requestDisposition==="resume"&&(matches[0].status!=="PAUSED"||!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].pausedFromStatus)))return clarify("REQUEST_NOT_PAUSED");
+        if(proposal.requestDisposition==="continue"&&matches[0].status==="PAUSED")return clarify("REQUEST_IS_PAUSED");
+        return Object.freeze({outcome:proposal.requestDisposition+"_request",task:Object.freeze({...matches[0]}),sideEffects:false});
       }
       return clarify("REQUEST_CONTINUATION_AMBIGUOUS");
     }
