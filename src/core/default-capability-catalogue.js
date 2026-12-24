@@ -1,4 +1,5 @@
 import { PROFESSIONAL_WORK_CAPABILITIES, PROFESSIONAL_WORK_DOMAIN_PACK } from "./professional-work-os.js";
+import { TRADES_OS_CAPABILITIES, TRADES_OS_DOMAIN_PACK } from "./trades-os.js";
 
 export const CORE_INTAKE_CAPABILITY_REF = "core.request.intake";
 
@@ -11,7 +12,7 @@ export function createDefaultCapabilityCatalogue(createCapabilityRegistry) {
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       riskClasses: ["NON_EXECUTING_INTAKE"],
       actions: ["interpret", "clarify"]
-    }, ...PROFESSIONAL_WORK_CAPABILITIES],
+    }, ...PROFESSIONAL_WORK_CAPABILITIES, ...TRADES_OS_CAPABILITIES],
     domainPacks: [{
       id: "core-intake",
       description: "Shared intake for every request before domain capability resolution.",
@@ -20,6 +21,6 @@ export function createDefaultCapabilityCatalogue(createCapabilityRegistry) {
       providerRefs: [],
       consentScopes: [],
       evidenceSchemas: []
-    }, PROFESSIONAL_WORK_DOMAIN_PACK]
+    }, PROFESSIONAL_WORK_DOMAIN_PACK, TRADES_OS_DOMAIN_PACK]
   });
 }
