@@ -28,17 +28,19 @@ The Core identity verifier checks that proof and resolves the channel/hash pair 
 - The webhook returns HTTP 200 only after Core reports an accepted, already-completed or in-progress durable inbox outcome.
 - Unsupported media and unconfigured Core composition remain retryable; they are not acknowledged and silently discarded.
 - The initial personal text path rejects group chats. Voice, image, document and audio payloads require Vault-backed modality adapters before they can be accepted.
+- The Worker composes the shared Core with the AI interpreter, identity verifier, D1 inbox/audit adapters, artifact sealer, reply composer, encrypted route ports, dispatcher and reconciler when all required bindings are present.
+- Structured events remain fail-closed: the current Worker composition uses a verifier that rejects every structured event until an authenticated protocol verifier is explicitly supplied.
 
 ## Explicitly not implemented yet
 
-- Complete Worker composition of the shared Core with production interpreter, authenticated identity verifier, protocol verifier, artifact encryption, reply composer and audit adapters.
-- Runtime provisioning and rotation for the three independent Green API/identity secrets.
-- New actor/channel onboarding and account recovery.
+- New actor/channel onboarding and account recovery. Current identity verification resolves only identities that already exist in D1; no public or implicit identity creation path exists.
 - Secure PIN setup, PIN verification, throttling and recovery.
+- Runtime provisioning, rotation and operational validation for the three independent Green API/identity secrets.
 - Voice, image, document and audio media ingestion through the Vault.
+- A production-ready structured callback verifier and typed approval interaction.
 
 A PIN must never be requested through ordinary free-form chat, sent to the language model, or stored in plaintext. A future PIN setup path must use a specifically authenticated secure interaction, a memory-hard password hashing adapter, rate limiting, and a recovery process. Until that exists, no PIN authentication is claimed.
 
 ## Verification status
 
-The Core identity verifier, D1 lookup adapter, Green API HMAC proof issuer/verifier, text normalizer and focused tests have been authored. Tests are not yet executed. D1 behavior, cryptographic runtime behavior, and full Worker-to-Core composition still require validation before production use.
+The Core identity verifier, D1 lookup adapter, Green API HMAC proof issuer/verifier, text normalizer, conditional Worker composition and focused tests have been authored. Tests are not yet executed. D1 behavior, cryptographic runtime behavior, structured-event verification, identity onboarding and full Worker-to-Core composition still require validation before production use.
