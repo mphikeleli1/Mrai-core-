@@ -7,6 +7,8 @@ import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
 import {createD1TaskContextRepository} from "../infrastructure/d1-task-context-repository.js";
 import {createIdentityVerifier} from "./identity-verifier.js";
 import {createD1IdentityRepository} from "../infrastructure/d1-identity-repository.js";
+import {createIdentityAccountService} from "./identity-account-service.js";
+import {createD1IdentityAccountRepository} from "../infrastructure/d1-identity-account-repository.js";
 import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event-repository.js";
 import {createD1WhatsAppDeliveryEvidenceRepository} from "../infrastructure/d1-whatsapp-delivery-evidence-repository.js";
 import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js";
@@ -28,12 +30,15 @@ import {createOutboxReconciler} from "./outbox-reconciler.js";
  */
 export function createGreenApiCoreComposition({
  db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,
+ secureInteractionVerifier,pinHasher,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
 }){
  if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("Core D1 database is required");
  const inboundEvents=createD1InboundEventRepository(db);
  const identityRepository=createD1IdentityRepository(db);
+ if(!!secureInteractionVerifier!==!!pinHasher)throw new TypeError("Secure identity interaction verifier and Argon2id PIN adapter must be configured together");
+ const identityAccountRepository=createD1IdentityAccountRepository(db);
  const taskRepository=createD1TaskRepository(db);
  const taskContextRepository=createD1TaskContextRepository(db);
  const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
@@ -54,6 +59,10 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
+ const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
+  repository:identityAccountRepository,secureInteractionVerifier,pinHasher,clock,
+  idGenerator:{next:(context={})=>(context.kind??"identity") + ":" + (randomUUID?randomUUID():crypto.randomUUID())}
+ }):null;
  const auditPort=audit??createD1AuditRepository(db,{idFactory:auditIdFactory??{create:({eventId,kind})=>eventId+":"+kind},clock});
  const intentInterpreter=interpreter??createCloudflareAiInterpreter({ai,model:interpreterModel});
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
@@ -73,5 +82,5 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
