@@ -5,7 +5,6 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
   async getTaskByCorrelation({ownerActorId,correlationId}){return [...stored.values()].find(t=>t.ownerActorId===ownerActorId&&t.correlationId===correlationId)??null;},
-  async listResumableTasks({ownerActorId,limit}){return [...stored.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,limit);},
   async createTask(task,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
   async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
