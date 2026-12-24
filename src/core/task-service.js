@@ -47,6 +47,7 @@ export function createTaskService({repository,clock,idGenerator,transitionPolicy
    if(!STATES.includes(nextStatus))return reject("UNKNOWN_TASK_STATUS");
    if(TERMINAL.has(task.status)||!TRANSITIONS[task.status]?.has(nextStatus))return reject("TASK_TRANSITION_NOT_ALLOWED");
    if(nextStatus==="PAUSED"&&!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(task.status))return reject("TASK_PAUSE_NOT_SAFE");
+   if(task.status==="PAUSED"&&!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(task.pausedFromStatus))return reject("TASK_PAUSE_ORIGIN_INVALID");
    if(task.status==="PAUSED"&&nextStatus!==task.pausedFromStatus)return reject("TASK_RESUME_TARGET_MISMATCH");
    let permitted;try{permitted=await transitionPolicy.authorize({task,actorId,expectedVersion,nextStatus,evidence});}catch{return reject("TASK_TRANSITION_POLICY_UNAVAILABLE");}
    if(permitted!==true)return reject("TASK_TRANSITION_NOT_AUTHORIZED");
@@ -55,7 +56,7 @@ export function createTaskService({repository,clock,idGenerator,transitionPolicy
    if(!nonEmpty(eventId))return reject("CORE_ID_UNAVAILABLE");
    const nextTask=frozen({...task,status:nextStatus,pausedFromStatus:nextStatus==="PAUSED"?task.status:(task.status==="PAUSED"?null:task.pausedFromStatus),version:expectedVersion+1,updatedAt:now});
    const event=frozen({eventId,taskId:task.taskId,threadId:task.threadId,actorId,type:"TASK_STATUS_CHANGED",fromStatus:task.status,toStatus:nextStatus,fromVersion:expectedVersion,toVersion:expectedVersion+1,occurredAt:now});
-   try{const changed=await repository.compareAndSetTask({taskId:task.taskId,threadId:task.threadId,ownerActorId:actorId,expectedVersion,expectedStatus:task.status,expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,expectedCreatedAt:task.createdAt,nextTask,event});if(changed!==true)return reject("TASK_CONCURRENCY_CONFLICT");}
+   try{const changed=await repository.compareAndSetTask({taskId:task.taskId,threadId:task.threadId,ownerActorId:actorId,expectedVersion,expectedStatus:task.status,expectedPausedFromStatus:task.pausedFromStatus??null,expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,expectedCreatedAt:task.createdAt,nextTask,event});if(changed!==true)return reject("TASK_CONCURRENCY_CONFLICT");}
    catch{return reject("TASK_TRANSITION_UNAVAILABLE");}
    return Object.freeze({outcome:"transitioned",task:nextTask,sideEffects:false});
   }
