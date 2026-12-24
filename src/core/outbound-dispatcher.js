@@ -1,0 +1,147 @@
+function valid(value, max = 200) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= max;
+}
+function validTime(value) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Provider-neutral outbox dispatcher. It never interprets messages or creates
+ * tasks. It sends only durable, encrypted replies after a provider adapter
+ * reports VERIFIED readiness. Any uncertain send is quarantined as UNKNOWN.
+ */
+export function createOutboundDispatcher({
+  inboundEvents,
+  artifactSealer,
+  deliveryPort,
+  clock
+}) {
+  if (!inboundEvents ||
+      typeof inboundEvents.listReadyForDispatch !== "function" ||
+      typeof inboundEvents.claimDispatch !== "function" ||
+      typeof inboundEvents.markSent !== "function" ||
+      typeof inboundEvents.markFailed !== "function" ||
+      typeof inboundEvents.markUnknown !== "function") {
+    throw new TypeError("Complete outbound event repository port is required");
+  }
+  if (!artifactSealer || typeof artifactSealer.open !== "function") {
+    throw new TypeError("artifactSealer.open is required");
+  }
+  if (!deliveryPort || typeof deliveryPort.readiness !== "function" ||
+      typeof deliveryPort.send !== "function") {
+    throw new TypeError("deliveryPort readiness/send are required");
+  }
+  if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
+
+  return Object.freeze({
+    async dispatchBatch({ workerId, limit = 25 }) {
+      if (!valid(workerId) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+        return Object.freeze({ outcome: "rejected", code: "INVALID_DISPATCH_REQUEST" });
+      }
+
+      let readiness;
+      try { readiness = await deliveryPort.readiness(); }
+      catch { return Object.freeze({ outcome: "provider_unavailable", attempted: 0 }); }
+      if (readiness !== "VERIFIED") {
+        return Object.freeze({ outcome: "provider_not_ready", readiness, attempted: 0 });
+      }
+
+      let messages;
+      try { messages = await inboundEvents.listReadyForDispatch({ limit }); }
+      catch { return Object.freeze({ outcome: "outbox_unavailable", attempted: 0 }); }
+
+      const counts = { attempted: 0, sent: 0, failed: 0, unknown: 0, leaseLost: 0 };
+      for (const message of messages) {
+        const now = clock.now();
+        if (!validTime(now)) break;
+        let lease;
+        try {
+          lease = await inboundEvents.claimDispatch({
+            messageId: message.message_id,
+            workerId,
+            now,
+            leaseExpiresAt: new Date(Date.parse(now) + 30000).toISOString()
+          });
+        } catch {
+          counts.unknown += 1;
+          continue;
+        }
+        if (!lease) continue;
+
+        let body;
+        try {
+          const opened = await artifactSealer.open({
+            ciphertext: lease.payload_ciphertext,
+            hash: lease.payload_hash
+          });
+          if (!opened || typeof opened.body !== "string" ||
+              opened.body.length === 0 || opened.body.length > 12000) {
+            throw new Error("Invalid sealed reply");
+          }
+          body = opened.body;
+        } catch {
+          const failed = await inboundEvents.markFailed({
+            messageId: lease.message_id,
+            workerId,
+            fencingToken: lease.fencing_token,
+            failureCode: "OUTBOUND_PAYLOAD_UNREADABLE",
+            failedAt: clock.now()
+          });
+          if (failed) counts.failed += 1;
+          else counts.leaseLost += 1;
+          continue;
+        }
+
+        counts.attempted += 1;
+        let sendResult;
+        try {
+          sendResult = await deliveryPort.send({
+            channel: lease.channel,
+            recipientIdentityId: lease.recipient_identity_id,
+            body,
+            idempotencyKey: lease.idempotency_key
+          });
+        } catch {
+          sendResult = null;
+        }
+
+        if (sendResult?.outcome === "accepted" && valid(sendResult.providerMessageId)) {
+          const saved = await inboundEvents.markSent({
+            messageId: lease.message_id,
+            workerId,
+            fencingToken: lease.fencing_token,
+            providerMessageId: sendResult.providerMessageId,
+            sentAt: clock.now()
+          });
+          if (saved) counts.sent += 1;
+          else counts.leaseLost += 1;
+          continue;
+        }
+
+        if (sendResult?.outcome === "definitely_not_sent" && sendResult.definitive === true) {
+          const failed = await inboundEvents.markFailed({
+            messageId: lease.message_id,
+            workerId,
+            fencingToken: lease.fencing_token,
+            failureCode: valid(sendResult.code, 120) ? sendResult.code : "PROVIDER_REJECTED_BEFORE_SEND",
+            failedAt: clock.now()
+          });
+          if (failed) counts.failed += 1;
+          else counts.leaseLost += 1;
+          continue;
+        }
+
+        const unknown = await inboundEvents.markUnknown({
+          messageId: lease.message_id,
+          workerId,
+          fencingToken: lease.fencing_token,
+          updatedAt: clock.now()
+        });
+        if (unknown) counts.unknown += 1;
+        else counts.leaseLost += 1;
+      }
+
+      return Object.freeze({ outcome: "processed", ...counts });
+    }
+  });
+}
