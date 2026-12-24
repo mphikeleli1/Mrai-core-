@@ -1,0 +1,81 @@
+const READINESS = new Set(["CONFIGURED","VERIFIED","PREPARATION_ONLY","NOT_CONFIGURED","UNAVAILABLE","RETIRED"]);
+const FORBIDDEN_PACK_KEYS = new Set(["stateMachine","states","transitions","interpreter","execute","handler","workflowEngine","approvalEngine","taskMutation","providerCall"]);
+
+function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
+function nonEmpty(v){return typeof v==="string"&&v.trim().length>0&&v.length<=300;}
+function deepFreeze(value){
+  if(value&&typeof value==="object"&&!Object.isFrozen(value)){
+    for(const child of Object.values(value))deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+function clonePlain(value,seen=new Set()){
+  if(value===null||["string","number","boolean"].includes(typeof value))return value;
+  if(typeof value!=="object"||seen.has(value))throw new TypeError("Domain configuration must be acyclic plain data");
+  if(!Array.isArray(value)&&!record(value))throw new TypeError("Domain configuration must contain plain data only");
+  seen.add(value);
+  const result=Array.isArray(value)?value.map(v=>clonePlain(v,seen)):Object.fromEntries(Object.entries(value).map(([k,v])=>[k,clonePlain(v,seen)]));
+  seen.delete(value);
+  return result;
+}
+function assertNoForbiddenKeys(value,path="pack"){
+  if(Array.isArray(value)){value.forEach((v,i)=>assertNoForbiddenKeys(v,path+"["+i+"]"));return;}
+  if(!record(value))return;
+  for(const [key,child] of Object.entries(value)){
+    if(FORBIDDEN_PACK_KEYS.has(key))throw new TypeError("Domain pack cannot own Core behavior: "+path+"."+key);
+    assertNoForbiddenKeys(child,path+"."+key);
+  }
+}
+function validateCapability(cap){
+  if(!record(cap)||!nonEmpty(cap.ref)||!nonEmpty(cap.operation))throw new TypeError("Capability requires ref and operation");
+  if(!record(cap.inputSchema)||cap.inputSchema.type!=="object"||!record(cap.inputSchema.properties))throw new TypeError("Capability inputSchema must be an object schema");
+  if(!Array.isArray(cap.riskClasses)||cap.riskClasses.length===0||cap.riskClasses.some(v=>!nonEmpty(v)))throw new TypeError("Capability requires riskClasses");
+  if(!Array.isArray(cap.actions)||cap.actions.some(v=>!nonEmpty(v)))throw new TypeError("Capability actions must be declared");
+  return cap;
+}
+function validatePack(pack,capabilityRefs){
+  if(!record(pack)||!nonEmpty(pack.id)||!nonEmpty(pack.description))throw new TypeError("Domain pack requires id and description");
+  assertNoForbiddenKeys(pack);
+  if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v)))throw new TypeError("Domain pack references an unknown capability");
+  if(!Array.isArray(pack.authoritativeSources)||!Array.isArray(pack.providerRefs))throw new TypeError("Domain pack requires source and provider registries");
+  for(const source of pack.authoritativeSources){
+    if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url))throw new TypeError("Each authoritative source needs id, authority and URL");
+  }
+  for(const provider of pack.providerRefs){
+    if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
+  }
+  if(!Array.isArray(pack.consentScopes)||!Array.isArray(pack.evidenceSchemas))throw new TypeError("Domain pack requires consent and evidence declarations");
+  return pack;
+}
+
+/**
+ * Immutable metadata registry only. It has no task, approval, interpreter,
+ * execution or provider-call behavior. Core remains the only lifecycle owner.
+ */
+export function createCapabilityRegistry({capabilities,domainPacks}){
+  if(!Array.isArray(capabilities)||!Array.isArray(domainPacks))throw new TypeError("Capability and domain pack arrays are required");
+  const capMap=new Map();
+  for(const raw of capabilities){
+    const cap=clonePlain(raw);
+    validateCapability(cap);
+    if(capMap.has(cap.ref))throw new TypeError("Duplicate capability reference: "+cap.ref);
+    capMap.set(cap.ref,deepFreeze(cap));
+  }
+  const refs=new Set(capMap.keys()),packMap=new Map();
+  for(const raw of domainPacks){
+    const pack=clonePlain(raw);
+    validatePack(pack,refs);
+    if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
+    packMap.set(pack.id,deepFreeze(pack));
+  }
+  return Object.freeze({
+    resolveCapability(ref){return capMap.get(ref)??null;},
+    resolveDomainPack(id){return packMap.get(id)??null;},
+    capabilitiesForDomain(id){
+      const pack=packMap.get(id);
+      return pack?Object.freeze(pack.capabilityRefs.map(ref=>capMap.get(ref))):Object.freeze([]);
+    },
+    listDomainIds(){return Object.freeze([...packMap.keys()].sort());}
+  });
+}
