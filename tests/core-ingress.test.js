@@ -587,7 +587,7 @@ test("NSFAS follow-up replies use the full saved case context, not only the late
 test("after appeal permission, Core asks for the requested outcome instead of asking to save the case again",async()=>{
  const hash="sha256:"+"a".repeat(64);
  const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My academic results were recorded incorrectly."}];
- const proposal={summary:"Continue my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const proposal={summary:"Continue my NSFAS appeal",confidence:0.8,clarificationRequired:true,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
  const requests=[];
  const consentService={
   async activeGrantForTask(input){return input.scope==="nsfas:appeal:prepare"?{consentId:"consent:appeal-1",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"}:null;},
