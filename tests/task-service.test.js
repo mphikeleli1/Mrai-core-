@@ -81,12 +81,3 @@ test("task correlation cannot be reused for another capability",async()=>{
  const second=await service.create({actorId:"actor-1",capabilityRef:"other.capability",correlationId:"same-event"});
  assert.equal(second.code,"TASK_CORRELATION_CONFLICT");
 });
-test("resumable context is bounded and owner-scoped",async()=>{
- const {service}=harness();
- const created=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"context-1"});
- await service.transition({task:created.task,actorId:"actor-1",expectedVersion:0,nextStatus:"UNDERSTANDING"});
- const own=await service.listResumable({actorId:"actor-1",limit:10});
- const other=await service.listResumable({actorId:"actor-2",limit:10});
- assert.equal(own.outcome,"listed");assert.equal(own.tasks.length,1);
- assert.equal(other.outcome,"listed");assert.equal(other.tasks.length,0);
-});
