@@ -4,7 +4,7 @@ import {createNsfasCaseService} from "../src/core/nsfas-case-service.js";
 import {createEncryptedWorkRecordService} from "../src/core/encrypted-work-record-service.js";
 import {createAesGcmArtifactSealer} from "../src/core/aes-gcm-artifact-sealer.js";
 
-const keyHex="0123456789abcdef".repeat(4),now="2026-12-24T10:00:00.000Z";
+const keyHex="0123456789abcdef".repeat(4),now="2026-12-24T10:00:00.000Z",purposeHash="sha256:"+"a".repeat(64),consentId="consent:request-1";
 function setup(grants=["nsfas:case:read","nsfas:case:write"]){
  const rows=new Map();
  const repository={
@@ -12,11 +12,11 @@ function setup(grants=["nsfas:case:read","nsfas:case:write"]){
   async list({ownerActorId,domain}){return [...rows.entries()].filter(([k])=>k.startsWith(ownerActorId+"|"+domain+"|")).map(([,v])=>v);},
   async put(v){const k=[v.ownerActorId,v.domain,v.recordType,v.recordId].join("|"),old=rows.get(k);if((old?.version??0)!==v.expectedVersion)return false;rows.set(k,{...v,version:v.expectedVersion+1,lastEventId:v.eventId});return true;}
  };
- const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);}};
+ const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrant({consentId:id,scope,purposeHash:hash}){return grants.includes(scope)&&id===consentId&&hash===purposeHash?{consentId:id,scope,purposeHash:hash}:null;}};
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
 }
-const caseInput={actorId:"student-1",eventId:"event-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:"2026-12-20T10:00:00.000Z",outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,ownerConfirmed:true};
+const caseInput={actorId:"student-1",eventId:"event-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS",ownerConfirmed:true,consentId,purposeHash};
 
 test("NSFAS case is encrypted, consent-gated and owner-confirmed",async()=>{
  const h=setup();
@@ -26,11 +26,11 @@ test("NSFAS case is encrypted, consent-gated and owner-confirmed",async()=>{
 });
 test("NSFAS case cannot be read or written without dedicated consent",async()=>{
  const h=setup([]);
- assert.equal((await h.service.saveCase(caseInput)).code,"CONSENT_REQUIRED");
+ assert.equal((await h.service.saveCase(caseInput)).code,"EXACT_CONSENT_REQUIRED");
 });
 test("appeal evidence is linked to a case and stores a Vault reference, not raw document bytes",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true});
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const evidence=list.records.find(x=>x.recordType==="nsfas-evidence");
@@ -39,7 +39,7 @@ test("appeal evidence is linked to a case and stores a Vault reference, not raw 
 test("appeal draft requires case-linked evidence and remains an unsubmitted draft",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
  await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true});
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId,purposeHash});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const draft=list.records.find(x=>x.recordType==="nsfas-appeal-draft").record;
@@ -49,7 +49,7 @@ test("appeal draft requires case-linked evidence and remains an unsubmitted draf
 });
 test("appeal draft rejects evidence references not linked to the student's case",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["missing-evidence"],ownerConfirmed:true});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["missing-evidence"],ownerConfirmed:true,consentId,purposeHash});
  assert.equal(result.code,"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED");
 });
 
