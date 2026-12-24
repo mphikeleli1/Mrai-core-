@@ -79,16 +79,17 @@ CREATE INDEX outbound_messages_event ON outbound_messages(inbound_event_id, resp
 CREATE TABLE outbound_delivery_evidence (
   evidence_id TEXT PRIMARY KEY,
   idempotency_key TEXT NOT NULL REFERENCES outbound_messages(idempotency_key),
+  provider_account_id TEXT NOT NULL,
   provider_message_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('sent','delivered','read','failed')),
   provider_timestamp TEXT NOT NULL,
   received_at TEXT NOT NULL,
   evidence_hash TEXT NOT NULL,
-  UNIQUE(idempotency_key, provider_message_id, status, provider_timestamp)
+  UNIQUE(idempotency_key, provider_account_id, provider_message_id, status, provider_timestamp)
 );
 
 CREATE INDEX outbound_delivery_evidence_lookup
-  ON outbound_delivery_evidence(idempotency_key, provider_timestamp);
+  ON outbound_delivery_evidence(idempotency_key, provider_account_id, provider_timestamp);
 
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
