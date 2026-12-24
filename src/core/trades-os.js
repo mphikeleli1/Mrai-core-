@@ -23,6 +23,9 @@ export const TRADES_OS_DOMAIN_PACK = Object.freeze({
   description:"Trade-business operations from customer enquiry and job scope through BOQ, quote, work order, invoice, payment evidence and completion.",
   capabilityRefs:TRADES_OS_CAPABILITIES.map(x=>x.ref),
   recordTypes:TRADES_OS_RECORD_TYPES,
+  authoritativeSources:[],
+  providerRefs:[],
+  evidenceSchemas:[],
   consentScopes:["trades:read","trades:write","trades:external-share"],
   invariants:[
     "Quote and invoice amounts are calculated deterministically from explicit integer inputs.",
