@@ -115,3 +115,13 @@ test("a case-write grant from another task cannot authorize this NSFAS case",asy
  const result=await h.service.saveCase({...caseInput,taskId:"task-other"});
  assert.equal(result.code,"EXACT_CONSENT_REQUIRED");
 });
+
+test("a funding-stopped case can be saved without pretending it is a rejection",async()=>{
+ const h=setup();
+ const result=await h.service.saveCase({...caseInput,eventId:"event-stopped",caseId:"case-stopped",portalStatus:"FUNDING_STOPPED",appealButtonVisible:null,appealGround:null});
+ assert.deepEqual(result,{ok:true,version:1});
+ const saved=await h.service.getCase({actorId:"student-1",caseId:"case-stopped"});
+ assert.equal(saved.record.portalStatus,"FUNDING_STOPPED");
+ assert.equal(saved.record.appealButtonVisible,null);
+ assert.equal(saved.record.appealGround,null);
+});
