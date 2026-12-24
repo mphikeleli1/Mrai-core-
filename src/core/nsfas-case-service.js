@@ -3,6 +3,7 @@ import {assessNsfasFundingCase} from "./nsfas-student-support.js";
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 const list=v=>Array.isArray(v)&&v.length<=100&&v.every(x=>valid(x));
 const date=v=>typeof v==="string"&&!Number.isNaN(Date.parse(v));
+const STATUSES=new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","REGISTRATION_MISSING_OR_INCORRECT","FUNDING_ELIGIBLE","REGISTRATION_RECEIVED","FUNDING_STOPPED","UNKNOWN"]);
 
 /**
  * NSFAS case workspace on the shared encrypted work-record service.
@@ -17,7 +18,7 @@ export function createNsfasCaseService({workRecordService,clock=()=>new Date().t
   async saveCase({actorId,eventId,taskId,caseId,expectedVersion=0,academicYear,studentCategory,portalStatus,reason,noticeDate=null,outcomeReceivedAt=null,appealButtonVisible,appealGround,ownerConfirmed,consentId,purposeHash}){
    const rejected=portalStatus==="REJECTED";
    const appealDetailsValid=rejected?typeof appealButtonVisible==="boolean"&&valid(appealGround):appealButtonVisible===null&&appealGround===null;
-   if(![actorId,eventId,taskId,caseId,reason,consentId,purposeHash].every(valid)||!Number.isSafeInteger(academicYear)||academicYear<2020||academicYear>2100||!["NEW_APPLICANT","CONTINUING_UNIVERSITY","CONTINUING_TVET","UNKNOWN"].includes(studentCategory)||!valid(portalStatus)||!(noticeDate===null||date(noticeDate))||!appealDetailsValid||ownerConfirmed!==true)return{ok:false,code:"NSFAS_CASE_DETAILS_OR_CONFIRMATION_INVALID"};
+   if(![actorId,eventId,taskId,caseId,reason,consentId,purposeHash].every(valid)||!Number.isSafeInteger(academicYear)||academicYear<2020||academicYear>2100||!["NEW_APPLICANT","CONTINUING_UNIVERSITY","CONTINUING_TVET","UNKNOWN"].includes(studentCategory)||!STATUSES.has(portalStatus)||!(noticeDate===null||date(noticeDate))||!appealDetailsValid||ownerConfirmed!==true)return{ok:false,code:"NSFAS_CASE_DETAILS_OR_CONFIRMATION_INVALID"};
    if(outcomeReceivedAt!==null&&!date(outcomeReceivedAt))return{ok:false,code:"NSFAS_OUTCOME_DATE_INVALID"};
    const record={schema:"nsfas-case:v1",academicYear,studentCategory,portalStatus:portalStatus.trim(),reason:reason.trim(),noticeDate,outcomeReceivedAt,appealButtonVisible:rejected?appealButtonVisible:null,appealGround:rejected?appealGround.trim():null,caseStatus:"OPEN",confirmed:true,updatedAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId,expectedVersion,record,consentAuthorization:{scope:"nsfas:case:write",taskId,consentId,purposeHash}});
