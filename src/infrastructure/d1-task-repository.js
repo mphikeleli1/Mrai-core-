@@ -12,6 +12,15 @@ function statement(db,sql,values){return db.prepare(sql).bind(...values);}
 export function createD1TaskRepository(db){
   if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("A Cloudflare D1 database binding is required");
   return Object.freeze({
+    async getTaskByCorrelation({ownerActorId,correlationId}){
+      const row=await db.prepare("SELECT task_id,owner_actor_id,capability_ref,correlation_id,status,version,created_at,updated_at FROM tasks WHERE owner_actor_id=? AND correlation_id=? LIMIT 1").bind(ownerActorId,correlationId).first();
+      if(!row)return null;
+      return {
+        taskId:row.task_id,ownerActorId:row.owner_actor_id,capabilityRef:row.capability_ref,
+        correlationId:row.correlation_id,status:row.status,version:row.version,
+        createdAt:row.created_at,updatedAt:row.updated_at
+      };
+    },
     async createTask(task,event){
       const results=await db.batch([
         statement(db,
