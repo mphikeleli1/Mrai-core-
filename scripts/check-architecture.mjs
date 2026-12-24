@@ -21,8 +21,8 @@ async function walk(directory) {
 await walk(sourceRoot);
 const source = new Map(await Promise.all(files.map(async (file) => [file, await readFile(file, "utf8")])));
 const failures = [];
-const fail = (message) => failures.push(message);
 const normalized = (file) => relative(".", file).split(sep).join("/");
+const fail = (message) => failures.push(message);
 
 const workerEntrypoints = files.filter((file) => normalized(file) === "src/worker.js");
 if (workerEntrypoints.length !== 1) fail(`Expected exactly one Worker entrypoint at src/worker.js; found ${workerEntrypoints.length}.`);
@@ -32,7 +32,8 @@ if (compositionRoots.length !== 1) fail(`Expected exactly one Core composition r
 
 for (const [file, text] of source) {
   const name = normalized(file);
-  if (name.startsWith("src/core/")) {
+  // The composition root is the sole allowed outer-layer wiring exception.
+  if (name.startsWith("src/core/") && !name.endsWith("/green-api-composition.js")) {
     const imports = [...text.matchAll(/(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g)].map((match) => match[1]);
     for (const specifier of imports) {
       if (/(?:^|\/)(?:providers|transport|infrastructure)(?:\/|$)/.test(specifier)) {
@@ -42,18 +43,14 @@ for (const [file, text] of source) {
   }
 }
 
-// Only the shared Core event handler may invoke the natural-language interpreter.
 const interpreterCalls = [];
 for (const [file, text] of source) {
-  for (const match of text.matchAll(/\binterpreter\s*\.\s*interpret\s*\(/g)) {
-    interpreterCalls.push(normalized(file));
-  }
+  for (const match of text.matchAll(/\binterpreter\s*\.\s*interpret\s*\(/g)) interpreterCalls.push(normalized(file));
 }
 if (interpreterCalls.length !== 1 || interpreterCalls[0] !== "src/core/handle-event.js") {
   fail(`Free-form interpretation must have one call site in Core.handle: ${interpreterCalls.join(", ") || "none"}.`);
 }
 
-// The Worker is the only runtime composition caller.
 const compositionCalls = [];
 for (const [file, text] of source) {
   if (/\bcreateGreenApiCoreComposition\s*\(/.test(text) && normalized(file) !== "src/core/green-api-composition.js") {
@@ -64,7 +61,6 @@ if (compositionCalls.length !== 1 || compositionCalls[0] !== "src/worker.js") {
   fail(`Only src/worker.js may instantiate the composition root: ${compositionCalls.join(", ") || "none"}.`);
 }
 
-// These names identify prohibited legacy orchestration patterns, not product capabilities.
 const forbidden = [
   "WhatsAppSessionEngine",
   "EmploymentJourneyEngine",
@@ -84,7 +80,4 @@ if (failures.length) {
   process.stderr.write(failures.map((failure) => `FAIL: ${failure}`).join("\n") + "\n");
   process.exit(1);
 }
-
-process.stdout.write(
-  `Architecture boundary scan passed: ${files.length} source files; one Worker; one composition root; one Core interpretation call site; no detected legacy orchestration references.\n`
-);
+process.stdout.write(`Architecture boundary scan passed: ${files.length} source files; one Worker; one composition root; one Core interpretation call site; no detected legacy orchestration references.\n`);
