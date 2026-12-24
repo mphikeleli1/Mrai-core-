@@ -5,7 +5,7 @@ import { createOutboundDispatcher } from "../src/core/outbound-dispatcher.js";
 function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, sendResult = {
   outcome: "accepted", providerMessageId: "provider-msg-1"
 }, sendError = false } = {}) {
-  const calls = { ready: 0, claims: [], sent: [], failed: [], unknown: [], sends: [], opened: [] };
+  const calls = { ready: 0, claims: [], sent: [], failed: [], unknown: [], sends: [], opened: [], completed: [] };
   const inboundEvents = {
     async listReadyForDispatch({ limit }) {
       calls.ready += 1;
@@ -15,6 +15,7 @@ function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, send
       calls.claims.push(input);
       return {
         message_id: "message-1",
+        inbound_event_id: "event-1",
         channel: "whatsapp",
         recipient_identity_id: "identity-1",
         payload_ciphertext: new Uint8Array([1, 2]),
@@ -25,7 +26,8 @@ function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, send
     },
     async markSent(input) { calls.sent.push(input); return true; },
     async markFailed(input) { calls.failed.push(input); return true; },
-    async markUnknown(input) { calls.unknown.push(input); return true; }
+    async markUnknown(input) { calls.unknown.push(input); return true; },
+    async markCompleted(input) { calls.completed.push(input); return true; }
   };
   const dispatcher = createOutboundDispatcher({
     inboundEvents,
@@ -61,7 +63,7 @@ test("claims, decrypts and sends a durable reply with its idempotency key", asyn
   const { dispatcher, calls } = harness();
   const result = await dispatcher.dispatchBatch({ workerId: "sender-1" });
   assert.deepEqual(result, {
-    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0
+    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0, finaliseErrors: 0
   });
   assert.equal(calls.sends[0].idempotencyKey, "event-1:response:0");
   assert.equal(calls.sent[0].fencingToken, 4);
