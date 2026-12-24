@@ -15,3 +15,12 @@ test("an active consent prompt is reused for the same actor, identity, task and 
  assert.equal(result.reused,true);
  assert.equal(created,0);
 });
+
+test("active grant lookup remains bound to the originating task and scope",async()=>{
+ let lookup;
+ const service=setup({async createRequest(){return true;},async consumeRequest(){},async getActiveGrantForTask(input){lookup=input;return{consentId:"consent:r1",...input};}});
+ const result=await service.activeGrantForTask({actorId:"actor-1",taskId:"task-1",scope:"nsfas:appeal:prepare",purposeHash});
+ assert.equal(result.consentId,"consent:r1");
+ assert.equal(lookup.taskId,"task-1");
+ assert.equal(lookup.scope,"nsfas:appeal:prepare");
+});
