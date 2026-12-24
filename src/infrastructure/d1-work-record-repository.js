@@ -12,7 +12,7 @@ export function createD1WorkRecordRepository(db){
   async put({ownerActorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext,hash,updatedAt}){
    if(![ownerActorId,domain,recordType,recordId,eventId,hash,updatedAt].every(valid)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!(ciphertext instanceof Uint8Array)||!ciphertext.length)return false;
    const current=await this.get({ownerActorId,domain,recordType,recordId});
-   if(current?.lastEventId===eventId)return true;
+   if(current?.lastEventId===eventId)return current.hash===hash&&current.version===expectedVersion+1;
    if((current?.version??0)!==expectedVersion)return false;
    const result=await db.prepare("INSERT INTO work_records(owner_actor_id,domain,record_type,record_id,record_ciphertext,record_hash,record_version,last_event_id,updated_at) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM actors WHERE actor_id=?) ON CONFLICT(owner_actor_id,domain,record_type,record_id) DO UPDATE SET record_ciphertext=excluded.record_ciphertext,record_hash=excluded.record_hash,record_version=excluded.record_version,last_event_id=excluded.last_event_id,updated_at=excluded.updated_at WHERE work_records.record_version=? AND work_records.last_event_id<>excluded.last_event_id").bind(ownerActorId,domain,recordType,recordId,ciphertext,hash,expectedVersion+1,eventId,updatedAt,ownerActorId,expectedVersion).run();
    if(changed(result))return true;
