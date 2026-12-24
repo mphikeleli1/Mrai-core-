@@ -3,7 +3,7 @@ const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
 const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
 const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
-const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_REDUCTION","PARENT_GUARDIAN_DEATH","CHILD_HEADED_HOUSEHOLD","SASSA_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_SUPPORT_AFTER_DIVORCE","SERIOUS_ILLNESS","CHILDBIRTH","DISABILITY","VIOLENT_CRIME","N_PLUS_RULE","TVET_FEW_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
+const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_REQUIRED_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date","nsfas_appeal_option_visible","nsfas_appeal_ground"];
 function hasAllNsfasFields(entities) { return Array.isArray(entities) && NSFAS_REQUIRED_FIELDS.every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
 function nsfasDetails(entities) {
@@ -14,7 +14,7 @@ function nsfasDetails(entities) {
   const studentCategory = categoryAliases[categoryRaw];
   const academicYear = Number(values.get("nsfas_academic_year"));
   const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE"]);
+  const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE","FUNDING_ELIGIBLE","FUNDING_STOPPED","REGISTRATION_RECEIVED","REGISTRATION_MISSING_OR_INCORRECT","UNKNOWN"]);
   const portalStatus = statuses.has(statusRaw) ? statusRaw : null;
   const reason = values.get("nsfas_rejection_reason");
   const receivedRaw = values.get("nsfas_outcome_received_date");
@@ -22,7 +22,7 @@ function nsfasDetails(entities) {
   const appealRaw = (values.get("nsfas_appeal_option_visible") ?? "").toLowerCase();
   const appealButtonVisible = ["yes","true","visible"].includes(appealRaw) ? true : ["no","false","not visible"].includes(appealRaw) ? false : null;
   const groundRaw = (values.get("nsfas_appeal_ground") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_REDUCTION",PARENT_DIED:"PARENT_GUARDIAN_DEATH",GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",PARENT_GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",SASSA:"SASSA_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY_AFFECTING_STUDIES:"DISABILITY",DISABILITY_AFFECTS_STUDIES:"DISABILITY",ONE_PARENT_PAYING_AFTER_DIVORCE:"ONE_PARENT_SUPPORT_AFTER_DIVORCE",FEW_TVET_SUBJECTS_LEFT:"TVET_FEW_SUBJECTS_LEFT",COURT_ORDERED_INDEPENDENT:"COURT_DECLARED_INDEPENDENT",OTHER:"OTHER"};
+  const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",HOUSEHOLD_INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",PARENT_DIED:"PARENT_OR_GUARDIAN_DIED",GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DEATH:"PARENT_OR_GUARDIAN_DIED",SASSA:"SASSA_GRANT_RECIPIENT",SASSA_RECIPIENT:"SASSA_GRANT_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTING_STUDIES:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTS_STUDIES:"DISABILITY_AFFECTED_STUDIES",CHILDBIRTH:"GAVE_BIRTH_DURING_TERM",ONE_PARENT_PAYING_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",ONE_PARENT_SUPPORT_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",FEW_TVET_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",TVET_FEW_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",COURT_ORDERED_INDEPENDENT:"COURT_DECLARED_INDEPENDENT",OTHER:"OTHER"};
   const appealGround = groundAliases[groundRaw] ?? groundRaw;
   if (!studentCategory || !Number.isInteger(academicYear) || academicYear < 2020 || academicYear > 2100 ||
       !portalStatus || !validText(reason,500) || !receivedDate || appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround)) return null;
