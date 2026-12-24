@@ -36,6 +36,16 @@ test("rejects duplicate candidate task identities rather than choosing one",()=>
  const result=createRequestContinuityResolver().resolve({actorId:"actor-1",proposal:{requestDisposition:"continue",taskId:"task-a"},candidates:[candidate,candidate]});
  assert.equal(result.code,"REQUEST_CONTEXT_DUPLICATE_TASK");
 });
+test("pause and resume require exact task identity and valid state",()=>{
+ const resolver=createRequestContinuityResolver();
+ const active=task("task-a","PREPARING");
+ const pause=resolver.resolve({actorId:"actor-1",proposal:{requestDisposition:"pause",taskId:"task-a"},candidates:[active]});
+ assert.equal(pause.outcome,"pause_request");
+ const paused={...task("task-b","PAUSED"),pausedFromStatus:"PREPARING"};
+ const resume=resolver.resolve({actorId:"actor-1",proposal:{requestDisposition:"resume",taskId:"task-b"},candidates:[paused]});
+ assert.equal(resume.outcome,"resume_request");
+ assert.equal(resolver.resolve({actorId:"actor-1",proposal:{requestDisposition:"resume",taskId:"task-a"},candidates:[active]}).code,"REQUEST_NOT_PAUSED");
+});
 test("ambiguous disposition never attaches the message to an existing task",()=>{
  const result=createRequestContinuityResolver().resolve({actorId:"actor-1",proposal:{requestDisposition:"maybe",taskId:"task-a"},candidates:[task("task-a")]});
  assert.equal(result.outcome,"clarification_required");
