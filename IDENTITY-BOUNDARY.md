@@ -14,7 +14,7 @@ If either check fails, the verifier returns no identity. Core then rejects the e
 
 - Raw phone numbers and other channel subjects must not be passed into Core or stored in `channel_identities`.
 - The subject hash must be generated with a server-held HMAC key, not an ordinary unsalted hash.
-- The proof-signing key, subject-hash key and Meta app secret are separate secrets.
+- The proof-signing key and subject-hash key are separate secrets. Provider webhook authentication credentials remain isolated from identity-proofing keys.
 - The D1 adapter queries only active identities and returns opaque actor/identity IDs.
 - A valid webhook signature proves the delivery came from the configured provider app; the identity lookup separately establishes which existing Core actor owns that channel identity.
 - A valid provider signature does not itself authorise a task, approval or external action.
