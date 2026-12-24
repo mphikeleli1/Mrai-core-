@@ -72,7 +72,7 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
     if(!saved)return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};
     const completed=await repository.completeUpload({ownerActorId:actorId,eventId,itemId:reservation.itemId,updatedAt:clock()});
     if(!completed)return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};
-    return{ok:true,itemRef:reservation.itemId,metadata:publicMetadata(metadata),verificationStatus:"CONTENT_HASHED_NOT_REVIEWED",replayed:reservation.status==="PENDING"&&reservation.createdAt!==now};
+    return{ok:true,itemRef:reservation.itemId,metadata:publicMetadata(metadata),verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
    }catch{return{ok:false,code:"VAULT_STORAGE_UNAVAILABLE"};}
   },
   async verifyReference({actorId,vaultItemRef}){
