@@ -20,6 +20,12 @@ export function createD1WhatsAppDeliveryEvidenceRepository(db) {
           !validTime(providerTimestamp) || !validTime(receivedAt) || !valid(evidenceHash, 256)) {
         return Object.freeze({ outcome: "rejected", code: "INVALID_DELIVERY_EVIDENCE" });
       }
+      const known = await statement(db,
+        "SELECT idempotency_key FROM outbound_messages WHERE idempotency_key=?",
+        [idempotencyKey]
+      ).first();
+      if (!known) return Object.freeze({ outcome: "unmatched" });
+
       const result = await statement(db,
         "INSERT INTO outbound_delivery_evidence (evidence_id,idempotency_key,provider_message_id,status,provider_timestamp,received_at,evidence_hash) " +
         "VALUES (?,?,?,?,?,?,?) ON CONFLICT(idempotency_key,provider_message_id,status,provider_timestamp) DO NOTHING",
