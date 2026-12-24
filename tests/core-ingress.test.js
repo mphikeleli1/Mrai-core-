@@ -400,3 +400,11 @@ test("verified button selection uses exact approval service instead of generic p
   assert.equal(calls.interpretations.length, 0);
   assert.equal(calls.audits.at(-1).kind, "APPROVAL_CONSUMED");
 });
+
+test("preserves an NSFAS domain hint through the shared Core reply path",async()=>{
+ const {core,calls}=harness({proposal:{summary:"Help with stopped NSFAS funding",confidence:0.8,clarificationRequired:true,clarificationQuestion:"What exact status and reason does myNSFAS show?",domainRef:"nsfas.student-funding-support",entities:[],requestDisposition:"new",taskId:null}});
+ const result=await core.handle({...base,eventType:"text",content:"My NSFAS funding was stopped"});
+ assert.equal(result.outcome,"clarification_required");
+ assert.equal(calls.replyInput.result.proposal.domainRef,"nsfas.student-funding-support");
+ assert.equal(calls.replyInput.result.proposal.clarificationQuestion,"What exact status and reason does myNSFAS show?");
+});
