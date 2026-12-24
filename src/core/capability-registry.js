@@ -37,7 +37,7 @@ function validateCapability(cap){
 function validatePack(pack,capabilityRefs){
   if(!record(pack)||!nonEmpty(pack.id)||!nonEmpty(pack.description))throw new TypeError("Domain pack requires id and description");
   assertNoForbiddenKeys(pack);
-  if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v))||new Set(pack.capabilityRefs).size!==pack.capabilityRefs.length)throw new TypeError("Domain pack has an unknown or duplicate capability reference");
+  if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v))||new Set(pack.capabilityRefs).size!==pack.capabilityRefs.length)throw new TypeError("Domain pack has an unknown capability or duplicate capability reference");
   if(!Array.isArray(pack.authoritativeSources)||!Array.isArray(pack.providerRefs))throw new TypeError("Domain pack requires source and provider registries");
   for(const source of pack.authoritativeSources){
     if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url)||!source.url.startsWith("https://"))throw new TypeError("Each authoritative source needs an HTTPS URL, id and authority");
