@@ -48,10 +48,12 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
    if(!malwareScanner||typeof malwareScanner.scan!=="function")return{ok:false,code:"VAULT_MALWARE_SCANNER_NOT_CONFIGURED"};
+   const expectedSha256=await digest(bytes);
    let scan;try{scan=await malwareScanner.scan({bytes:bytes.slice(),contentType,fileName});}catch{return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};}
-   if(!scan||scan.outcome!=="clean"||!valid(scan.engine)||!valid(scan.signatureVersion)||!valid(scan.scannedAt)||Number.isNaN(Date.parse(scan.scannedAt)))return{ok:false,code:scan?.outcome==="infected"?"VAULT_MALWARE_DETECTED":"VAULT_MALWARE_SCAN_UNAVAILABLE"};
+   if(scan?.outcome==="infected")return{ok:false,code:"VAULT_MALWARE_DETECTED"};
+   if(!scan||scan.outcome!=="clean"||!valid(scan.engine)||!valid(scan.signatureVersion)||!valid(scan.scannedAt)||Number.isNaN(Date.parse(scan.scannedAt))||scan.sha256!==expectedSha256)return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};
    const safeFileName=fileName.replace(/[\/\\\\\x00-\x1F]/g,"_");
-   const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:await digest(bytes)};
+   const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:expectedSha256};
    const fingerprint=new TextEncoder().encode(JSON.stringify(metadata));
    const fingerprintAad="mrai-vault-upload:"+actorId+":"+eventId;
    const encryptedFingerprint=await encrypt(fingerprint,fingerprintAad);
