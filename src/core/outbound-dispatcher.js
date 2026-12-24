@@ -20,7 +20,8 @@ export function createOutboundDispatcher({
       typeof inboundEvents.listReadyForDispatch !== "function" ||
       typeof inboundEvents.claimDispatch !== "function" ||
       typeof inboundEvents.markSent !== "function" ||
-      typeof inboundEvents.markFailed !== "function" ||\n      typeof inboundEvents.releaseDispatch !== "function" ||
+      typeof inboundEvents.markFailed !== "function" ||
+      typeof inboundEvents.releaseDispatch !== "function" ||
       typeof inboundEvents.markUnknown !== "function" ||
       typeof inboundEvents.markCompleted !== "function") {
     throw new TypeError("Complete outbound event repository port is required");
@@ -129,7 +130,14 @@ export function createOutboundDispatcher({
           continue;
         }
 
-        if (sendResult?.outcome === "retryable_not_sent" && sendResult.definitive === true) {\n          const released = await inboundEvents.releaseDispatch({messageId:lease.message_id,workerId,fencingToken:lease.fencing_token,updatedAt:clock.now()});\n          if (released) counts.requeued += 1;\n          else counts.leaseLost += 1;\n          continue;\n        }\n\n        if (sendResult?.outcome === "definitely_not_sent" && sendResult.definitive === true) {
+        if (sendResult?.outcome === "retryable_not_sent" && sendResult.definitive === true) {
+          const released = await inboundEvents.releaseDispatch({messageId:lease.message_id,workerId,fencingToken:lease.fencing_token,updatedAt:clock.now()});
+          if (released) counts.requeued += 1;
+          else counts.leaseLost += 1;
+          continue;
+        }
+
+        if (sendResult?.outcome === "definitely_not_sent" && sendResult.definitive === true) {
           const failed = await inboundEvents.markFailed({
             messageId: lease.message_id,
             workerId,
