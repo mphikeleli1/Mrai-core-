@@ -8,11 +8,11 @@ function nsfasDetails(entities) {
   if (!Array.isArray(entities)) return null;
   const values = new Map(entities.filter(x => isRecord(x) && typeof x.type === "string" && typeof x.value === "string").map(x => [x.type, x.value.trim()]));
   const categoryRaw = (values.get("nsfas_student_category") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING:"CONTINUING_UNIVERSITY",CONTINUING_STUDENT:"CONTINUING_UNIVERSITY",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET",TVET:"CONTINUING_TVET"};
+  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET",TVET:"CONTINUING_TVET"};
   const studentCategory = categoryAliases[categoryRaw];
   const academicYear = Number(values.get("nsfas_academic_year"));
   const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE","FUNDING_STOPPED"]);
+  const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE"]);
   const portalStatus = statuses.has(statusRaw) ? statusRaw : null;
   const reason = values.get("nsfas_rejection_reason");
   const receivedRaw = values.get("nsfas_outcome_received_date");
