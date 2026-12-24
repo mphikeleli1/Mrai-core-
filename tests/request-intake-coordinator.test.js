@@ -71,12 +71,14 @@ test("a new request can pause the exact current task without mixing its context"
  const pausedCv=cvContext.find(t=>t.taskId===cv.taskId);
  assert.equal(pausedCv.goalSummary,"Prepare my CV");
 });
-test("ambiguous continuation is isolated in a clarification task, never attached to a candidate",async()=>{
+test("ambiguous continuation stays unassigned and does not create a duplicate task",async()=>{
  const{coordinator,tasks}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-5",outcome:"clarification_required",requestDisposition:"new"});
  await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-5",proposal:{summary:"Prepare my drone pilot job application",entities:[]}});
  const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-6",outcome:"proposal_ready",requestDisposition:"ambiguous",taskId:null});
- assert.notEqual(result.taskId,first.taskId);assert.equal(tasks.size,2);assert.equal(result.taskStatus,"NEEDS_INPUT");
+ assert.equal(result.outcome,"clarification_required");
+ assert.equal(result.taskId,null);assert.equal(result.threadId,null);
+ assert.equal(tasks.size,1);assert.equal(tasks.get("event-5").status,"NEEDS_INPUT");
 });
 
 test("reprocessing the same inbound event reuses its task",async()=>{

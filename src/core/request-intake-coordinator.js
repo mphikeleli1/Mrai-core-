@@ -63,7 +63,10 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
     if(outcome==="clarification_required"&&["UNDERSTANDING","PREPARING"].includes(task.status)){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"NEEDS_INPUT"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_TRANSITION_FAILED"});task=r.task;}
     return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"continue"});
    }
-   return createIntakeTask(actorId,eventId,outcome==="clarification_required"||resolved.outcome==="clarification_required");
+   if(resolved.outcome!=="new_request"){
+    return Object.freeze({outcome:"clarification_required",code:resolved.code??"REQUEST_CONTINUATION_AMBIGUOUS",taskId:null,threadId:null,taskStatus:null,requestDisposition:"ambiguous",sideEffects:false});
+   }
+   return createIntakeTask(actorId,eventId,outcome==="clarification_required");
   },
   async recordContext({actorId,taskId,eventId,proposal}){
    if(!isRecord(proposal)||!validText(proposal.summary))return true;

@@ -118,6 +118,25 @@ test("interpretation persistence is fenced to the current processing owner", asy
   assert.equal(calls[0].values[0], "task-1");assert.equal(calls[0].values[1], "thread-1");
 });
 
+test("persists a clarification result without inventing a task or request thread", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.persistInterpretation({
+    eventId: event.eventId, workerId: "worker-b", fencingToken: 7,
+    taskId: null, threadId: null,
+    resultCiphertext: new Uint8Array([9, 8, 7]), resultHash: "sha256:clarification"
+  }), true);
+  assert.equal(calls[0].values[0], null); assert.equal(calls[0].values[1], null);
+});
+
+test("rejects a partial task/thread association", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.persistInterpretation({
+    eventId: event.eventId, workerId: "worker-b", fencingToken: 7,
+    taskId: "task-1", threadId: null,
+    resultCiphertext: new Uint8Array([1]), resultHash: "sha256:partial"
+  }), false);
+  assert.equal(calls.length, 0);
+});
 test("outbox records are inserted as one batch before provider dispatch", async () => {
   const { repository, calls } = harness({ returned: {
     message_id: "message-1",

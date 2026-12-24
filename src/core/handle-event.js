@@ -285,26 +285,29 @@ export function createCore({
         } catch {
           return reject("REQUEST_TASK_UNAVAILABLE");
         }
-        if (intake?.outcome !== "recorded" || !validText(intake.taskId) || !validText(intake.threadId)) {
+        if (intake?.outcome === "clarification_required" && intake.taskId == null && intake.threadId == null) {
+          result = { ...result, outcome: "clarification_required", code: intake.code ?? "REQUEST_CONTINUATION_AMBIGUOUS" };
+        } else if (intake?.outcome !== "recorded" || !validText(intake.taskId) || !validText(intake.threadId)) {
           return reject(intake?.code ?? "REQUEST_TASK_UNAVAILABLE");
-        }
-        if (intake.taskStatus === "NEEDS_INPUT" && result.outcome !== "clarification_required") {
-          result = { ...result, outcome: "clarification_required", code: "REQUEST_CONTINUATION_AMBIGUOUS" };
-        }
-        result = { ...result, taskId: intake.taskId, threadId: intake.threadId };
+        } else {
+          if (intake.taskStatus === "NEEDS_INPUT" && result.outcome !== "clarification_required") {
+            result = { ...result, outcome: "clarification_required", code: "REQUEST_CONTINUATION_AMBIGUOUS" };
+          }
+          result = { ...result, taskId: intake.taskId, threadId: intake.threadId };
 
-        let contextSaved;
-        try {
-          contextSaved = await requestIntakeCoordinator.recordContext({
-            actorId: identity.actorId,
-            taskId: intake.taskId,
-            eventId,
-            proposal
-          });
-        } catch {
-          return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+          let contextSaved;
+          try {
+            contextSaved = await requestIntakeCoordinator.recordContext({
+              actorId: identity.actorId,
+              taskId: intake.taskId,
+              eventId,
+              proposal
+            });
+          } catch {
+            return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+          }
+          if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
         }
-        if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
 
         let sealed;
         try { sealed = await artifactSealer.seal(result, {ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }

@@ -77,8 +77,11 @@ export function createD1InboundEventRepository(db) {
     },
 
     async persistInterpretation({ eventId, workerId, fencingToken, taskId, threadId, resultCiphertext, resultHash }) {
+      const hasNoTaskAssociation = taskId == null && threadId == null;
+      const hasTaskAssociation = valid(taskId) && valid(threadId);
       if (!valid(eventId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
-          fencingToken < 1 || !valid(taskId) || !valid(threadId) || !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
+          fencingToken < 1 || (!hasNoTaskAssociation && !hasTaskAssociation) ||
+          !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
 
       const result = await statement(db,
         "UPDATE inbound_events SET task_id=?,thread_id=?,result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +

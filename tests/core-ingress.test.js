@@ -22,7 +22,8 @@ function harness({
   lease = { processing_owner: "ingress:evt-1", fencing_token: 1 },
   persist = true,
   contextSave = true,
-  requestContext = []
+  requestContext = [],
+  intakeResult = null
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
@@ -102,7 +103,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -131,6 +132,20 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.equal(result.sideEffects, false);
 });
 
+test("ambiguous task association is clarified without creating or assigning a task", async () => {
+  const { core, calls } = harness({
+    proposal: { summary: "I need help", confidence: 0.94, entities: [], requestDisposition: "continue", taskId: "not-a-candidate" },
+    intakeResult: { outcome: "clarification_required", code: "REQUEST_CONTINUATION_NOT_AVAILABLE", taskId: null, threadId: null }
+  });
+  const result = await core.handle({ ...base, eventType: "text", content: "I mean that other request" });
+  assert.equal(result.outcome, "clarification_required");
+  assert.equal(result.code, "REQUEST_CONTINUATION_NOT_AVAILABLE");
+  assert.equal(calls.persisted.length, 1);
+  assert.equal(calls.persisted[0].taskId, null);
+  assert.equal(calls.persisted[0].threadId, null);
+  assert.equal(calls.contextSaved, undefined);
+  assert.equal(calls.queued.length, 1);
+});
 test("caller-supplied actor identifiers are ignored", async () => {
   const { core, calls } = harness();
   await core.handle({
