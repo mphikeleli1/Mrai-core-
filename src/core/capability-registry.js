@@ -40,7 +40,7 @@ function validatePack(pack,capabilityRefs){
   if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v))||new Set(pack.capabilityRefs).size!==pack.capabilityRefs.length)throw new TypeError("Domain pack has an unknown or duplicate capability reference");
   if(!Array.isArray(pack.authoritativeSources)||!Array.isArray(pack.providerRefs))throw new TypeError("Domain pack requires source and provider registries");
   for(const source of pack.authoritativeSources){
-    if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url)||!/^https:\\/\\//i.test(source.url))throw new TypeError("Each authoritative source needs an HTTPS URL, id and authority");
+    if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url)||!source.url.startsWith("https://"))throw new TypeError("Each authoritative source needs an HTTPS URL, id and authority");
   }
   for(const provider of pack.providerRefs){
     if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
