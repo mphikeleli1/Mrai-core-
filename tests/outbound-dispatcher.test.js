@@ -67,6 +67,7 @@ test("claims, decrypts and sends a durable reply with its idempotency key", asyn
   });
   assert.equal(calls.sends[0].idempotencyKey, "event-1:response:0");
   assert.equal(calls.sent[0].fencingToken, 4);
+  assert.equal(calls.completed[0].eventId, "event-1");
 });
 
 test("transport timeout becomes UNKNOWN and is not blindly retried", async () => {
