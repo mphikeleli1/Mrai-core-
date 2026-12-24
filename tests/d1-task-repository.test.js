@@ -52,7 +52,7 @@ test("requires an actual D1 batch binding",()=>{
 });
 
 test("correlation lookup is scoped to the authenticated owner",async()=>{
- const row={task_id:"task-1",owner_actor_id:"actor-1",capability_ref:"shared.prepare",correlation_id:"corr-1",status:"RECEIVED",version:0,created_at:task.createdAt,updated_at:task.updatedAt};
+ const row={task_id:"task-1",thread_id:"thread-1",owner_actor_id:"actor-1",capability_ref:"shared.prepare",correlation_id:"corr-1",status:"RECEIVED",version:0,created_at:task.createdAt,updated_at:task.updatedAt};
  const {repository}=harness({firstRow:row});
  const found=await repository.getTaskByCorrelation({ownerActorId:"actor-1",correlationId:"corr-1"});
  assert.equal(found.taskId,"task-1");
