@@ -96,6 +96,7 @@ test("status evidence for a sent or delivered message resolves UNKNOWN as accept
   const result = await port.reconcile({ idempotencyKey: "event-1:response:0" });
   assert.deepEqual(result, { outcome: "delivered", authoritative: true, providerMessageId: "wamid.123" });
   assert.equal(calls.lookups[0].idempotencyKey, "event-1:response:0");
+  assert.equal(calls.lookups[0].providerAccountId, "phone-number-123");
 });
 
 test("final failed status is the only WhatsApp evidence that makes a message retryable", async () => {
