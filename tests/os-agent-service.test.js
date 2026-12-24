@@ -136,3 +136,14 @@ test("scheduling agent creates only a proposal and discloses unavailable calenda
  assert.equal(result.ok,true);assert.equal(result.saved,false);assert.equal(result.proposal.calendarAvailability,"NOT_CHECKED");
  assert.ok(result.limitations.some(x=>x.includes("No live calendar")));
 });
+
+test("schedule draft save requires explicit owner confirmation and remains unbooked",async()=>{
+ let captured;
+ const domainWorkflows={trades:{async saveScheduleProposal(args){captured=args;return{ok:true,version:1};}}};
+ const{service}=setup({});
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService:{async list(){return{ok:true,records:[]};}},domainWorkflows});
+ const args={actorId:"a1",eventId:"e1",workOrderId:"wo1",jobRef:"j1",proposedStartAt:"2027-01-05T09:00:00Z",proposedEndAt:"2027-01-05T10:00:00Z",assignedTeamRef:"team1"};
+ assert.equal((await configured.saveTradeScheduleDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await configured.saveTradeScheduleDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);assert.equal(result.status,"DRAFT");assert.equal(result.calendarAvailability,"NOT_CHECKED");assert.equal(result.customerConfirmation,"NOT_REQUESTED");assert.equal(captured.ownerConfirmed,true);
+});
