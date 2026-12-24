@@ -208,6 +208,18 @@ CREATE TABLE consent_grants (
 
 CREATE INDEX consent_actor_scope ON consent_grants(actor_id, scope, revoked_at);
 
+-- Professional profile data is encrypted at rest and isolated by its owning actor.
+CREATE TABLE professional_profiles (
+  owner_actor_id TEXT PRIMARY KEY REFERENCES actors(actor_id),
+  profile_ciphertext BLOB NOT NULL,
+  profile_hash TEXT NOT NULL,
+  profile_version INTEGER NOT NULL CHECK (profile_version > 0),
+  last_event_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX professional_profiles_updated ON professional_profiles(updated_at);
+
 CREATE TABLE approval_grants (
   approval_id TEXT PRIMARY KEY,
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),

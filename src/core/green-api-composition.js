@@ -13,6 +13,9 @@ import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event
 import {createD1WhatsAppDeliveryEvidenceRepository} from "../infrastructure/d1-whatsapp-delivery-evidence-repository.js";
 import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js";
 import {createAesGcmArtifactSealer} from "./aes-gcm-artifact-sealer.js";
+import {createProfessionalWorkService} from "./professional-work-service.js";
+import {createD1ProfessionalProfileRepository} from "../infrastructure/d1-professional-profile-repository.js";
+import {createD1ConsentRepository} from "../infrastructure/d1-consent-repository.js";
 import {createCloudflareAiInterpreter} from "./cloudflare-ai-interpreter.js";
 import {createDefaultReplyComposer} from "./default-reply-composer.js";
 import {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier,createGreenApiWebhookHandler,createGreenApiEventIdFactory} from "../providers/green-api-webhook-handler.js";
@@ -57,6 +60,9 @@ export function createGreenApiCoreComposition({
  });
  const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
+ const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
+ const consentRepository=createD1ConsentRepository(db);
+ const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
@@ -82,5 +88,5 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,consentRepository,professionalWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
