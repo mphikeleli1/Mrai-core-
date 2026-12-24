@@ -84,6 +84,13 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!verified?.valid)return{ok:false,code:"EXACT_QUOTE_APPROVAL_INVALID"};
     return save(actorId,eventId,"trades","trade-quote",quoteId,quoteVersion,{...quote.record,status:"APPROVED",approvalRef,approvedAt:clock(),approvedPayloadHash:payloadHash});
    },
+   async markJobApprovedFromQuote({actorId,eventId,jobId,quoteId,expectedVersion}){
+    const quote=await get(actorId,"trades","trade-quote",quoteId);if(!quote.ok)return quote;
+    if(quote.record.status!=="APPROVED"||quote.record.jobRef!==jobId||!quote.record.approvalRef)return{ok:false,code:"APPROVED_QUOTE_JOB_BINDING_REQUIRED"};
+    const job=await get(actorId,"trades","trade-job",jobId);if(!job.ok)return job;
+    if(job.version!==expectedVersion||job.record.status!=="QUOTED")return{ok:false,code:"TRADE_JOB_APPROVAL_STATE_MISMATCH"};
+    return save(actorId,eventId,"trades","trade-job",jobId,expectedVersion,{...job.record,status:"APPROVED",approvedQuoteRef:quoteId,approvedAt:clock()});
+   },
    async createInvoiceFromApprovedQuote({actorId,eventId,invoiceId,quoteId,expectedVersion=0,invoiceNumber,dueAt}){
     if(!id(invoiceId)||!validText(invoiceNumber,60)||!validText(dueAt,50))return{ok:false,code:"TRADE_INVOICE_INVALID"};
     const quote=await get(actorId,"trades","trade-quote",quoteId);if(!quote.ok)return quote;
