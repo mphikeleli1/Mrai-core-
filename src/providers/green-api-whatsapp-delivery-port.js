@@ -28,7 +28,7 @@ export function createGreenApiWhatsAppDeliveryPort({
       }
       let recipient;
       try { recipient = await recipientResolver.resolve({identityId:recipientIdentityId,channel:"whatsapp"}); }
-      catch { return { outcome:"definitely_not_sent",definitive:true,code:"RECIPIENT_RESOLUTION_FAILED" }; }
+      catch { return { outcome:"retryable_not_sent",definitive:true,code:"RECIPIENT_RESOLUTION_UNAVAILABLE" }; }
       if (!valid(recipient?.chatId,120)) return { outcome:"definitely_not_sent",definitive:true,code:"GREEN_API_CHAT_ID_UNAVAILABLE" };
       let response;
       try {
