@@ -19,7 +19,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    if(row.ownerActorId!==actorId)throw new Error("Task context owner mismatch");
    let goalSummary=null,entities=[];
    if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
-    const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1"});
+    const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1:"+row.contextVersion});
     if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
     goalSummary=opened.goalSummary;
     entities=Array.isArray(opened.entities)?opened.entities:[];
@@ -73,7 +73,8 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    const current=await contextRepository.getByTask({ownerActorId:actorId,taskId});
    if(!current||current.ownerActorId!==actorId||!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(current.status))return false;
    const context={goalSummary:proposal.summary.trim(),entities:Array.isArray(proposal.entities)?proposal.entities.slice(0,30):[],clarificationRequired:proposal.clarificationRequired===true};
-   const sealed=await artifactSealer.seal(context,{ownerId:actorId,eventId:taskId,purpose:"task_context:v1"});
+   const nextContextVersion=current.contextVersion+1;
+   const sealed=await artifactSealer.seal(context,{ownerId:actorId,eventId:taskId,purpose:"task_context:v1:"+nextContextVersion});
    if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||sealed.ciphertext.byteLength===0||!validText(sealed.hash,256))return false;
    return contextRepository.save({ownerActorId:actorId,taskId,expectedContextVersion:current.contextVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock.now()})===true;
   }
