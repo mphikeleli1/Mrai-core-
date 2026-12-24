@@ -98,7 +98,7 @@ export function createCore({
     for (let index = 0; index < replies.length; index += 1) {
       const messageId = responseIdFactory.create({ eventId, responseIndex: index });
       if (!validText(messageId)) throw new Error("Response ID factory returned an invalid ID");
-      const sealed = await artifactSealer.seal({ body: replies[index] });
+      const sealed = await artifactSealer.seal({ body: replies[index] }, {ownerId:identity.identityId,eventId,messageId,purpose:"outbound_reply"});
       if (!validSealed(sealed)) throw new Error("Reply encryption failed");
       responses.push({
         messageId,
@@ -135,7 +135,7 @@ export function createCore({
       result = await artifactSealer.open({
         ciphertext: stored.result_ciphertext,
         hash: stored.result_hash
-      });
+      }, {ownerId:identity.identityId,eventId:stored.event_id,purpose:"interpretation_result"});
     } catch {
       return reject("PERSISTED_INTERPRETATION_UNAVAILABLE");
     }
