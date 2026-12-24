@@ -13,6 +13,31 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
  if(!workRecordService||typeof workRecordService.get!=="function"||typeof workRecordService.put!=="function")throw new TypeError("Shared encrypted work-record service required");
  const save=(actorId,eventId,domain,recordType,recordId,expectedVersion,record)=>workRecordService.put({actorId,eventId,domain,recordType,recordId,expectedVersion,record:{...record,confirmed:true}});
  const get=(actorId,domain,recordType,recordId)=>workRecordService.get({actorId,domain,recordType,recordId});
+ async function validateProfessionalDependencies({actorId,workItemId,dependencyRefs}){
+  if(!list(dependencyRefs,50)||dependencyRefs.some(x=>!id(x))||new Set(dependencyRefs).size!==dependencyRefs.length||dependencyRefs.includes(workItemId))return{ok:false,code:"WORK_ITEM_DEPENDENCIES_INVALID"};
+  const visiting=new Set([workItemId]),visited=new Set();let inspected=0;
+  async function visit(ref,depth){
+   if(visiting.has(ref))return{ok:false,code:"WORK_ITEM_DEPENDENCY_CYCLE"};
+   if(visited.has(ref))return{ok:true};
+   if(depth>50||++inspected>500)return{ok:false,code:"WORK_ITEM_DEPENDENCY_GRAPH_LIMIT"};
+   const found=await get(actorId,"professional-work","work-item",ref);
+   if(!found.ok)return{ok:false,code:"WORK_ITEM_DEPENDENCY_NOT_FOUND",dependencyRef:ref};
+   if(!Array.isArray(found.record.dependencyRefs))return{ok:false,code:"WORK_ITEM_DEPENDENCY_GRAPH_INVALID",dependencyRef:ref};
+   visiting.add(ref);
+   for(const child of found.record.dependencyRefs){const result=await visit(child,depth+1);if(!result.ok)return result;}
+   visiting.delete(ref);visited.add(ref);return{ok:true};
+  }
+  for(const ref of dependencyRefs){const result=await visit(ref,1);if(!result.ok)return result;}
+  return{ok:true};
+ }
+ async function assertDependenciesComplete({actorId,workItem}){
+  for(const dependencyRef of workItem.dependencyRefs??[]){
+   const dependency=await get(actorId,"professional-work","work-item",dependencyRef);
+   if(!dependency.ok)return{ok:false,code:"WORK_ITEM_DEPENDENCY_NOT_FOUND",dependencyRef};
+   if(dependency.record.status!=="COMPLETED")return{ok:false,code:"WORK_ITEM_DEPENDENCIES_INCOMPLETE",dependencyRef,status:dependency.record.status};
+  }
+  return{ok:true};
+ }
  async function transition({actorId,eventId,domain,recordType,recordId,expectedVersion,nextStatus,allowedStates,requiredEvidence=[]}){
   const found=await get(actorId,domain,recordType,recordId);if(!found.ok)return found;
   const current=found.record.status;const transitionMap=domain==="professional-work"?transitions.professional:transitions.trades;
@@ -25,6 +50,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
   professional:Object.freeze({
    async saveWorkItem({actorId,eventId,workItemId,expectedVersion=0,title,scope,ownerRef,dueAt=null,acceptanceCriteria=[],dependencyRefs=[],priority="NORMAL"}){
     if(!id(workItemId)||!validText(title,180)||!validText(scope,2000)||!validText(ownerRef,100)||!list(acceptanceCriteria,50)||!acceptanceCriteria.length||acceptanceCriteria.some(x=>!validText(x,500))||!list(dependencyRefs,50)||dependencyRefs.some(x=>!id(x))||!["LOW","NORMAL","HIGH","URGENT"].includes(priority)||(dueAt!==null&&!validText(dueAt,50)))return{ok:false,code:"PROFESSIONAL_WORK_ITEM_INVALID"};
+    const graph=await validateProfessionalDependencies({actorId,workItemId,dependencyRefs});if(!graph.ok)return graph;
     const previous=expectedVersion?await get(actorId,"professional-work","work-item",workItemId):null;
     if(expectedVersion&&(!previous?.ok||previous.version!==expectedVersion))return previous?.ok?{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"}:previous;
     if(previous?.ok&&["IN_REVIEW","COMPLETED","CANCELLED"].includes(previous.record.status))return{ok:false,code:"WORK_ITEM_CHANGE_LOCKED"};
@@ -33,6 +59,11 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
    },
    async advanceWorkItem({actorId,eventId,workItemId,expectedVersion,nextStatus,evidenceRefs=[]}){
     if(!list(evidenceRefs,100)||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"WORK_ITEM_EVIDENCE_INVALID"};
+    const found=await get(actorId,"professional-work","work-item",workItemId);if(!found.ok)return found;
+    if(found.version!==expectedVersion)return{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};
+    if(["IN_PROGRESS","IN_REVIEW"].includes(nextStatus)){
+     const dependencies=await assertDependenciesComplete({actorId,workItem:found.record});if(!dependencies.ok)return dependencies;
+    }
     return transition({actorId,eventId,domain:"professional-work",recordType:"work-item",recordId:workItemId,expectedVersion,nextStatus,allowedStates:states.professional,requiredEvidence:evidenceRefs});
    },
    async requestIndependentReview({actorId,eventId,workItemId,expectedVersion,reviewerActorId,evidenceRefs=[]}){
@@ -42,7 +73,10 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!authority?.allowed)return{ok:false,code:"INDEPENDENT_REVIEWER_NOT_AUTHORIZED"};
     const found=await get(actorId,"professional-work","work-item",workItemId);if(!found.ok)return found;
     if(found.version!==expectedVersion||found.record.status!=="IN_PROGRESS")return{ok:false,code:"WORK_ITEM_NOT_REVIEWABLE"};
-    const record={...found.record,status:"IN_REVIEW",review:{reviewerActorId,evidenceRefs:[...evidenceRefs],requestedAt:clock(),decision:null}};
+    if(typeof reviewAuthority.captureEvidenceSnapshot!=="function")return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_AUTHORITY_NOT_CONFIGURED"};
+    const snapshot=await reviewAuthority.captureEvidenceSnapshot({ownerActorId:actorId,workItemId,evidenceRefs:[...evidenceRefs],reviewerActorId});
+    if(!snapshot?.snapshotRef)return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_CAPTURE_FAILED"};
+    const record={...found.record,status:"IN_REVIEW",review:{reviewerActorId,evidenceRefs:[...evidenceRefs],snapshotRef:snapshot.snapshotRef,requestedAt:clock(),decision:null}};
     return save(actorId,eventId,"professional-work","work-item",workItemId,expectedVersion,record);
    },
    async decideIndependentReview({actorId,ownerActorId,eventId,workItemId,expectedVersion,decision,findings=[]}){
@@ -54,9 +88,14 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     const review=found.record.review;
     if(found.version!==expectedVersion||found.record.status!=="IN_REVIEW"||!review||review.reviewerActorId!==actorId||review.decision)return{ok:false,code:"REVIEW_DECISION_NOT_AUTHORIZED"};
     if(!reviewAuthority||typeof reviewAuthority.assertEvidenceSnapshot!=="function")return{ok:false,code:"REVIEW_EVIDENCE_AUTHORITY_NOT_CONFIGURED"};
-    const evidenceCheck=await reviewAuthority.assertEvidenceSnapshot({ownerActorId:found.record.ownerActorId??null,workItemId,evidenceRefs:review.evidenceRefs,reviewerActorId:actorId});
+    const evidenceCheck=await reviewAuthority.assertEvidenceSnapshot({ownerActorId,workItemId,evidenceRefs:review.evidenceRefs,snapshotRef:review.snapshotRef,reviewerActorId:actorId});
     if(!evidenceCheck?.unchanged)return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_MISMATCH"};
-    const next={...found.record,status:decision==="ACCEPT"?"COMPLETED":"IN_PROGRESS",review:{...review,decision,findings,decidedAt:clock()}};
+    if(decision==="ACCEPT"){
+     if(typeof reviewAuthority.assertAcceptanceCriteria!=="function")return{ok:false,code:"REVIEW_ACCEPTANCE_AUTHORITY_NOT_CONFIGURED"};
+     const acceptance=await reviewAuthority.assertAcceptanceCriteria({ownerActorId,workItemId,acceptanceCriteria:found.record.acceptanceCriteria,evidenceRefs:review.evidenceRefs,reviewerActorId:actorId});
+     if(!acceptance?.satisfied)return{ok:false,code:"WORK_ITEM_ACCEPTANCE_CRITERIA_UNSATISFIED"};
+    }
+    const next={...found.record,status:decision==="ACCEPT"?"COMPLETED":"IN_PROGRESS",review:{...review,decision,findings,decidedBy:actorId,decidedAt:clock()}};
     return save(ownerActorId,eventId,"professional-work","work-item",workItemId,expectedVersion,next);
    }
   }),
