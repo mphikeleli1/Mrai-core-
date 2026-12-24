@@ -47,7 +47,6 @@ export function createGreenApiCoreComposition({
  const taskRepository=createD1TaskRepository(db);
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
- const approvalService=createApprovalService({repository:approvalRepository,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  const taskService=createTaskService({
   repository:taskRepository,
@@ -66,6 +65,7 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const consentRepository=createD1ConsentRepository(db);
+ const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
