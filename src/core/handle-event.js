@@ -397,7 +397,7 @@ export function createCore({
           eventId,
           workerId,
           fencingToken,
-          outcomeCode: "STRUCTURED_EVENT_VERIFIED",
+          outcomeCode: ["button", "list"].includes(envelope.eventType) ? "APPROVAL_CONSUMED" : "STRUCTURED_EVENT_VERIFIED",
           completedAt: clock.now()
         });
       } catch {}

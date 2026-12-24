@@ -19,7 +19,7 @@ export function createApprovalService({repository,clock,idGenerator}){
    return Object.freeze({outcome:"issued",approvalId,selectionId,selectionKind,expiresAt,sideEffects:false});
   },
   async bindStanza({approvalId,identity,stanzaId}){
-   if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(stanzaId))return "rejected";
+   if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(stanzaId))return false;
    try{return await repository.bindStanza({approvalId,actorId:identity.actorId,identityId:identity.identityId,stanzaId,now:clock.now()})===true;}catch{return false;}
   },
   async consumeSelection({identity,payload,eventId}){

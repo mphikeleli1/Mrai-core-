@@ -28,7 +28,7 @@ test("binds provider stanza to exact identity and refuses failed binding",async(
 });
 test("consumes only a typed button/list selection and hashes its opaque token",async()=>{
  const{service,calls}=harness();const payload={selectionKind:"button",selectionId:"a".repeat(64),stanzaId:"provider-message-1",selectionLabel:"Approve"};
- assert.equal(await service.consumeSelection({identity,payload,eventId:"inbound-1"}),true);
+ assert.equal(await service.consumeSelection({identity,payload,eventId:"inbound-1"}),"consumed");
  assert.equal(calls[0][0],"consume");assert.match(calls[0][1].selectionHash,/^sha256:[a-f0-9]{64}$/);assert.notEqual(calls[0][1].selectionHash,payload.selectionId);
 });
 test("rejects text-like, malformed and cross-identity selections before persistence",async()=>{
