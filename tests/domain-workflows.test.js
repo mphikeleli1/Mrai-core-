@@ -99,6 +99,8 @@ test("trade variations preserve the approved base quote and require exact custom
  assert.equal(stored.record.status,"APPROVED");assert.equal(stored.record.approvalRef,"ap-v1");
  const retry=await workflows.trades.approveExactVariation({actorId:"a1",eventId:"e3",variationId:"v1",variationVersion:1,approvalRef:"ap-v1",payloadHash:"hash-v1"});
  assert.equal(retry.code,"VARIATION_VERSION_OR_STATE_MISMATCH");
+ const edit=await workflows.trades.prepareVariationDraft({...args,eventId:"e4",expectedVersion:2,ownerConfirmed:true});
+ assert.equal(edit.code,"APPROVED_VARIATION_LOCKED");
 });
 
 test("invoice numbers are checked for duplicates and legacy direct issuance is disabled",async()=>{
