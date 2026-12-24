@@ -14,28 +14,30 @@ Injected ports:
 
 The repository must return literal `true` only after the complete atomic operation commits. False, thrown, or ambiguous results are never reported as success.
 
-## Implemented foundation
+## Integrated intake foundation
 
 - One shared task shape and explicit transition graph in `src/core/task-service.js`.
-- Actor ownership checked before every transition.
-- Every transition is denied unless the injected deterministic Core policy explicitly authorises it.
-- Exact current version required for state changes.
-- Terminal states cannot reopen.
-- `UNKNOWN` moves only to verification or definitive failure, never blind retry.
-- Task and task event persistence are committed through one D1 batch operation in `src/infrastructure/d1-task-repository.js`.
-- The D1 task repository stores task metadata only; user content, PII, document bytes, provider payloads, and secrets do not belong in task rows.
+- Green API composition now creates the D1 task repository, shared task service, capability registry and request-intake coordinator.
+- Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then receives one owner-bound Core intake task.
+- The task is created as `RECEIVED`, then deterministically advanced to `UNDERSTANDING`; ambiguous or failed interpretations advance to `NEEDS_INPUT`.
+- Task creation is idempotently correlated to the inbound event and protected by a unique owner/correlation index.
+- Actor ownership, exact version and repository compare-and-set are required for transitions.
+- The current transition policy authorises only the two non-executing intake transitions. It cannot authorise preparation, approval, execution or completion.
+- Task and task-event writes are committed through one D1 batch operation.
+- Task rows contain metadata only; user content, PII, document bytes, provider payloads and secrets remain outside the task table.
+- The only runtime capability currently registered is `core.request.intake`. This is a shared intake capability, not a resolved government, jobs, trades, professional or commerce destination.
 
-## Not yet integrated or proven
+## Still required before a complete request journey is operational
 
-The task service and D1 repository currently exist as separate foundation components. They are not yet wired into `createCore` or the live Green API composition. The inbound handler currently interprets free-form messages, persists the encrypted interpretation result, and queues a reply; it does not yet create or advance a shared task.
+- A durable conversation/task correlation model that can safely resume one task across subsequent user messages without confusing parallel requests.
+- The Compiler Card and domain diagnosis pipeline: validated destination, jurisdiction, Rule Book, authoritative sources, memory references, required tools and completion condition.
+- Populated, versioned domain capability packs and deterministic validation of the AI's untrusted destination/capability proposal.
+- Consent, authority, evidence and exact approval services connected to transition policy.
+- Shared preparation, provider execution, outcome verification, tracking, reconciliation and recovery services.
+- Verified structured protocol handlers for exact approvals; ordinary free text must never approve.
+- End-to-end tests against a real D1 test database proving crash recovery, duplicate delivery, ownership isolation and no side effects before approval.
 
-The following are still required before a task journey can be called operational:
-- Core-owned task creation and progression integrated with inbound event processing.
-- A populated, versioned capability/domain registry used by runtime request validation.
-- A deterministic transition policy connected to verified identity, consent, evidence, and exact approval grants.
-- Durable retrieval and correlation of tasks with inbound conversations.
-- Approval, execution, evidence, lease, reconciliation, and recovery services integrated through the same lifecycle.
-- End-to-end tests proving that ordinary free text cannot bypass validation or cause side effects.
+The current integration creates an intake task only. It does not claim to resolve a destination, prepare a user deliverable, call a provider or execute a request.
 
 ## Required integration behavior
 
