@@ -24,12 +24,13 @@ function harness({
   contextSave = true,
   requestContext = [],
   intakeResult = null,
-  approvalService = null
+  approvalService = null,
+  consentService = null
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
     claims: [], processingClaims: [], persisted: [], queued: [],
-    completed: [], noReplyCompleted: [], opened: [], sealed: [], taskCoordinates: [], approvals: []
+    completed: [], noReplyCompleted: [], opened: [], sealed: [], taskCoordinates: [], approvals: [], consents: []
   };
   const inboundEvents = {
     async claim(input) {
@@ -105,7 +106,8 @@ function harness({
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
     requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } },
-    ...(approvalService ? { approvalService } : {})
+    ...(approvalService ? { approvalService } : {}),
+    ...(consentService ? { consentService } : {})
   });
   return { core, calls };
 }
@@ -399,6 +401,42 @@ test("verified button selection uses exact approval service instead of generic p
   assert.equal(calls.verifications.length, 0);
   assert.equal(calls.interpretations.length, 0);
   assert.equal(calls.audits.at(-1).kind, "APPROVAL_CONSUMED");
+});
+
+
+test("authenticated structured consent grant is bound to the verified WhatsApp identity",async()=>{
+ let received;
+ const consentService={async decide(input){received=input;return{outcome:"granted",consentId:"consent:request-1",scope:"nsfas:case:write",purposeHash:"sha256:"+"a".repeat(64)};}};
+ const {core,calls}=harness({consentService,approvalService:{async consumeSelection(){throw new Error("consent must not enter approval path");}}});
+ const hash="sha256:"+"a".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:request-1",stanzaId:"consent-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"verified_event_received");
+ assert.deepEqual(received,{requestId:"request-1",actorId:"actor-1",identityId:"identity-1",selectionId:"consent:grant",eventId:base.eventId});
+ assert.equal(calls.audits.at(-1).kind,"CONSENT_GRANTED");
+ assert.equal(calls.noReplyCompleted.at(-1).outcomeCode,"CONSENT_GRANTED");
+});
+
+test("authenticated structured consent denial is recorded and never enters approval path",async()=>{
+ let received;
+ const consentService={async decide(input){received=input;return{outcome:"denied"};}};
+ const {core,calls}=harness({consentService,approvalService:{async consumeSelection(){throw new Error("consent must not enter approval path");}}});
+ const hash="sha256:"+"b".repeat(64);
+ const result=await core.handle({...base,eventType:"list",payload:{selectionKind:"list",selectionId:"consent:deny:request-2",stanzaId:"consent-prompt-2"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"verified_event_received");
+ assert.equal(received.selectionId,"consent:deny");
+ assert.equal(received.requestId,"request-2");
+ assert.equal(calls.audits.at(-1).kind,"CONSENT_DENIED");
+});
+
+test("malformed reserved consent selections fail closed instead of falling through to approvals",async()=>{
+ let approvals=0;
+ const consentService={async decide(){throw new Error("must not decide malformed selection");}};
+ const approvalService={async consumeSelection(){approvals+=1;return"consumed";}};
+ const {core}=harness({consentService,approvalService});
+ const hash="sha256:"+"c".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant",stanzaId:"prompt-3"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.code,"STRUCTURED_EVENT_UNVERIFIED");
+ assert.equal(approvals,0);
 });
 
 test("preserves an NSFAS domain hint through the shared Core reply path",async()=>{
