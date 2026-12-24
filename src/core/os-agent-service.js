@@ -1,3 +1,4 @@
+import {calculateTradeQuote} from "./trades-os.js";
 const DOMAINS=Object.freeze(["professional-work","trades"]);
 const AGENTS=Object.freeze([
  {id:"professional-project-coordinator",domain:"professional-work",purpose:"Monitor projects, dependencies, deadlines and blocked work."},
@@ -81,7 +82,7 @@ function inspect(agentId,records,knowledge,now){
  }
  return out;
 }
-export function createOsAgentService({workRecordService,knowledgeBaseService=null,clock=()=>new Date().toISOString()}){
+export function createOsAgentService({workRecordService,knowledgeBaseService=null,tradesWorkService=null,domainWorkflows=null,clock=()=>new Date().toISOString()}){
  if(!workRecordService||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
  async function run({actorId,agentId,jurisdiction}){
   if(!valid(actorId)||!valid(agentId))return{ok:false,code:"AGENT_REQUEST_INVALID"};
@@ -96,5 +97,41 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
   findings.sort((a,b)=>(severity[a.severity]??9)-(severity[b.severity]??9)||a.code.localeCompare(b.code));
   return{ok:true,report:{agent:{id:agent.id,domain:agent.domain,purpose:agent.purpose},generatedAt:new Date(now).toISOString(),summary:summarize(listed.records),findings},readOnly:true,sideEffects:false,requiresHumanOwner:true};
  }
- return Object.freeze({listAgents(){return AGENTS.map(x=>({...x}));},run,getAllForDomain:async({actorId,domain,jurisdiction})=>{if(!DOMAINS.includes(domain))return{ok:false,code:"AGENT_DOMAIN_INVALID"};const agents=AGENTS.filter(x=>x.domain===domain);const results=[];for(const a of agents)results.push(await run({actorId,agentId:a.id,jurisdiction}));return{ok:results.every(x=>x.ok),domain,results,readOnly:true,sideEffects:false};}});
+ return Object.freeze({
+  listAgents(){return AGENTS.map(x=>({...x}));},
+  run,
+  getAllForDomain:async({actorId,domain,jurisdiction})=>{if(!DOMAINS.includes(domain))return{ok:false,code:"AGENT_DOMAIN_INVALID"};const agents=AGENTS.filter(x=>x.domain===domain);const results=[];for(const a of agents)results.push(await run({actorId,agentId:a.id,jurisdiction}));return{ok:results.every(x=>x.ok),domain,results,readOnly:true,sideEffects:false};},
+  prepareTradeQuote({actorId,quoteInput,assumptions=[],exclusions=[],validUntil}){
+   if(!valid(actorId)||!valid(validUntil)||!Array.isArray(assumptions)||!Array.isArray(exclusions)||assumptions.length>100||exclusions.length>100||![...assumptions,...exclusions].every(x=>typeof x==="string"&&x.trim().length<=1000))return{ok:false,code:"QUOTE_PREPARATION_INPUT_INVALID"};
+   const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
+   return{ok:true,draft:{quote:calculated.quote,assumptions:[...assumptions],exclusions:[...exclusions],validUntil,status:"DRAFT",ownerReview:"REQUIRED",customerApproval:"NOT_REQUESTED"},saved:false,externalAction:false,requiresOwnerReview:true,requiresExactCustomerApprovalBeforeIssue:true};
+  },
+  async saveTradeQuoteDraft({actorId,eventId,quoteId,expectedVersion=0,customerRef,jobRef,quoteInput,assumptions=[],exclusions=[],validUntil,ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!tradesWorkService||typeof tradesWorkService.saveQuote!=="function")return{ok:false,code:"TRADES_DRAFT_SERVICE_NOT_CONFIGURED"};
+   const result=await tradesWorkService.saveQuote({actorId,eventId,quoteId,expectedVersion,customerRef,jobRef,quoteInput,assumptions,exclusions,validUntil,ownerConfirmed:true});
+   return result.ok?{...result,saved:true,externalAction:false,customerApproval:"NOT_REQUESTED",status:"DRAFT"}:result;
+  },
+  prepareProfessionalWorkItem({actorId,title,scope,ownerRef,dueAt=null,acceptanceCriteria=[],dependencyRefs=[],priority="NORMAL"}){
+   if(!valid(actorId)||!valid(title)||!valid(scope)||!valid(ownerRef)||!Array.isArray(acceptanceCriteria)||!acceptanceCriteria.length||!acceptanceCriteria.every(x=>typeof x==="string"&&x.trim())||!Array.isArray(dependencyRefs))return{ok:false,code:"PROFESSIONAL_DRAFT_INPUT_INVALID"};
+   return{ok:true,draft:{title:title.trim(),scope:scope.trim(),ownerRef,dueAt,acceptanceCriteria:[...acceptanceCriteria],dependencyRefs:[...dependencyRefs],priority,status:"NOT_STARTED"},saved:false,externalAction:false,requiresOwnerReview:true};
+  },
+  async saveProfessionalWorkItemDraft({actorId,eventId,workItemId,expectedVersion=0,title,scope,ownerRef,dueAt=null,acceptanceCriteria=[],dependencyRefs=[],priority="NORMAL",ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!domainWorkflows?.professional?.saveWorkItem)return{ok:false,code:"PROFESSIONAL_DRAFT_SERVICE_NOT_CONFIGURED"};
+   const result=await domainWorkflows.professional.saveWorkItem({actorId,eventId,workItemId,expectedVersion,title,scope,ownerRef,dueAt,acceptanceCriteria,dependencyRefs,priority});
+   return result.ok?{...result,saved:true,externalAction:false,status:"NOT_STARTED"}:result;
+  },
+  prepareTradeBoq({actorId,jobRef,lines,sourceRefs=[]}){
+   if(!valid(actorId)||!valid(jobRef)||!Array.isArray(lines)||!lines.length||lines.length>500||!Array.isArray(sourceRefs))return{ok:false,code:"TRADE_BOQ_PREPARATION_INVALID"};
+   if(lines.some(x=>!x||!valid(x.description)||!valid(x.unit)||!Number.isSafeInteger(x.quantityMilli)||x.quantityMilli<=0||!Number.isSafeInteger(x.unitPriceMinor)||x.unitPriceMinor<0||!["material","labour","equipment","subcontractor","other"].includes(x.category)))return{ok:false,code:"TRADE_BOQ_LINE_INVALID"};
+   return{ok:true,draft:{jobRef,lines:lines.map(x=>({...x})),sourceRefs:[...sourceRefs],status:"DRAFT"},saved:false,externalAction:false,requiresOwnerReview:true,priceVerificationRequired:true};
+  },
+  async saveTradeBoqDraft({actorId,eventId,boqId,expectedVersion=0,jobRef,lines,sourceRefs=[],ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!domainWorkflows?.trades?.saveBoq)return{ok:false,code:"TRADES_BOQ_SERVICE_NOT_CONFIGURED"};
+   const result=await domainWorkflows.trades.saveBoq({actorId,eventId,boqId,expectedVersion,jobRef,lines,sourceRefs});
+   return result.ok?{...result,saved:true,externalAction:false,status:"DRAFT"}:result;
+  }
+ });
 }
