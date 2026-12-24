@@ -349,3 +349,10 @@ BEGIN
 END;
 
 CREATE INDEX execution_intents_claim ON execution_intents(status, lease_expires_at, created_at);
+
+CREATE TRIGGER execution_action_snapshot_immutable
+BEFORE UPDATE OF task_id, approval_id, provider_ref, action_ref, target_ref, payload_hash, idempotency_key, action_snapshot_ciphertext, snapshot_hash, consent_id, consent_scope, consent_purpose_hash, consent_version
+ON execution_intents
+BEGIN
+  SELECT RAISE(ABORT, 'execution action snapshot is immutable');
+END;
