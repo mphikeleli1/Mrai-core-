@@ -9,6 +9,10 @@ export function createD1IdentityRepository(db) {
   }
 
   return Object.freeze({
+    async findActiveIdentityById({identityId}) {
+      if(typeof identityId!=="string"||identityId.trim().length===0)return null;
+      return await db.prepare("SELECT identity_id AS identityId, actor_id AS actorId, verified_at AS verifiedAt, revoked_at AS revokedAt FROM channel_identities WHERE identity_id=? AND revoked_at IS NULL LIMIT 1").bind(identityId).first();
+    },
     async findActiveIdentity({ channel, subjectHash }) {
       const statement = db.prepare(
         "SELECT identity_id AS identityId, actor_id AS actorId, verified_at AS verifiedAt, revoked_at AS revokedAt " +
