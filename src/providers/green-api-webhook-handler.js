@@ -33,6 +33,13 @@ export function createGreenApiIdentityProofVerifier({proofSigningKey}){
  }});
 }
 
+
+/** Cryptographically random event IDs; provider IDs remain the deduplication authority. */
+export function createGreenApiEventIdFactory({randomUUID=()=>crypto.randomUUID()}={}){
+ if(typeof randomUUID!=="function")throw new TypeError("Cryptographic UUID source is required");
+ return Object.freeze({create(){const value=randomUUID();if(!valid(value,200))throw new TypeError("Invalid generated event ID");return value;}});
+}
+
 function textFromMessage(data){
  if(data?.typeMessage==="textMessage")return data.textMessageData?.textMessage;
  if(data?.typeMessage==="extendedTextMessage")return data.extendedTextMessageData?.text;
