@@ -48,7 +48,7 @@ export function createEncryptedWhatsAppRecipientResolver({routeRepository,artifa
 export function createEncryptedWhatsAppRouteProvisioner({routeRepository,identityRepository,artifactSealer,subjectHashKey,providerAccountId,audit,clock}){
  if(!routeRepository||typeof routeRepository.registerVerifiedRoute!=="function"||typeof identityRepository?.findActiveIdentity!=="function"||typeof artifactSealer?.seal!=="function"||!valid(subjectHashKey,4096)||!valid(providerAccountId)||typeof audit?.record!=="function"||typeof clock?.now!=="function")throw new TypeError("Verified route provisioning dependencies are required");
  return Object.freeze({async provision({identityId,chatId,actorId,provisioningEventId}){
-  if(!valid(identityId)||!valid(actorId)||!valid(provisioningEventId,512)||typeof chatId!=="string"||!/^\\d{6,20}@c\\.us$/.test(chatId))return {outcome:"rejected",code:"INVALID_VERIFIED_ROUTE"};
+  if(!valid(identityId)||!valid(actorId)||!valid(provisioningEventId,512)||typeof chatId!=="string"||!/^[0-9]{6,20}@c[.]us$/.test(chatId))return {outcome:"rejected",code:"INVALID_VERIFIED_ROUTE"};
   const hash=await subjectHash(subjectHashKey,chatId);
   const identity=await identityRepository.findActiveIdentity({channel:"whatsapp",subjectHash:hash});
   if(!identity||identity.identityId!==identityId||identity.actorId!==actorId)return {outcome:"rejected",code:"IDENTITY_ROUTE_MISMATCH"};
