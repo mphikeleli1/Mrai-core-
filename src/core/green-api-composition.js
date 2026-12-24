@@ -68,7 +68,7 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const consentRepository=createD1ConsentRepository(db);
- const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
+ const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
