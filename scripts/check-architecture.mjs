@@ -1,26 +1,90 @@
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 
-const sourceRoots = ["src"];
-const sourceFiles = [];
+const sourceRoot = "src";
+const files = [];
 
-async function walk(path) {
+async function walk(directory) {
   let entries;
-  try { entries = await readdir(path, { withFileTypes: true }); }
-  catch { return; }
+  try { entries = await readdir(directory, { withFileTypes: true }); }
+  catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw error;
+  }
   for (const entry of entries) {
-    const full = join(path, entry.name);
-    if (entry.isDirectory()) await walk(full);
-    else if (/[.](js|mjs|cjs)$/.test(entry.name)) sourceFiles.push(full);
+    const fullPath = join(directory, entry.name);
+    if (entry.isDirectory()) await walk(fullPath);
+    else if (/\.(?:js|mjs|cjs)$/.test(entry.name)) files.push(fullPath);
   }
 }
 
-for (const root of sourceRoots) await walk(root);
+await walk(sourceRoot);
+const source = new Map(await Promise.all(files.map(async (file) => [file, await readFile(file, "utf8")])));
+const failures = [];
+const fail = (message) => failures.push(message);
+const normalized = (file) => relative(".", file).split(sep).join("/");
 
-const workerEntrypoints = sourceFiles.filter((file) => file === join("src", "worker.js"));
-if (workerEntrypoints.length !== 1) {
-  process.stderr.write(`Expected exactly one Core Worker entrypoint; found ${workerEntrypoints.length}.\n`);
+const workerEntrypoints = files.filter((file) => normalized(file) === "src/worker.js");
+if (workerEntrypoints.length !== 1) fail(`Expected exactly one Worker entrypoint at src/worker.js; found ${workerEntrypoints.length}.`);
+
+const compositionRoots = files.filter((file) => /(?:^|\/)core\/[^/]*composition\.js$/.test(normalized(file)));
+if (compositionRoots.length !== 1) fail(`Expected exactly one Core composition root; found ${compositionRoots.length}.`);
+
+for (const [file, text] of source) {
+  const name = normalized(file);
+  if (name.startsWith("src/core/")) {
+    const imports = [...text.matchAll(/(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g)].map((match) => match[1]);
+    for (const specifier of imports) {
+      if (/(?:^|\/)(?:providers|transport|infrastructure)(?:\/|$)/.test(specifier)) {
+        fail(`Core dependency boundary violated: ${name} imports ${specifier}.`);
+      }
+    }
+  }
+}
+
+// Only the shared Core event handler may invoke the natural-language interpreter.
+const interpreterCalls = [];
+for (const [file, text] of source) {
+  for (const match of text.matchAll(/\binterpreter\s*\.\s*interpret\s*\(/g)) {
+    interpreterCalls.push(normalized(file));
+  }
+}
+if (interpreterCalls.length !== 1 || interpreterCalls[0] !== "src/core/handle-event.js") {
+  fail(`Free-form interpretation must have one call site in Core.handle: ${interpreterCalls.join(", ") || "none"}.`);
+}
+
+// The Worker is the only runtime composition caller.
+const compositionCalls = [];
+for (const [file, text] of source) {
+  if (/\bcreateGreenApiCoreComposition\s*\(/.test(text) && normalized(file) !== "src/core/green-api-composition.js") {
+    compositionCalls.push(normalized(file));
+  }
+}
+if (compositionCalls.length !== 1 || compositionCalls[0] !== "src/worker.js") {
+  fail(`Only src/worker.js may instantiate the composition root: ${compositionCalls.join(", ") || "none"}.`);
+}
+
+// These names identify prohibited legacy orchestration patterns, not product capabilities.
+const forbidden = [
+  "WhatsAppSessionEngine",
+  "EmploymentJourneyEngine",
+  "JobSeekerOnboardingEngine",
+  "AgentExecutionEngine",
+  "PersonalAgent",
+  "commandParser",
+  "regexIntentRouter"
+];
+for (const [file, text] of source) {
+  for (const token of forbidden) {
+    if (text.includes(token)) fail(`Prohibited legacy orchestration reference "${token}" in ${normalized(file)}.`);
+  }
+}
+
+if (failures.length) {
+  process.stderr.write(failures.map((failure) => `FAIL: ${failure}`).join("\n") + "\n");
   process.exit(1);
 }
 
-process.stdout.write(`Architecture scan passed: ${sourceFiles.length} source files, one Core Worker entrypoint.\n`);
+process.stdout.write(
+  `Architecture boundary scan passed: ${files.length} source files; one Worker; one composition root; one Core interpretation call site; no detected legacy orchestration references.\n`
+);
