@@ -267,7 +267,7 @@ export function createCore({
         }
 
         let sealed;
-        try { sealed = await artifactSealer.seal(result); }
+        try { sealed = await artifactSealer.seal(result, {ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
         catch { return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE"); }
         if (!validSealed(sealed)) return reject("INTERPRETATION_PERSISTENCE_INVALID");
 
