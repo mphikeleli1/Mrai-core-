@@ -8,9 +8,9 @@ export function createD1AuditRepository(db,{idFactory,clock}={}){
   const occurredAt=clock.now();
   if(!valid(auditId)||typeof occurredAt!=="string"||Number.isNaN(Date.parse(occurredAt)))throw new TypeError("Invalid audit metadata");
   const identityId=entry.identityId??null,eventType=entry.eventType??null;
-  const result=await db.prepare("INSERT INTO audit_events (audit_id,event_id,actor_id,identity_id,event_type,kind,occurred_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(audit_id) DO NOTHING").bind(auditId,entry.eventId,entry.actorId,identityId,eventType,entry.kind,occurredAt).run();
+  const result=await db.prepare("INSERT INTO audit_events (audit_id,event_id,actor_id,identity_id,event_type,kind,occurred_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(event_id,kind) DO NOTHING").bind(auditId,entry.eventId,entry.actorId,identityId,eventType,entry.kind,occurredAt).run();
   if(result?.success===false||![0,1].includes(result?.meta?.changes))throw new Error("Audit write failed or ambiguous");
-  const stored=await db.prepare("SELECT event_id,actor_id,identity_id,event_type,kind FROM audit_events WHERE audit_id=?").bind(auditId).first();
+  const stored=await db.prepare("SELECT event_id,actor_id,identity_id,event_type,kind FROM audit_events WHERE event_id=? AND kind=?").bind(entry.eventId,entry.kind).first();
   if(!stored||stored.event_id!==entry.eventId||stored.actor_id!==entry.actorId||stored.identity_id!==identityId||stored.event_type!==eventType||stored.kind!==entry.kind)throw new Error("Audit idempotency conflict");
   return true;
  }});
