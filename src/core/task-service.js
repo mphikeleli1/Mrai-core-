@@ -55,7 +55,7 @@ export function createTaskService({repository,clock,idGenerator,transitionPolicy
       const nextTask=frozen({...task,status:nextStatus,version:expectedVersion+1,updatedAt:now});
       const event=frozen({eventId,taskId:task.taskId,actorId,type:"TASK_STATUS_CHANGED",fromStatus:task.status,toStatus:nextStatus,fromVersion:expectedVersion,toVersion:expectedVersion+1,occurredAt:now});
       try{
-        const changed=await repository.compareAndSetTask({taskId:task.taskId,ownerActorId:actorId,expectedVersion,expectedStatus:task.status,expectedCapabilityRef:task.capabilityRef,nextTask,event});
+        const changed=await repository.compareAndSetTask({taskId:task.taskId,ownerActorId:actorId,expectedVersion,expectedStatus:task.status,expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,expectedCreatedAt:task.createdAt,nextTask,event});
         if(changed!==true)return reject("TASK_CONCURRENCY_CONFLICT");
       }catch{return reject("TASK_TRANSITION_UNAVAILABLE");}
       return Object.freeze({outcome:"transitioned",task:nextTask,sideEffects:false});
