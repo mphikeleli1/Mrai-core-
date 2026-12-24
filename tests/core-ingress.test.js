@@ -487,7 +487,7 @@ test("Core asks exact private NSFAS case permission only after all details are p
 
 test("Core saves the NSFAS case only after an identity-bound grant and keeps the received date separate",async()=>{
  let savedInput;
- const consentService={async decide(){return{outcome:"granted",consentId:"consent:request-nsfas-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};}};
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent:request-nsfas-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};},async request(){return{outcome:"unavailable"};}};
  const nsfasCaseService={async saveCase(input){savedInput=input;return{ok:true,version:1};}};
  const {core,calls}=harness({requestContext:nsfasContext,consentService,nsfasCaseService});
  const hash="sha256:"+"d".repeat(64);
@@ -525,7 +525,7 @@ test("appeal-preparation permission asks for the student's own account before dr
  const {core,calls}=harness({requestContext:nsfasContext,consentService});
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:appeal-request",stanzaId:"appeal-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"nsfas_appeal_preparation_allowed");
- assert.match(calls.sealed.at(-1).body,"In your own words, what happened");
+ assert.match(calls.sealed.at(-1).body,/In your own words, what happened/);
 });
 test("Core creates an NSFAS draft only after exact task-bound appeal consent and both student-authored fields",async()=>{
  const hash="sha256:"+"a".repeat(64);let draftInput;
@@ -541,7 +541,7 @@ test("Core creates an NSFAS draft only after exact task-bound appeal consent and
  assert.equal(draftInput.requestedOutcome,"Please correct the results and reassess my funding.");
  assert.equal(draftInput.consentId,"consent:appeal-1");
  assert.deepEqual(draftInput.evidenceRefs,[]);
- assert.match(calls.sealed.at(-1).body,"Nothing has been submitted");
+ assert.match(calls.sealed.at(-1).body,/Nothing has been submitted/);
 });
 
 test("a stopped but non-rejected NSFAS case does not trigger appeal-preparation consent",async()=>{
@@ -557,5 +557,5 @@ test("a stopped but non-rejected NSFAS case does not trigger appeal-preparation 
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:case-request",stanzaId:"case-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"nsfas_case_saved");
  assert.equal(requested,0);
- assert.match(calls.sealed.at(-1).body,"won't start an appeal");
+ assert.match(calls.sealed.at(-1).body,/won't start an appeal/);
 });
