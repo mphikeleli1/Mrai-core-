@@ -10,7 +10,7 @@ function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:tr
   seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
   async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
- const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:evidenceUnchanged&&snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:acceptanceSatisfied};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;},async assertTradeBusinessProfile(){return{verified:true,unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},invoiceNumberRepository,clock:()=>"2026-12-24T12:00:00.000Z"});
+ const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:evidenceUnchanged&&snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:acceptanceSatisfied};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;},async assertTradeBusinessProfile(){return{verified:true,unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(args){return{valid:approvalValid,payloadHash:"sha256:"+ "f".repeat(64),received:args};}},invoiceNumberRepository,clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
 }
 test("professional work item requires scope, owner and acceptance criteria",async()=>{const{workflows}=setup();const bad=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1"});assert.equal(bad.code,"PROFESSIONAL_WORK_ITEM_INVALID");const ok=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed calculation"]});assert.equal(ok.ok,true);});
@@ -174,7 +174,7 @@ test("invoice issuance requires exact approval, a verified business profile and 
  seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
  seed("trade-business-profile","biz1",{status:"VERIFIED",invoicePrefix:"INV",invoiceSeries:"MAIN"});
  seed("trade-invoice","i1",{status:"DRAFT",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:1,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{},totalMinor:1150});
- const result=await h.workflows.trades.issueInvoice({actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"});
+ const result=await h.workflows.trades.issueInvoice({actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",period:"2026"});
  assert.equal(result.code,"EXACT_INVOICE_ISSUE_APPROVAL_INVALID");
 });
 test("invoice issuance allocates a controlled number only after all exact gates pass",async()=>{
@@ -185,7 +185,7 @@ test("invoice issuance allocates a controlled number only after all exact gates 
  seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
  seed("trade-business-profile","biz1",{status:"VERIFIED",invoicePrefix:"INV",invoiceSeries:"MAIN"});
  seed("trade-invoice","i1",{status:"DRAFT",invoiceNumber:"DRAFT-NUMBER",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:1,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{},totalMinor:1150});
- const args={actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"};
+ const args={actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",period:"2026"};
  const result=await h.workflows.trades.issueInvoice(args);
  assert.equal(result.ok,true);assert.equal(result.status,"ISSUED");assert.equal(result.invoiceNumber,"INV-MAIN-2026-00001");assert.equal(reservations,1);
  const stored=await h.workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
