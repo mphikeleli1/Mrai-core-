@@ -30,7 +30,7 @@ test("NSFAS case cannot be read or written without dedicated consent",async()=>{
 });
 test("appeal evidence is linked to a case and stores a Vault reference, not raw document bytes",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const evidence=list.records.find(x=>x.recordType==="nsfas-evidence");
@@ -38,7 +38,7 @@ test("appeal evidence is linked to a case and stores a Vault reference, not raw 
 });
 test("appeal draft requires case-linked evidence and remains an unsubmitted draft",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
@@ -57,7 +57,7 @@ test("appeal draft rejects evidence references not linked to the student's case"
 
 test("appeal draft does not treat an unconfirmed notice date as the received date",async()=>{
  const h=setup();const {outcomeReceivedAt,...withoutReceivedDate}=caseInput;await h.service.saveCase(withoutReceivedDate);
- await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.equal(result.code,"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED");
  assert.equal(result.assessment.route,"CONFIRM_OUTCOME_DATE");
@@ -82,7 +82,7 @@ test("evidence checker reports required documents and does not claim a Vault fil
  const missing=await h.service.checkEvidence({actorId:"student-1",caseId:"case-1",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
  assert.equal(missing.evidenceComplete,false);
  assert.deepEqual(missing.missingEvidence,["official-institutional-academic-record"]);
- await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  const checked=await h.service.checkEvidence({actorId:"student-1",caseId:"case-1",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
  assert.equal(checked.evidenceComplete,true);
  assert.equal(checked.records[0].verificationStatus,"NOT_VERIFIED");
