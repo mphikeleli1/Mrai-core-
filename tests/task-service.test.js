@@ -81,7 +81,7 @@ test("paused tasks with an invalid saved origin cannot resume",async()=>{
  const {service}=harness();
  const created=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"invalid-pause-origin"});
  const forged={...created.task,status:"PAUSED",pausedFromStatus:"EXECUTING"};
- const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"EXECUTING"});
+ const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"PREPARING"});
  assert.equal(result.code,"TASK_PAUSE_ORIGIN_INVALID");
 });
 test("unsafe execution states cannot be paused",async()=>{
