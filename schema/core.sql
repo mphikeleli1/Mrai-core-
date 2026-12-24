@@ -210,6 +210,26 @@ CREATE TABLE consent_grants (
 
 CREATE INDEX consent_actor_scope ON consent_grants(actor_id, scope, revoked_at);
 
+-- A permission prompt is bound to one actor, WhatsApp identity, task and purpose.
+-- Decisions are single-use and expire; the grant is created only from that decision.
+CREATE TABLE consent_requests (
+  request_id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  scope TEXT NOT NULL,
+  purpose_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_event_id TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL CHECK (status IN ('PENDING','GRANTED','DENIED')),
+  decision_event_id TEXT UNIQUE,
+  decided_at TEXT,
+  CHECK ((status = 'PENDING' AND decision_event_id IS NULL AND decided_at IS NULL) OR (status <> 'PENDING' AND decision_event_id IS NOT NULL AND decided_at IS NOT NULL))
+);
+CREATE INDEX consent_requests_owner_status ON consent_requests(actor_id,status,expires_at);
+
+
 -- Professional profile data is encrypted at rest and isolated by its owning actor.
 CREATE TABLE professional_profiles (
   owner_actor_id TEXT PRIMARY KEY REFERENCES actors(actor_id),
