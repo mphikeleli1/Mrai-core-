@@ -28,7 +28,7 @@
 6. Mark a response SENT only with authoritative provider acknowledgement. Timeout, crash or ambiguous acknowledgement becomes UNKNOWN and must be reconciled before any retry.
 7. Mark the inbound event COMPLETED only after its required response records reach a terminal, verified state. A crash at any intermediate point leaves recoverable durable work.
 
-The schema, D1 adapter and Core ingress now use provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence and batched outbox insertion. The repository also provides fenced dispatch claims, SENT/UNKNOWN recording, expiry of abandoned dispatch leases into UNKNOWN, bounded READY/UNKNOWN queues and completion only after all outbox messages are SENT. Core does not send provider messages. An UNKNOWN send still requires an authoritative provider reconciliation service before any retry. Do not treat the inbox/outbox flow as operational end-to-end delivery.
+The schema, D1 adapter and Core ingress now use provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence and batched outbox insertion. The repository also provides bounded READY/UNKNOWN queues, fenced dispatch claims, SENT/FAILED/UNKNOWN recording, expiry of abandoned dispatch leases into UNKNOWN and completion only after all outbox messages are SENT. A provider-neutral dispatcher decrypts queued replies and sends only when the delivery adapter reports VERIFIED readiness. Core does not interpret or execute business actions in the dispatcher. An UNKNOWN send still requires an authoritative provider reconciliation service before any retry. Do not treat the inbox/outbox flow as operational end-to-end delivery.
 
 ## D1 task repository
 
