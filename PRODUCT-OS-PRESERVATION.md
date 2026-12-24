@@ -168,7 +168,7 @@ Assessment is based only on the new repository branch and files inspected for th
 - `src/core/professional-work-service.js`: consent-gated encrypted profile save/read and workspace assembly; it now reads persisted work registers through the shared record service rather than always returning placeholder empty arrays.
 - `src/core/encrypted-work-record-service.js` plus `src/infrastructure/d1-work-record-repository.js`: shared encrypted, owner-scoped, consent-gated, versioned record storage and listing for both OS layers.
 - `work_records` in `schema/core.sql`: shared D1 table with owner/domain/type/record key, encrypted payload, hash and version.
-- `src/core/green-api-composition.js`: composes the shared record service and exposes it to the Professional Work OS.
+- `src/core/green-api-composition.js`: composes the shared record service and exposes it to both Professional Work OS and Trades OS.
 - Tests now cover professional register assembly, encryption, consent, owner/domain isolation and version conflicts.
 
 **Still partial / not yet proven operational**
@@ -181,7 +181,7 @@ Assessment is based only on the new repository branch and files inspected for th
 
 **Present after the preservation restoration tranche**
 - `src/core/trades-os.js`: distinct Trades OS domain pack, 10 declarative capability contracts, trade-specific record inventory, deterministic quote arithmetic and explicit owner-reported versus provider/bank-verified payment validation.
-- `src/core/trades-work-service.js`: quote preparation and encrypted DRAFT quote persistence, preserving customer/job references, assumptions, exclusions, validity and owner-review/customer-approval status; payment records are persisted with their evidence classification.
+- `src/core/trades-work-service.js`: composed Trades OS service for quote preparation and encrypted DRAFT quote persistence, preserving customer/job references, assumptions, exclusions, validity and owner-review/customer-approval status; payment records are persisted with their evidence classification.
 - Trades OS is registered in `src/core/default-capability-catalogue.js` alongside Professional Work OS, using the same capability registry.
 - Trades records use the shared encrypted, owner-scoped D1 record repository and shared Core composition.
 - Tests cover integer-cent quote calculations, half-up rounding, overflow rejection, payment evidence, quote draft persistence and shared record isolation.
