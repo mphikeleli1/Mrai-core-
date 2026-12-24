@@ -36,7 +36,7 @@ export function createGreenApiWhatsAppDeliveryPort({
       } catch { return { outcome:"unknown" }; }
       let payload;
       try { payload = await response.json(); } catch { return { outcome:"unknown" }; }
-      if (response.ok === true && valid(payload?.idMessage,200)) return { outcome:"accepted",providerMessageId:payload.idMessage };
+      if (response.ok === true && valid(payload?.idMessage,200)) return { outcome:"accepted",providerMessageId:payload.idMessage,providerAccountId:instanceId };
       // Provider errors are not assumed safe to retry: Green API error semantics vary by code.
       return { outcome:"unknown" };
     },
@@ -49,7 +49,7 @@ export function createGreenApiWhatsAppDeliveryPort({
       const ordered=[...evidence].sort((a,b)=>Date.parse(b.provider_timestamp)-Date.parse(a.provider_timestamp));
       const latest=ordered[0];
       if (["sent","delivered","read"].includes(latest?.status) && valid(latest.provider_message_id)) {
-        return { outcome:"delivered",authoritative:true,providerMessageId:latest.provider_message_id };
+        return { outcome:"delivered",authoritative:true,providerMessageId:latest.provider_message_id,providerAccountId:instanceId };
       }
       // A failed/noAccount status is not automatically proof of final non-delivery.
       return { outcome:"inconclusive" };
