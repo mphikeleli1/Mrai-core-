@@ -1,52 +1,25 @@
 import { createD1WhatsAppDeliveryEvidenceRepository } from "./infrastructure/d1-whatsapp-delivery-evidence-repository.js";
-import {
-  createMetaWebhookSignatureVerifier,
-  createWhatsAppStatusWebhookHandler
-} from "./providers/whatsapp-status-webhook.js";
-import { createWhatsAppWebhookRouter } from "./transport/whatsapp-webhook-router.js";
+import { createGreenApiWebhookHandler } from "./providers/whatsapp-status-webhook.js";
+import { createGreenApiWebhookRouter } from "./transport/whatsapp-webhook-router.js";
 
 /**
- * The only Worker entrypoint. The signed provider-status route is wired here.
- * User-message ingress remains closed until the complete Core composition is
- * configured; no partially configured runtime accepts user work.
+ * Green API transport boundary. Incoming user messages remain unacknowledged
+ * until the complete shared Core composition can durably accept them.
  */
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname !== "/webhooks/whatsapp") {
-      return new Response("mrAI Core is not configured", {
-        status: 503,
-        headers: { "content-type": "text/plain; charset=utf-8" }
+  async fetch(request,env){
+    const url=new URL(request.url);
+    if(url.pathname!=="/api/v25/webhook/greenapi")return new Response("mrAI Core is not configured",{status:503,headers:{"content-type":"text/plain; charset=utf-8"}});
+    if(!env?.MRAI_DB||!env.GREEN_API_WEBHOOK_TOKEN||!env.GREEN_API_INSTANCE_ID)return new Response("Green API webhook is not configured",{status:503});
+    try{
+      const evidence=createD1WhatsAppDeliveryEvidenceRepository(env.MRAI_DB);
+      const handler=createGreenApiWebhookHandler({
+        webhookToken:env.GREEN_API_WEBHOOK_TOKEN,
+        expectedInstanceId:env.GREEN_API_INSTANCE_ID,
+        deliveryEvidence:evidence,
+        clock:{now:()=>new Date().toISOString()}
       });
-    }
-
-    if (!env?.MRAI_DB || !env.META_APP_SECRET || !env.WHATSAPP_VERIFY_TOKEN ||
-        !env.WHATSAPP_WABA_ID || !env.WHATSAPP_PHONE_NUMBER_ID) {
-      return new Response("WhatsApp webhook is not configured", {
-        status: 503,
-        headers: { "content-type": "text/plain; charset=utf-8" }
-      });
-    }
-
-    try {
-      const evidence = createD1WhatsAppDeliveryEvidenceRepository(env.MRAI_DB);
-      const statusHandler = createWhatsAppStatusWebhookHandler({
-        verifySignature: createMetaWebhookSignatureVerifier({ appSecret: env.META_APP_SECRET }),
-        deliveryEvidence: evidence,
-        expectedWabaId: env.WHATSAPP_WABA_ID,
-        expectedPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
-        clock: { now: () => new Date().toISOString() }
-      });
-      const router = createWhatsAppWebhookRouter({
-        verifyToken: env.WHATSAPP_VERIFY_TOKEN,
-        statusHandler
-      });
-      return await router.fetch(request);
-    } catch {
-      return new Response("WhatsApp webhook is temporarily unavailable", {
-        status: 503,
-        headers: { "content-type": "text/plain; charset=utf-8" }
-      });
-    }
+      return await createGreenApiWebhookRouter({handler}).fetch(request);
+    }catch{return new Response("Green API webhook is temporarily unavailable",{status:503});}
   }
 };
