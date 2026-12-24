@@ -82,3 +82,20 @@ test("procurement draft is derived from a job-linked BOQ and cannot place an ord
  const draft=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-procurement",recordId:"p1"});
  assert.equal(draft.record.materials.length,1);assert.equal(draft.record.supplier,"NOT_SELECTED");assert.equal(draft.record.purchaseApproval,"NOT_REQUESTED");
 });
+
+test("trade variations preserve the approved base quote and require exact customer approval",async()=>{
+ const{workflows,workRecordService}=setup({approvalValid:true});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-quote",recordId:"q1",record:{status:"APPROVED",approvalRef:"base-approval",jobRef:"j1",customerRef:"c1",quote:{currency:"ZAR",totalMinor:1000}}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"APPROVED",approvedQuoteRef:"q1"}});
+ const args={actorId:"a1",eventId:"e1",variationId:"v1",jobRef:"j1",quoteRef:"q1",reason:"Customer requested an additional socket",quoteInput:{lines:[{description:"Socket and installation",unit:"each",category:"material",quantityMilli:1000,unitPriceMinor:2500}],vatBps:1500},assumptions:[],exclusions:[]};
+ assert.equal((await workflows.trades.prepareVariationDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const draft=await workflows.trades.prepareVariationDraft({...args,ownerConfirmed:true});
+ assert.equal(draft.ok,true);
+ let stored=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-variation",recordId:"v1"});
+ assert.equal(stored.record.status,"DRAFT");assert.equal(stored.record.baseQuoteRef,"q1");assert.equal(stored.record.quote.totalMinor,2875);
+ assert.equal((await workflows.trades.approveExactVariation({actorId:"a1",eventId:"e2",variationId:"v1",variationVersion:1,approvalRef:"ap-v1",payloadHash:"hash-v1"})).ok,true);
+ stored=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-variation",recordId:"v1"});
+ assert.equal(stored.record.status,"APPROVED");assert.equal(stored.record.approvalRef,"ap-v1");
+ const retry=await workflows.trades.approveExactVariation({actorId:"a1",eventId:"e3",variationId:"v1",variationVersion:1,approvalRef:"ap-v1",payloadHash:"hash-v1"});
+ assert.equal(retry.code,"VARIATION_VERSION_OR_STATE_MISMATCH");
+});
