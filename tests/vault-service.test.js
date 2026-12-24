@@ -12,7 +12,7 @@ function setup(){
  return{service:createVaultService({bucket,repository,consentRepository,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
 }
 const pdf=new TextEncoder().encode("%PDF-1.7\nprivate student document");
-const write=authorization("vault:write"),read=authorization("vault:read"),remove=authorization("vault:delete");
+const write=authorization("nsfas:appeal:prepare"),read=authorization("nsfas:case:read"),remove=authorization("nsfas:appeal:prepare");
 test("Vault encrypts document bytes and metadata, then verifies owner and integrity on read",async()=>{
  const h=setup();const saved=await h.service.upload({actorId:"student-1",eventId:"evt-1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
  assert.equal(saved.ok,true);assert.equal(saved.verificationStatus,"CONTENT_HASHED_NOT_REVIEWED");
@@ -30,15 +30,15 @@ test("Vault rejects unsupported, oversized and content-type-spoofed documents",a
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"x.txt",contentType:"text/plain",bytes:new TextEncoder().encode("hello"),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e3",fileName:"x.pdf",contentType:"application/pdf",bytes:new Uint8Array(10*1024*1024+1),consentAuthorization:write})).code,"VAULT_FILE_INVALID");
 });
-test("Vault requires exact task-bound permission and never accepts a broad scope-only grant",async()=>{
+test("Vault reuses exact task-bound NSFAS consent and never accepts a broad scope-only grant",async()=>{
  const h=setup();
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
- assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:authorization("vault:write",{taskId:"another-task"})})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
- assert.equal((await h.service.upload({actorId:"student-1",eventId:"e3",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:authorization("vault:write",{purposeHash:"sha256:"+"b".repeat(64)})})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"e2",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:authorization("nsfas:appeal:prepare",{taskId:"another-task"})})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"e3",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:authorization("nsfas:appeal:prepare",{purposeHash:"sha256:"+"b".repeat(64)})})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
 });
 test("Vault does not reveal another owner's item",async()=>{
  const h=setup();const saved=await h.service.upload({actorId:"student-1",eventId:"e1",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
- assert.equal((await h.service.download({actorId:"student-2",itemRef:saved.itemRef,consentAuthorization:authorization("vault:read")})).code,"VAULT_READ_EXACT_CONSENT_REQUIRED");
+ assert.equal((await h.service.download({actorId:"student-2",itemRef:saved.itemRef,consentAuthorization:authorization("nsfas:case:read",{actorId:"student-2"})})).code,"VAULT_READ_EXACT_CONSENT_REQUIRED");
  assert.equal((await h.service.verifyReference({actorId:"student-2",vaultItemRef:saved.itemRef})).ok,false);
 });
 test("Vault deletion soft-deletes the owner record and removes encrypted object",async()=>{
