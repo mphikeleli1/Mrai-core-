@@ -224,7 +224,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     return save(actorId,eventId,"trades","trade-invoice",invoiceId,expectedVersion,record);
    },
    async issueInvoice({actorId,eventId,invoiceId,invoiceVersion,approvalRef,payloadHash,period}){
-    if(![actorId,eventId,invoiceId,approvalRef,payloadHash,period].every(x=>validText(x,200))||!/^\\d{4}(-\\d{2})?$/.test(period)||!Number.isSafeInteger(invoiceVersion)||invoiceVersion<1)return{ok:false,code:"INVOICE_ISSUE_REQUEST_INVALID"};
+    if(![actorId,eventId,invoiceId,approvalRef,payloadHash,period].every(x=>validText(x,200))||!/^[0-9]{4}(-[0-9]{2})?$/.test(period)||!Number.isSafeInteger(invoiceVersion)||invoiceVersion<1)return{ok:false,code:"INVOICE_ISSUE_REQUEST_INVALID"};
     const invoice=await get(actorId,"trades","trade-invoice",invoiceId);if(!invoice.ok)return invoice;
     if(invoice.record.status==="ISSUED"&&invoice.record.issueEventId===eventId)return{ok:true,version:invoice.version,invoiceNumber:invoice.record.invoiceNumber,reused:true};
     if(invoice.version!==invoiceVersion||invoice.record.status!=="DRAFT"||invoice.record.issueApproval!=="NOT_REQUESTED")return{ok:false,code:"INVOICE_VERSION_OR_STATE_MISMATCH"};
