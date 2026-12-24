@@ -15,6 +15,27 @@ CREATE TABLE channel_identities (
   UNIQUE(channel, subject_hash)
 );
 
+CREATE TABLE inbound_events (
+  event_id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  event_type TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','COMPLETED','FAILED','UNKNOWN')),
+  outcome_code TEXT,
+  completed_at TEXT,
+  UNIQUE(channel, provider_event_id),
+  CHECK (
+    (status = 'COMPLETED' AND completed_at IS NOT NULL AND outcome_code IS NOT NULL)
+    OR
+    (status <> 'COMPLETED' AND completed_at IS NULL)
+  )
+);
+
+CREATE INDEX inbound_events_recovery ON inbound_events(status, received_at);
+
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
