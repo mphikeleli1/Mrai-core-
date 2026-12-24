@@ -21,7 +21,7 @@ function validAuthorization(v,actorId,operation){
 }
 export function createVaultService({bucket,repository,consentRepository,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
  if(!bucket||typeof bucket.put!=="function"||typeof bucket.get!=="function"||typeof bucket.delete!=="function")throw new TypeError("Private object storage binding is required");
- if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function"||typeof repository.softDelete!=="function")throw new TypeError("Vault repository is required");
+ if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function"||typeof repository.softDelete!=="function"||typeof repository.reserveUpload!=="function"||typeof repository.completeUpload!=="function")throw new TypeError("Vault repository with upload idempotency is required");
  if(!consentRepository||typeof consentRepository.getActiveGrantForTask!=="function")throw new TypeError("Task-bound consent repository is required");
  if(!hex(keyHex))throw new TypeError("Vault encryption key must be 32-byte hex");
  const raw=Uint8Array.from(keyHex.match(/.{2}/g),x=>parseInt(x,16));
@@ -33,22 +33,47 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
   if(!validAuthorization(authorization,actorId,operation))return false;
   return !!await consentRepository.getActiveGrantForTask({actorId,taskId:authorization.taskId,consentId:authorization.consentId,scope:authorization.scope,purposeHash:authorization.purposeHash,now:clock()});
  }
+ function publicMetadata(metadata){return{fileName:metadata.fileName,contentType:metadata.contentType,size:metadata.size,sha256:metadata.sha256};}
+ async function replayResult(reservation,actorId){
+  const row=await repository.get({itemId:reservation.itemId,ownerActorId:actorId});
+  if(!row||row.deletedAt||row.ciphertextObjectKey!==reservation.ciphertextObjectKey||row.encryptionKeyVersion!==keyVersion)return{ok:false,code:"VAULT_UPLOAD_EVENT_ALREADY_CONSUMED"};
+  try{
+   const metadata=JSON.parse(new TextDecoder().decode(await decrypt(row.encryptedMetadata,"mrai-vault:"+row.itemId+":metadata")));
+   return{ok:true,itemRef:row.itemId,metadata:publicMetadata(metadata),verificationStatus:"CONTENT_HASHED_NOT_REVIEWED",replayed:true};
+  }catch{return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};}
+ }
  return Object.freeze({
   readiness:"CONFIGURED",
   async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
-   const itemId="vault:"+randomUUID(),objectKey="private/"+randomUUID(),purpose="mrai-vault:"+itemId;
-   const metadata={fileName:fileName.replace(/[\\\\/\\0-\\x1f]/g,"_"),contentType,size:bytes.length,sha256:await digest(bytes)};
-   const metadataBytes=new TextEncoder().encode(JSON.stringify(metadata));
-   const encryptedMetadata=await encrypt(metadataBytes,purpose+":metadata");
+   const safeFileName=fileName.replace(/[\\\\/\\0-\\x1f]/g,"_");
+   const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:await digest(bytes)};
+   const fingerprint=new TextEncoder().encode(JSON.stringify(metadata));
+   const fingerprintAad="mrai-vault-upload:"+actorId+":"+eventId;
+   const encryptedFingerprint=await encrypt(fingerprint,fingerprintAad);
+   const proposedItemId="vault:"+randomUUID(),proposedObjectKey="private/"+randomUUID(),now=clock();
+   let reservation;
+   try{
+    reservation=await repository.reserveUpload({ownerActorId:actorId,eventId,itemId:proposedItemId,ciphertextObjectKey:proposedObjectKey,encryptedRequestFingerprint:encryptedFingerprint,createdAt:now});
+   }catch{return{ok:false,code:"VAULT_UPLOAD_RESERVATION_UNAVAILABLE"};}
+   if(!reservation?.ok)return{ok:false,code:reservation?.code??"VAULT_UPLOAD_RESERVATION_UNAVAILABLE"};
+   let previousFingerprint;
+   try{previousFingerprint=await decrypt(reservation.encryptedRequestFingerprint,fingerprintAad);}catch{return{ok:false,code:"VAULT_UPLOAD_RESERVATION_INVALID"};}
+   if(previousFingerprint.length!==fingerprint.length||previousFingerprint.some((v,i)=>v!==fingerprint[i]))return{ok:false,code:"VAULT_UPLOAD_EVENT_REPLAY_MISMATCH"};
+   if(reservation.status==="STORED")return replayResult(reservation,actorId);
+   if(reservation.status!=="PENDING")return{ok:false,code:"VAULT_UPLOAD_RESERVATION_INVALID"};
+   const purpose="mrai-vault:"+reservation.itemId;
+   const encryptedMetadata=await encrypt(new TextEncoder().encode(JSON.stringify(metadata)),purpose+":metadata");
    const encryptedObject=await encrypt(bytes,purpose+":content");
    try{
-    await bucket.put(objectKey,encryptedObject,{httpMetadata:{contentType:"application/octet-stream"},customMetadata:{keyVersion}});
-    const saved=await repository.put({itemId,ownerActorId:actorId,ciphertextObjectKey:objectKey,encryptedMetadata,encryptionKeyVersion:keyVersion,createdAt:clock()});
-    if(!saved){await bucket.delete(objectKey);return{ok:false,code:"VAULT_RECORD_WRITE_FAILED"};}
-    return{ok:true,itemRef:itemId,metadata:{fileName:metadata.fileName,contentType,size:metadata.size,sha256:metadata.sha256},verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
-   }catch{try{await bucket.delete(objectKey);}catch{}return{ok:false,code:"VAULT_STORAGE_UNAVAILABLE"};}
+    await bucket.put(reservation.ciphertextObjectKey,encryptedObject,{httpMetadata:{contentType:"application/octet-stream"},customMetadata:{keyVersion}});
+    const saved=await repository.put({itemId:reservation.itemId,ownerActorId:actorId,ciphertextObjectKey:reservation.ciphertextObjectKey,encryptedMetadata,encryptionKeyVersion:keyVersion,createdAt:reservation.createdAt??now});
+    if(!saved)return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};
+    const completed=await repository.completeUpload({ownerActorId:actorId,eventId,itemId:reservation.itemId,updatedAt:clock()});
+    if(!completed)return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};
+    return{ok:true,itemRef:reservation.itemId,metadata:publicMetadata(metadata),verificationStatus:"CONTENT_HASHED_NOT_REVIEWED",replayed:reservation.status==="PENDING"&&reservation.createdAt!==now};
+   }catch{return{ok:false,code:"VAULT_STORAGE_UNAVAILABLE"};}
   },
   async verifyReference({actorId,vaultItemRef}){
    if(!valid(actorId)||!valid(vaultItemRef))return{ok:false};
@@ -63,9 +88,9 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
    try{
     const object=await bucket.get(row.ciphertextObjectKey);if(!object)return{ok:false,code:"VAULT_OBJECT_NOT_FOUND"};
     const metadata=JSON.parse(new TextDecoder().decode(await decrypt(row.encryptedMetadata,"mrai-vault:"+itemRef+":metadata")));
-    const bytes=await decrypt(new Uint8Array(await object.arrayBuffer()),"mrai-vault:"+itemRef+":content");
-    if(bytes.length!==metadata.size||await digest(bytes)!==metadata.sha256)return{ok:false,code:"VAULT_INTEGRITY_CHECK_FAILED"};
-    return{ok:true,metadata,bytes,verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
+    const content=await decrypt(new Uint8Array(await object.arrayBuffer()),"mrai-vault:"+itemRef+":content");
+    if(content.length!==metadata.size||await digest(content)!==metadata.sha256)return{ok:false,code:"VAULT_INTEGRITY_CHECK_FAILED"};
+    return{ok:true,metadata,bytes:content,verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
    }catch{return{ok:false,code:"VAULT_DECRYPTION_FAILED"};}
   },
   async delete({actorId,itemRef,eventId,consentAuthorization}){
