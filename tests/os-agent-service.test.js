@@ -128,6 +128,9 @@ test("invoice preparation requires an approved exact quote and never issues an i
  const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService,domainWorkflows:{trades:{async prepareInvoiceDraftFromApprovedQuote(args){assert.equal(args.ownerConfirmed,true);return{ok:true,version:1};}}}});
  const preview=await configured.prepareTradeInvoiceDraft({actorId:"a1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15"});
  assert.equal(preview.ok,true);assert.equal(preview.saved,false);assert.equal(preview.draft.status,"DRAFT");assert.equal(preview.draft.totalMinor,1150);
+ job.record.status="AWAITING_ACCEPTANCE";
+ assert.equal((await configured.prepareTradeInvoiceDraft({actorId:"a1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15"})).code,"COMPLETED_JOB_AND_APPROVED_QUOTE_REQUIRED");
+ job.record.status="COMPLETED";
  const saved=await configured.saveTradeInvoiceDraft({actorId:"a1",eventId:"e1",invoiceId:"i1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15",ownerConfirmed:true});
  assert.equal(saved.ok,true);assert.equal(saved.status,"DRAFT");assert.equal(saved.externalAction,false);assert.equal(saved.issueApprovalRequired,true);
 });
