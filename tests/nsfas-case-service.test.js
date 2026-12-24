@@ -16,7 +16,7 @@ function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepar
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
 }
-const caseInput={actorId:"student-1",eventId:"event-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS",ownerConfirmed:true,consentId,purposeHash};
+const caseInput={actorId:"student-1",eventId:"event-1",taskId:"task-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS",ownerConfirmed:true,consentId,purposeHash};
 
 test("NSFAS case is encrypted, consent-gated and owner-confirmed",async()=>{
  const h=setup();
@@ -30,7 +30,7 @@ test("NSFAS case cannot be read or written without dedicated consent",async()=>{
 });
 test("appeal evidence is linked to a case and stores a Vault reference, not raw document bytes",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const evidence=list.records.find(x=>x.recordType==="nsfas-evidence");
@@ -39,7 +39,7 @@ test("appeal evidence is linked to a case and stores a Vault reference, not raw 
 test("appeal draft requires case-linked evidence and remains an unsubmitted draft",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
  await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
- const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const draft=list.records.find(x=>x.recordType==="nsfas-appeal-draft").record;
