@@ -14,17 +14,17 @@ Injected ports:
 
 The repository must return literal `true` only after the complete atomic operation commits. False, thrown, or ambiguous results are never reported as success.
 
-## Integrated intake foundation
+## Integrated request-thread and intake foundation
 
 - One shared task shape and explicit transition graph in `src/core/task-service.js`.
 - Green API composition now creates the D1 task repository, shared task service, capability registry and request-intake coordinator.
-- Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then is assigned to one owner-bound Core task, either new or safely resumed.
+- Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then is assigned to one owner-bound request thread and its shared Core task, either new or safely resumed.
 - The task is created as `RECEIVED`, then deterministically advanced to `UNDERSTANDING`; ambiguous or failed interpretations advance to `NEEDS_INPUT`.
-- New-task creation is idempotently correlated to the inbound event and protected by a unique owner/correlation index.
-- The AI Front Door receives at most ten active resumable task summaries belonging to the authenticated actor. It may propose `new`, `continue` with one exact candidate task ID, or `ambiguous`; it cannot invent an executable reference.
+- New request-thread and task creation is idempotently correlated to the inbound event and committed with the first task event in one D1 batch; owner/correlation uniqueness prevents duplicate threads on retries.
+- The AI Front Door receives at most ten active resumable task summaries, each carrying its request-thread ID, belonging to the authenticated actor. It may propose `new`, `continue` with one exact candidate task ID, or `ambiguous`; it cannot invent an executable reference.
 - A deterministic continuity resolver checks the proposed task ID against that bounded owner-scoped candidate set. Only `NEEDS_INPUT`, `UNDERSTANDING` and `PREPARING` tasks are resumable.
-- A validated follow-up can resume the selected task instead of creating a second task. Candidate goal summaries are decrypted only for the authenticated owner and are supplied in a bounded context list. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.
-- The inbound event stores an explicit task foreign key alongside its encrypted interpretation, making the event-to-task association durable.
+- A validated follow-up can resume the exact selected task in its existing request thread instead of creating a second task or mixing another goal's context. Candidate goal summaries are decrypted only for the authenticated owner and are supplied in a bounded context list. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.
+- The inbound event stores explicit request-thread and task foreign keys alongside its encrypted interpretation, making event-to-thread-to-task association durable.
 - User-goal summaries and extracted entities are stored separately in `task_contexts`, encrypted with task-owner and context-version-bound associated data; task rows remain metadata-only.
 - The AI Front Door receives decrypted context only for the authenticated owner’s bounded active tasks. Context updates use compare-and-set versions and inbound-event idempotency.
 - Actor ownership, exact version and repository compare-and-set are required for transitions.
@@ -35,7 +35,7 @@ The repository must return literal `true` only after the complete atomic operati
 
 ## Still required before a complete request journey is operational
 
-- A durable request-thread model that groups multiple inbound events into a user goal, supports explicit user switching between multiple parallel goals, and records immutable event-to-thread-to-task associations. Current task continuation is a first bounded implementation; it is not yet a complete multi-thread conversation model.
+- Request threads are now durable owner-bound records and every task belongs to exactly one thread. Explicit archive/close controls, thread listing/pagination, and richer multi-task-per-thread evolution remain to be implemented; AI cannot switch threads except by selecting one exact authenticated-owner candidate validated by Core.
 - The Compiler Card and domain diagnosis pipeline: validated destination, jurisdiction, Rule Book, authoritative sources, memory references, required tools and completion condition.
 - Populated, versioned domain capability packs and deterministic validation of the AI's untrusted destination/capability proposal.
 - Consent, authority, evidence and exact approval services connected to transition policy.
