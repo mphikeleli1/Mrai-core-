@@ -30,9 +30,10 @@ test("new 2027 applicant appeal deadline is calculated from the outcome date",()
  assert.equal(r.deadline.deadlineAt,"2027-01-05T10:00:00.000Z");
  assert.equal(r.deadline.deadlinePassed,false);
 });
-test("continuing student appeal window is distinct from the new applicant window",()=>{
+test("continuing-student deadline is not guessed when the current official notice is not supplied",()=>{
  const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
- assert.equal(r.deadline.windowCalendarDays,30);
+ assert.equal(r.deadline,undefined);
+ assert.equal(r.route,"VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE");
 });
 test("no portal appeal button means no appeal submission is represented as available",()=>{
  const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:false});
