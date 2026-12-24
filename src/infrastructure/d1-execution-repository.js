@@ -10,6 +10,18 @@ export function createD1ExecutionRepository(db){
    if(!Number.isSafeInteger(limit)||limit<1||limit>100)return [];
    return await db.prepare("SELECT intent_id,provider_ref FROM execution_intents WHERE status='READY' ORDER BY created_at,intent_id LIMIT ?").bind(limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
   },
+  async listExpiredDispatching({now,limit=25}={}){
+   if(!valid(now)||!Number.isSafeInteger(limit)||limit<1||limit>100)return [];
+   return await db.prepare("SELECT intent_id FROM execution_intents WHERE status='DISPATCHING' AND lease_expires_at<=? ORDER BY lease_expires_at,intent_id LIMIT ?").bind(now,limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
+  },
+  async recoverExpired({intentId,now,eventId}){
+   if(!valid(intentId)||!valid(now)||!valid(eventId))return false;
+   const intent=stmt(db,"UPDATE execution_intents SET status='UNKNOWN',lease_owner=NULL,lease_expires_at=NULL,updated_at=? WHERE intent_id=? AND status='DISPATCHING' AND lease_expires_at<=?",[now,intentId,now]);
+   const task=stmt(db,"UPDATE tasks SET status='UNKNOWN',version=version+1,updated_at=?,last_event_id=? WHERE status='EXECUTING' AND EXISTS (SELECT 1 FROM execution_intents x WHERE x.intent_id=? AND x.status='UNKNOWN' AND x.updated_at=?)",[now,eventId,intentId,now]);
+   const event=stmt(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,t.task_id,t.thread_id,t.owner_actor_id,'TASK_EXECUTION_LEASE_EXPIRED','EXECUTING','UNKNOWN',t.version-1,t.version,? FROM tasks t WHERE t.last_event_id=? AND t.status='UNKNOWN'",[eventId,now,eventId]);
+   const results=await db.batch([intent,task,event]);
+   return Array.isArray(results)&&results.length===3&&results.every(changed);
+  },
   async claim({intentId,workerId,now,leaseExpiresAt,eventId}){
    if(!valid(intentId)||!valid(workerId)||!valid(now)||!valid(leaseExpiresAt)||!valid(eventId)||Date.parse(leaseExpiresAt)<=Date.parse(now))return null;
    const task=stmt(db,"UPDATE tasks SET status='EXECUTING',version=version+1,updated_at=?,last_event_id=? WHERE status='APPROVED' AND EXISTS (SELECT 1 FROM execution_intents x JOIN approval_grants g ON g.approval_id=x.approval_id JOIN consent_grants c ON c.consent_id=x.consent_id AND c.actor_id=g.actor_id AND c.scope=x.consent_scope AND c.purpose_hash=x.consent_purpose_hash AND c.version=x.consent_version WHERE x.intent_id=? AND x.task_id=tasks.task_id AND x.status='READY' AND g.actor_id=tasks.owner_actor_id AND tasks.version=g.task_version+1 AND g.consumed_at IS NOT NULL AND EXISTS (SELECT 1 FROM channel_identities ci WHERE ci.identity_id=g.identity_id AND ci.actor_id=g.actor_id AND ci.channel='whatsapp' AND ci.revoked_at IS NULL) AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>?))",[now,eventId,intentId,now]);
