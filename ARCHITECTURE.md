@@ -149,3 +149,8 @@ These tests must run locally without GitHub Actions. A passing architecture test
 ## 12. Rollout and data preservation
 
 Build and validate the new foundation in isolation. No production database, account, queue, secret or resource is connected by this work. Any future production connection or cutover requires a separate explicit approval. All implementation and configuration are maintained within this repository and approved product requirements.
+
+
+## 12. Specialist agent boundary
+
+Professional Work OS and Trades OS may expose specialised agent roles, but agents are workers inside the existing Core architecture, not independent assistants or lifecycle engines. Each run must use the authenticated actor's owner-scoped records and approved shared knowledge, carry source record/version references, declare its domain, and report whether it caused side effects. Agents cannot grant themselves permissions, approve their own output, change task state, contact customers or suppliers, schedule work, place orders, issue invoices, or claim external completion. Research is jurisdiction-scoped and uses independently verified knowledge only. Missing data or unavailable provider integrations produce an explicit gap and a human next step. Any future draft writes must use the existing encrypted record services; consequential actions must pass the same Core consent, exact-approval, execution and reconciliation path as every other capability.
