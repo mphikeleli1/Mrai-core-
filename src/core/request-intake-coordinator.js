@@ -35,6 +35,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   contextFor,
   async coordinate({actorId,eventId,outcome,requestDisposition,taskId,pauseTaskId}){
    const candidates=await contextFor(actorId);
+   if(pauseTaskId&&requestDisposition!=="new")return Object.freeze({outcome:"rejected",code:"INVALID_COMPOUND_TASK_SWITCH"});
    if(pauseTaskId){
     const pause=continuityResolver.resolve({actorId,proposal:{requestDisposition:"pause",taskId:pauseTaskId},candidates});
     if(pause.outcome!=="pause_request")return Object.freeze({outcome:"rejected",code:pause.code??"REQUEST_PAUSE_NOT_SAFE"});
