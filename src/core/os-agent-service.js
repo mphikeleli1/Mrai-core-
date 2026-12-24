@@ -101,6 +101,17 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
   listAgents(){return AGENTS.map(x=>({...x}));},
   run,
   getAllForDomain:async({actorId,domain,jurisdiction})=>{if(!DOMAINS.includes(domain))return{ok:false,code:"AGENT_DOMAIN_INVALID"};const agents=AGENTS.filter(x=>x.domain===domain);const results=[];for(const a of agents)results.push(await run({actorId,agentId:a.id,jurisdiction}));return{ok:results.every(x=>x.ok),domain,results,readOnly:true,sideEffects:false};},
+  async prepareProfessionalReport({actorId}){
+   const result=await run({actorId,agentId:"professional-reporting"});if(!result.ok)return result;
+   const report={schema:"professional-practice-report:v1",generatedAt:result.report.generatedAt,summary:result.report.summary,findings:result.report.findings,sourceRefs:result.report.findings.map(x=>x.source).filter(Boolean),status:"DRAFT"};
+   return{ok:true,draft:report,saved:false,externalAction:false,requiresOwnerReview:true};
+  },
+  async saveProfessionalReportDraft({actorId,eventId,reportId,expectedVersion=0,draft,ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!valid(actorId)||!valid(eventId)||!valid(reportId)||!draft||draft.schema!=="professional-practice-report:v1"||draft.status!=="DRAFT"||!Array.isArray(draft.findings))return{ok:false,code:"PROFESSIONAL_REPORT_DRAFT_INVALID"};
+   const result=await workRecordService.put({actorId,eventId,domain:"professional-work",recordType:"practice-report",recordId:reportId,expectedVersion,record:{...draft,confirmed:true,ownerReview:"REQUIRED"}});
+   return result.ok?{...result,saved:true,externalAction:false,status:"DRAFT"}:result;
+  },
   prepareTradeQuote({actorId,quoteInput,assumptions=[],exclusions=[],validUntil}){
    if(!valid(actorId)||!valid(validUntil)||!Array.isArray(assumptions)||!Array.isArray(exclusions)||assumptions.length>100||exclusions.length>100||![...assumptions,...exclusions].every(x=>typeof x==="string"&&x.trim().length<=1000))return{ok:false,code:"QUOTE_PREPARATION_INPUT_INVALID"};
    const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
