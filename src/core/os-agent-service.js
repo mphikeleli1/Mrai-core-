@@ -137,7 +137,9 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
    if(!valid(actorId)||!valid(quoteId)||!valid(invoiceNumber)||!valid(dueAt))return{ok:false,code:"INVOICE_DRAFT_INPUT_INVALID"};
    const quote=await workRecordService.get({actorId,domain:"trades",recordType:"trade-quote",recordId:quoteId});if(!quote.ok)return quote;
    if(quote.record.status!=="APPROVED"||!quote.record.approvalRef)return{ok:false,code:"APPROVED_QUOTE_REQUIRED"};
-   return{ok:true,draft:{quoteRef:quoteId,invoiceNumber,dueAt,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,balanceDueMinor:quote.record.quote.totalMinor,status:"DRAFT",ownerReview:"REQUIRED"},saved:false,externalAction:false,requiresOwnerReview:true,issueApprovalRequired:true};
+   const job=await workRecordService.get({actorId,domain:"trades",recordType:"trade-job",recordId:quote.record.jobRef});if(!job.ok)return job;
+   if(job.record.status!=="COMPLETED"||job.record.approvedQuoteRef!==quoteId)return{ok:false,code:"COMPLETED_JOB_AND_APPROVED_QUOTE_REQUIRED"};
+   return{ok:true,draft:{quoteRef:quoteId,invoiceNumber,dueAt,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,balanceDueMinor:quote.record.quote.totalMinor,status:"DRAFT",ownerReview:"REQUIRED",completionJobVersion:job.version},saved:false,externalAction:false,requiresOwnerReview:true,issueApprovalRequired:true};
   },
   async saveTradeInvoiceDraft({actorId,eventId,invoiceId,quoteId,expectedVersion=0,invoiceNumber,dueAt,ownerConfirmed}){
    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
