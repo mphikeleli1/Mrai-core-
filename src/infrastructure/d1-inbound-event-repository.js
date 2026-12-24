@@ -54,6 +54,15 @@ export function createD1InboundEventRepository(db) {
       throw new Error("D1 inbound event claim outcome is ambiguous");
     },
 
+    async getByProviderEvent({ channel, providerEventId }) {
+      if (!valid(channel, 80) || !valid(providerEventId)) return null;
+      return await statement(db,
+        "SELECT event_id,actor_id,identity_id,event_type,status,outcome_code,result_ciphertext,result_hash,fencing_token,lease_expires_at " +
+        "FROM inbound_events WHERE channel=? AND provider_event_id=?",
+        [channel, providerEventId]
+      ).first() ?? null;
+    },
+
     async claimProcessing({ eventId, workerId, now, leaseExpiresAt }) {
       if (!valid(eventId) || !valid(workerId) || !validTime(now) ||
           !validTime(leaseExpiresAt) || Date.parse(leaseExpiresAt) <= Date.parse(now)) return null;
