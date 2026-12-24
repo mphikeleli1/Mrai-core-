@@ -58,7 +58,7 @@ test("invoice draft copies only an approved quote and never issues it",async()=>
  const result=await workflows.trades.prepareInvoiceDraftFromApprovedQuote({...args,ownerConfirmed:true});
  assert.equal(result.ok,true);
  const invoice=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
- assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.totalMinor,805);assert.equal(invoice.record.lines.length,2);assert.deepEqual(invoice.record.variationRefs,["v1"]);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
+ assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.invoiceNumber,null);assert.equal(invoice.record.proposedInvoiceNumber,"INV-1");assert.equal(invoice.record.totalMinor,805);assert.equal(invoice.record.lines.length,2);assert.deepEqual(invoice.record.variationRefs,["v1"]);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
 });
 
 test("schedule proposal is stored as a draft only for an approved job",async()=>{
