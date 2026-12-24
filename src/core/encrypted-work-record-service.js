@@ -39,9 +39,10 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
     return comparable(previous)===comparable(record)?{ok:true,version:current.version,replayed:true}:{ok:false,code:"WORK_RECORD_EVENT_REPLAY_MISMATCH"};
    }
    if(domain==="nsfas") {
-    if(!consentAuthorization||typeof consentAuthorization.consentId!=="string"||typeof consentAuthorization.purposeHash!=="string"||typeof consentRepository.getActiveGrant!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:scope(domain,"write")};
-    const grant=await consentRepository.getActiveGrant({actorId,consentId:consentAuthorization.consentId,scope:scope(domain,"write"),purposeHash:consentAuthorization.purposeHash,now:clock()});
-    if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:scope(domain,"write")};
+    const requiredScope=recordType==="nsfas-appeal-draft"?"nsfas:appeal:prepare":"nsfas:case:write";
+    if(!consentAuthorization||consentAuthorization.scope!==requiredScope||typeof consentAuthorization.consentId!=="string"||typeof consentAuthorization.purposeHash!=="string"||typeof consentRepository.getActiveGrant!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
+    const grant=await consentRepository.getActiveGrant({actorId,consentId:consentAuthorization.consentId,scope:requiredScope,purposeHash:consentAuthorization.purposeHash,now:clock()});
+    if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
    } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    const sealed=await artifactSealer.seal(record,{ownerId:actorId,eventId,purpose});
    const saved=await repository.put({ownerActorId:actorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock()});
