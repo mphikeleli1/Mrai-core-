@@ -162,7 +162,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
    async completeJob({actorId,eventId,jobId,expectedVersion,evidenceRefs=[]}){
     if(!id(jobId)||!list(evidenceRefs,100)||evidenceRefs.length===0||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_COMPLETION_EVIDENCE_REQUIRED"};
     const job=await get(actorId,"trades","trade-job",jobId);if(!job.ok)return job;
-    if(job.version!==expectedVersion||job.record.status!=="AWAITING_ACCEPTANCE")return{ok:false,code:"TRADE_JOB_NOT_READY_FOR_COMPLETION"};
+    if(job.version!==expectedVersion||job.record.status!=="AWAITING_ACCEPTANCE"||!job.record.inspectionRef||!job.record.inspectionPassedAt)return{ok:false,code:"TRADE_JOB_NOT_READY_FOR_COMPLETION"};
     if(!reviewAuthority||typeof reviewAuthority.assertTradeCompletion!=="function")return{ok:false,code:"TRADE_COMPLETION_AUTHORITY_NOT_CONFIGURED"};
     const check=await reviewAuthority.assertTradeCompletion({ownerActorId:actorId,jobId,evidenceRefs:[...evidenceRefs],customerRef:job.record.customerRef,siteRef:job.record.siteRef});
     if(!check?.inspectionPassed||!check?.customerAccepted||!check?.evidenceUnchanged)return{ok:false,code:"INSPECTION_AND_CUSTOMER_ACCEPTANCE_REQUIRED"};
