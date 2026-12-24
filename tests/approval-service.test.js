@@ -4,7 +4,7 @@ import {createApprovalService} from "../src/core/approval-service.js";
 function harness({issueResult=true,bindResult=true,consumeResult=true}={}){
  const calls=[];
  const repository={async issue(v){calls.push(["issue",v]);return issueResult;},async bindStanza(v){calls.push(["bind",v]);return bindResult;},async consumeAndApprove(v){calls.push(["consume",v]);if(v.actorId!=="actor-1"||v.identityId!=="identity-1")return false;return consumeResult;}};const consentRepository={async getActiveGrant(v){calls.push(["consent",v]);return{consentId:"consent-1",actorId:"actor-1",scope:"document.submit",purposeHash:"sha256:"+"c".repeat(64),version:2};}};const artifactSealer={async seal(value,context){calls.push(["seal",value,context]);return{ciphertext:new Uint8Array([1,2,3]),hash:"sha256:"+"d".repeat(64)};}};
- let id=0;const service=createApprovalService({repository,consentRepository,artifactSealer,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:()=> "approval-event-"+(++id)}});
+ let id=0;const service=createApprovalService({repository,consentRepository,artifactSealer,capabilityRegistry:{isExecutableAction:()=>true},clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:()=> "approval-event-"+(++id)}});
  return{service,calls};
 }
 const task={taskId:"task-1",ownerActorId:"actor-1",capabilityRef:"core.request.intake",status:"AWAITING_APPROVAL",version:7};
