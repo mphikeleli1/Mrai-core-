@@ -104,12 +104,15 @@ test("interpretation persistence is fenced to the current processing owner", asy
     eventId: event.eventId,
     workerId: "worker-b",
     fencingToken: 7,
+    taskId: "task-1",
     resultCiphertext: new Uint8Array([1, 2, 3]),
     resultHash: "sha256:result"
   }), true);
   assert.match(calls[0].sql, /processing_owner=\?/);
   assert.match(calls[0].sql, /fencing_token=\?/);
   assert.match(calls[0].sql, /result_ciphertext IS NULL/);
+  assert.match(calls[0].sql, /SET task_id=\?/);
+  assert.equal(calls[0].values[0], "task-1");
 });
 
 test("outbox records are inserted as one batch before provider dispatch", async () => {
