@@ -254,6 +254,7 @@ export function createCore({
           });
           if (!isRecord(proposal) || typeof proposal.summary !== "string" ||
               typeof proposal.confidence !== "number" || !Number.isFinite(proposal.confidence)) {
+            proposal = null;
             result = { outcome: "clarification_required", code: "INTERPRETATION_INVALID", sideEffects: false };
           } else {
             result = {
