@@ -60,7 +60,7 @@ Terminal/exception states include `CANCELLED`, `REJECTED`, `FAILED`, and `UNKNOW
 
 - A task has an opaque ID, owner actor, current version, capability reference, status, timestamps and audit sequence.
 - State changes use atomic compare-and-set against the expected version.
-- Each inbound event must be deduplicated by authenticated source and stable provider event ID before any state transition or side effect. The schema and D1 adapter now define fenced inbox processing, encrypted interpretation-result persistence, durable outbox insertion, fenced outbound dispatch, and conversion of abandoned sends to UNKNOWN. Core ingress wiring, provider reconciliation, D1-engine validation and end-to-end replay tests remain outstanding; these repository methods are not yet operationally connected.
+- Each inbound event must be deduplicated by authenticated source and stable provider event ID before any state transition or side effect. The schema, D1 adapter and Core ingress now use fenced inbox processing, encrypted interpretation-result persistence, durable outbox insertion and fenced outbound dispatch claims. Provider-message sending, authoritative UNKNOWN reconciliation, Cloudflare D1 validation and full end-to-end tests remain outstanding. The Core queues replies but does not send them.
 - Task ownership is checked on every read, mutation, approval and recovery operation.
 - Switching tasks never silently transfers context, approval or provider selection.
 
