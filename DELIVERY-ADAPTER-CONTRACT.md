@@ -10,7 +10,7 @@ This contract applies to every channel delivery adapter. It does not own Core st
 
 `send({ channel, recipientIdentityId, body, idempotencyKey })` returns accepted with a provider message ID, definitely_not_sent only when non-acceptance is proven, or UNKNOWN for every ambiguous result. The adapter must not retry internally after an ambiguous send.
 
-The Green API adapter resolves the Core identity to a provider `chatId` and calls `POST {apiUrl}/waInstance{idInstance}/sendMessage/{apiTokenInstance}` with `{ chatId, message }`. A successful response must contain `idMessage`. The Core idempotency key remains internal: Green API's documented send contract does not accept an opaque callback-correlation field. A timeout or malformed response is UNKNOWN. Provider error responses are not automatically treated as safe-to-retry.
+The Green API adapter resolves the Core identity to a provider `chatId` and calls `POST {apiUrl}/waInstance{idInstance}/sendMessage/{apiTokenInstance}` with `{ chatId, message }`. A successful response must contain `idMessage`; the outbox stores both `idMessage` and the exact provider account ID. The Core idempotency key remains internal: Green API's documented send contract does not accept an opaque callback-correlation field. A timeout or malformed response is UNKNOWN. Provider error responses are not automatically treated as safe-to-retry.
 
 A returned `idMessage` proves provider acceptance, not WhatsApp delivery or downstream task success.
 
@@ -18,7 +18,7 @@ A returned `idMessage` proves provider acceptance, not WhatsApp delivery or down
 
 The configured webhook endpoint is `/api/v25/webhook/greenapi`. Authenticate using the configured Green API webhook Authorization bearer token and verify `instanceData.idInstance` against the configured instance. No challenge-response handshake or body-signature scheme is used; authenticate with the configured webhook bearer token.
 
-For `outgoingMessageStatus`, correlate `idMessage` to the provider message ID already persisted on the outbox row, then store minimal status evidence. Green API does not echo the Core idempotency key. An unmatched callback is not guessed or attached to another message; it receives a retryable non-200 response until the send receipt is persisted and the callback can be correlated.
+For `outgoingMessageStatus`, correlate `idMessage` to the provider message ID and exact provider account ID already persisted on the outbox row, then store minimal status evidence. Green API does not echo the Core idempotency key. An unmatched callback is not guessed or attached to another message; it receives a retryable non-200 response until the send receipt is persisted and the callback can be correlated.
 
 `sent`, `delivered` and `read` are positive transport evidence. `failed` and `noAccount` are recorded but are not automatically treated as final proof permitting a retry. Unknown states remain inconclusive.
 
@@ -38,4 +38,4 @@ Reconciliation is lookup-only and uses persisted status evidence correlated by p
 
 ## Current implementation boundary
 
-The Green API send adapter, bearer-authenticated webhook handler, status evidence repository, text ingress normalizer, event-bound identity proof and conditional Core Worker composition are authored. The full outbound path is still incomplete because recipient-route resolution and dispatch scheduling are not wired. No live Green API settings or credentials have been changed. No schema has been applied and no production deployment has occurred.
+The Green API send adapter, bearer-authenticated webhook handler, status evidence repository, text ingress normalizer, event-bound identity proof, encrypted identity-bound recipient resolver, live `getStateInstance` readiness probe and scheduled Core dispatcher/reconciler are authored. Verified identity-enrolment integration and the Cloudflare Cron Trigger are still outstanding. No live Green API settings or credentials have been changed. No schema has been applied and no production deployment has occurred.
