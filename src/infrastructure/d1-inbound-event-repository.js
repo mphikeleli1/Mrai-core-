@@ -137,6 +137,30 @@ export function createD1InboundEventRepository(db) {
       return true;
     },
 
+    async listReadyForDispatch({ limit = 25 }) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return [];
+      const result = await db.prepare(
+        "SELECT message_id,inbound_event_id,response_index,channel,recipient_identity_id,payload_hash,idempotency_key,created_at " +
+        "FROM outbound_messages WHERE status='READY' ORDER BY created_at,message_id LIMIT ?"
+      ).bind(limit).all();
+      if (result?.success === false || !Array.isArray(result?.results)) {
+        throw new Error("D1 ready outbox query failed or was ambiguous");
+      }
+      return result.results;
+    },
+
+    async listUnknownForReconciliation({ limit = 25 }) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return [];
+      const result = await db.prepare(
+        "SELECT message_id,inbound_event_id,response_index,channel,recipient_identity_id,payload_hash,idempotency_key,attempt_count,updated_at " +
+        "FROM outbound_messages WHERE status='UNKNOWN' ORDER BY updated_at,message_id LIMIT ?"
+      ).bind(limit).all();
+      if (result?.success === false || !Array.isArray(result?.results)) {
+        throw new Error("D1 unknown outbox query failed or was ambiguous");
+      }
+      return result.results;
+    },
+
     async claimDispatch({ messageId, workerId, now, leaseExpiresAt }) {
       if (!valid(messageId) || !valid(workerId) || !validTime(now) ||
           !validTime(leaseExpiresAt) || Date.parse(leaseExpiresAt) <= Date.parse(now)) return null;
