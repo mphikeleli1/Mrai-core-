@@ -5,7 +5,7 @@ import { createOutboundDispatcher } from "../src/core/outbound-dispatcher.js";
 function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, sendResult = {
   outcome: "accepted", providerMessageId: "provider-msg-1"
 }, sendError = false } = {}) {
-  const calls = { ready: 0, claims: [], sent: [], failed: [], unknown: [], sends: [], opened: [], completed: [] };
+  const calls = { ready: 0, claims: [], sent: [], failed: [], unknown: [], released: [], sends: [], opened: [], completed: [] };
   const inboundEvents = {
     async listReadyForDispatch({ limit }) {
       calls.ready += 1;
@@ -25,7 +25,7 @@ function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, send
       };
     },
     async markSent(input) { calls.sent.push(input); return true; },
-    async markFailed(input) { calls.failed.push(input); return true; },
+    async markFailed(input) { calls.failed.push(input); return true; },\n    async releaseDispatch(input) { calls.released.push(input); return true; },
     async markUnknown(input) { calls.unknown.push(input); return true; },
     async markCompleted(input) { calls.completed.push(input); return true; }
   };
@@ -63,7 +63,7 @@ test("claims, decrypts and sends a durable reply with its idempotency key", asyn
   const { dispatcher, calls } = harness();
   const result = await dispatcher.dispatchBatch({ workerId: "sender-1" });
   assert.deepEqual(result, {
-    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0, finaliseErrors: 0
+    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, requeued: 0, leaseLost: 0, claimErrors: 0, finaliseErrors: 0
   });
   assert.equal(calls.sends[0].idempotencyKey, "event-1:response:0");
   assert.equal(calls.sent[0].fencingToken, 4);
@@ -86,6 +86,8 @@ test("unreadable encrypted payload fails before any provider send", async () => 
   assert.equal(calls.sends.length, 0);
   assert.equal(calls.failed[0].failureCode, "OUTBOUND_PAYLOAD_UNREADABLE");
 });
+
+test("temporary route lookup failure releases the lease for safe retry without a provider request",async()=>{const {dispatcher,calls}=harness({sendResult:{outcome:"retryable_not_sent",definitive:true,code:"RECIPIENT_RESOLUTION_UNAVAILABLE"}});const result=await dispatcher.dispatchBatch({workerId:"sender-1"});assert.equal(result.requeued,1);assert.equal(calls.released.length,1);assert.equal(calls.sends.length,1);assert.equal(calls.failed.length,0);assert.equal(calls.unknown.length,0);});
 
 test("only a definitive provider rejection is recorded as not sent", async () => {
   const { dispatcher, calls } = harness({
