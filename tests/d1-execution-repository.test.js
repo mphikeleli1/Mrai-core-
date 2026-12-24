@@ -20,3 +20,23 @@ test("expired dispatch leases are atomically moved to UNKNOWN",async()=>{
  assert.match(batches[0][1].sql,/status='EXECUTING'/);
  assert.match(batches[0][2].sql,/TASK_EXECUTION_LEASE_EXPIRED/);
 });
+
+test("UNKNOWN reconciliation requires authoritative evidence before success",async()=>{
+ const{repository,batches,queries}=harness([1,1,1,1,1,1]);
+ const unknown=await repository.listUnknown({limit:10});
+ assert.equal(unknown[0].provider_ref,"official.portal");
+ assert.match(queries[0].sql,/status='UNKNOWN'/);
+ const ok=await repository.resolveUnknown({intentId:"intent-1",outcome:"VERIFIED",now:"2026-12-24T06:02:00.000Z",eventId:"event-verify",completionEventId:"event-success",evidence:{evidenceId:"evidence-2",evidenceType:"receipt",evidenceHash:"sha256:"+"b".repeat(64),evidenceRef:"receipt:2"}});
+ assert.equal(ok,true);
+ assert.equal(batches[0].length,6);
+ assert.match(batches[0][1].sql,/status='UNKNOWN'/);
+ assert.match(batches[0][2].sql,/TASK_RECONCILIATION_VERIFIED/);
+ assert.match(batches[0][3].sql,/SUCCEEDED/);
+});
+test("authoritative final non-delivery resolves UNKNOWN to FAILED without retry",async()=>{
+ const{repository,batches}=harness([1,1,1]);
+ assert.equal(await repository.resolveUnknown({intentId:"intent-1",outcome:"FAILED",now:"2026-12-24T06:02:00.000Z",eventId:"event-failed"}),true);
+ assert.equal(batches[0].length,3);
+ assert.match(batches[0][0].sql,/status=\?/);
+ assert.match(batches[0][1].sql,/status='UNKNOWN'/);
+});
