@@ -17,3 +17,20 @@ test("missing status evidence remains inconclusive",async()=>{const {port}=harne
 
 test("transient recipient-route lookup failure is safely retryable before any provider request",async()=>{const {port,calls}=harness();const original=port.send;assert.equal(typeof original,"function");const transient=createGreenApiWhatsAppDeliveryPort({apiUrl:"https://api.green-api.com",instanceId:"instance-1",apiToken:"runtime-secret",fetchImpl:async()=>{throw Error("must not send");},readinessPort:{async getStatus(){return "VERIFIED";}},recipientResolver:{async resolve(){throw Error("D1 unavailable");}},deliveryEvidence:{async findByIdempotencyKey(){return [];}}});assert.deepEqual(await transient.send(request),{outcome:"retryable_not_sent",definitive:true,code:"RECIPIENT_RESOLUTION_UNAVAILABLE"});assert.equal(calls.requests.length,0);});
 test("missing recipient route is a definite no-send and never calls Green API",async()=>{const missing=createGreenApiWhatsAppDeliveryPort({apiUrl:"https://api.green-api.com",instanceId:"instance-1",apiToken:"runtime-secret",fetchImpl:async()=>{throw Error("must not send");},readinessPort:{async getStatus(){return "VERIFIED";}},recipientResolver:{async resolve(){return null;}},deliveryEvidence:{async findByIdempotencyKey(){return [];}}});assert.deepEqual(await missing.send(request),{outcome:"definitely_not_sent",definitive:true,code:"GREEN_API_CHAT_ID_UNAVAILABLE"});});
+
+test("sends consent choices using Green API reply buttons with exact IDs",async()=>{
+ const {port,calls}=harness();
+ const buttons=[
+  {type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},
+  {type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}
+ ];
+ assert.deepEqual(await port.send({...request,body:"May I save this private case?",buttons}),{outcome:"accepted",providerMessageId:"green-id-1",providerAccountId:"instance-1"});
+ assert.match(calls.requests[0].url,/sendInteractiveButtonsReply/);
+ assert.deepEqual(JSON.parse(calls.requests[0].init.body),{chatId:"27820000000@c.us",body:"May I save this private case?",buttons});
+});
+test("rejects malformed interactive buttons before any provider request",async()=>{
+ const {port,calls}=harness();
+ const result=await port.send({...request,buttons:[{type:"reply",buttonId:"consent:grant",buttonText:"This button label is too long"}]});
+ assert.equal(result.code,"INVALID_WHATSAPP_MESSAGE");
+ assert.equal(calls.requests.length,0);
+});
