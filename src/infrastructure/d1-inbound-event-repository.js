@@ -57,7 +57,7 @@ export function createD1InboundEventRepository(db) {
     async getByProviderEvent({ channel, providerEventId }) {
       if (!valid(channel, 80) || !valid(providerEventId)) return null;
       return await statement(db,
-        "SELECT event_id,actor_id,identity_id,event_type,status,outcome_code,result_ciphertext,result_hash,fencing_token,lease_expires_at " +
+        "SELECT event_id,actor_id,identity_id,event_type,thread_id,task_id,status,outcome_code,result_ciphertext,result_hash,fencing_token,lease_expires_at " +
         "FROM inbound_events WHERE channel=? AND provider_event_id=?",
         [channel, providerEventId]
       ).first() ?? null;
@@ -76,14 +76,14 @@ export function createD1InboundEventRepository(db) {
       ).first() ?? null;
     },
 
-    async persistInterpretation({ eventId, workerId, fencingToken, taskId, resultCiphertext, resultHash }) {
+    async persistInterpretation({ eventId, workerId, fencingToken, taskId, threadId, resultCiphertext, resultHash }) {
       if (!valid(eventId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
-          fencingToken < 1 || !valid(taskId) || !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
+          fencingToken < 1 || !valid(taskId) || !valid(threadId) || !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
 
       const result = await statement(db,
-        "UPDATE inbound_events SET task_id=?,result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +
+        "UPDATE inbound_events SET task_id=?,thread_id=?,result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +
         "WHERE event_id=? AND status='PROCESSING' AND processing_owner=? AND fencing_token=? AND result_ciphertext IS NULL",
-        [taskId, resultCiphertext, resultHash, eventId, workerId, fencingToken]
+        [taskId, threadId, resultCiphertext, resultHash, eventId, workerId, fencingToken]
       ).run();
       return changedExactlyOnce(result);
     },
