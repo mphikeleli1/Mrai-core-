@@ -11,10 +11,11 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
  if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Artifact sealer is required");
  const scope=(domain,mode)=>domain==="professional-work"?(mode==="read"?"professional-work:read":"professional-work:write"):domain==="trades"?(mode==="read"?"trades:read":"trades:write"):(mode==="read"?"nsfas:case:read":"nsfas:case:write");
  async function allowed(actorId,domain,mode){return consentRepository.hasActiveGrant({actorId,scope:scope(domain,mode),now:clock()});}
+ async function allowedRead(actorId,domain){if(domain!=="nsfas")return allowed(actorId,domain,"read");return (await consentRepository.hasActiveGrant({actorId,scope:"nsfas:case:read",now:clock()}))||(await consentRepository.hasActiveGrant({actorId,scope:"nsfas:appeal:prepare",now:clock()}));}
  return Object.freeze({
   async get({actorId,domain,recordType,recordId}){
    if(!valid(actorId)||!TYPES[domain]?.has(recordType)||!valid(recordId))return{ok:false,code:"WORK_RECORD_REFERENCE_INVALID"};
-   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
+   if(!await allowedRead(actorId,domain))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
    const row=await repository.get({ownerActorId:actorId,domain,recordType,recordId});
    if(!row)return{ok:false,code:"WORK_RECORD_NOT_FOUND"};
    const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+recordType+":"+recordId});
