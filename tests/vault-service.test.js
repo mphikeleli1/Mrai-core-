@@ -9,7 +9,7 @@ function setup(){
  const bucket={async put(k,v){objects.set(k,new Uint8Array(v));},async get(k){const v=objects.get(k);return v?{async arrayBuffer(){return v.slice().buffer;}}:null;},async delete(k){objects.delete(k);}};
  const repository={async get({itemId,ownerActorId}){const r=rows.get(itemId);return r?.ownerActorId===ownerActorId?r:null;},async reserveUpload(v){const k=v.ownerActorId+"|"+v.eventId;let r=events.get(k);if(!r){r={...v,status:"PENDING"};events.set(k,r);}return{ok:true,...r};},async completeUpload({ownerActorId,eventId,itemId}){const r=events.get(ownerActorId+"|"+eventId);if(!r||r.itemId!==itemId)return false;r.status="STORED";return true;},async put(v){if(rows.has(v.itemId))return false;rows.set(v.itemId,{...v,deletedAt:null});return true;},async softDelete({itemId,ownerActorId,deletedAt}){const r=rows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}};
  const consentRepository={async getActiveGrantForTask(v){return v.actorId==="student-1"&&v.taskId==="task-1"&&v.consentId==="consent:"+v.scope&&v.purposeHash===purposeHash?{consentId:v.consentId,actorId:v.actorId,scope:v.scope,purposeHash:v.purposeHash}:null;}};
- return{service:createVaultService({bucket,repository,consentRepository,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
+ const dependencies={bucket,repository,consentRepository,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()};\n return{dependencies,service:createVaultService({bucket,repository,consentRepository,malwareScanner:{async scan(){return{outcome:"clean",engine:"test-scanner",signatureVersion:"test-v1",scannedAt:"2026-12-24T12:00:00.000Z"};}},keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
 }
 const pdf=new TextEncoder().encode("%PDF-1.7\nprivate student document");
 const write=authorization("nsfas:appeal:prepare"),read=authorization("nsfas:case:read"),remove=authorization("nsfas:appeal:prepare");
@@ -55,4 +55,16 @@ test("Vault deletion soft-deletes the owner record and removes encrypted object"
  assert.equal((await h.service.delete({actorId:"student-1",itemRef:saved.itemRef,eventId:"e2",consentAuthorization:remove})).ok,true);
  assert.equal((await h.service.verifyReference({actorId:"student-1",vaultItemRef:saved.itemRef})).ok,false);
  assert.equal(h.objects.size,0);
+});
+
+test("Vault blocks uploads when malware scanning is missing, infected or unavailable",async()=>{
+ const h=setup();
+ const blocked=createVaultService({...h.dependencies,malwareScanner:null});
+ assert.equal(blocked.readiness,"BLOCKED_MALWARE_SCANNER_NOT_CONFIGURED");
+ assert.equal((await blocked.upload({actorId:"student-1",eventId:"no-scan",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write})).code,"VAULT_MALWARE_SCANNER_NOT_CONFIGURED");
+ const infected=createVaultService({...h.dependencies,malwareScanner:{async scan(){return{outcome:"infected",engine:"test-scanner",signatureVersion:"test-v1",scannedAt:"2026-12-24T12:00:00.000Z"};}}});
+ assert.equal((await infected.upload({actorId:"student-1",eventId:"infected",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write})).code,"VAULT_MALWARE_DETECTED");
+ const unavailable=createVaultService({...h.dependencies,malwareScanner:{async scan(){throw new Error("scanner offline");}}});
+ assert.equal((await unavailable.upload({actorId:"student-1",eventId:"offline",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write})).code,"VAULT_MALWARE_SCAN_UNAVAILABLE");
+ assert.equal(h.rows.size,0);assert.equal(h.objects.size,0);
 });
