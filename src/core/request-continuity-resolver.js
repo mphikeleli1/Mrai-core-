@@ -2,6 +2,7 @@ const RESUMABLE_STATUSES = new Set(["NEEDS_INPUT","UNDERSTANDING","PREPARING"]);
 const MAX_CANDIDATES = 10;
 
 function validId(value){return typeof value==="string"&&value.trim().length>0&&value.length<=200;}
+function validGoalSummary(value){return typeof value==="string"&&value.trim().length>0&&value.length<=1200;}
 function clarify(code){return Object.freeze({outcome:"clarification_required",code,task:null,sideEffects:false});}
 
 /**
@@ -20,7 +21,7 @@ export function createRequestContinuityResolver(){
         if(!validId(proposal.taskId))return clarify("REQUEST_CONTINUATION_UNSPECIFIED");
         const matches=safeCandidates.filter(task=>task.taskId===proposal.taskId);
         if(matches.length!==1)return clarify("REQUEST_CONTINUATION_NOT_AVAILABLE");
-        if(!validId(matches[0].goalSummary)||matches[0].goalSummary.length>1200)return clarify("REQUEST_CONTEXT_SUMMARY_UNAVAILABLE");
+        if(!validGoalSummary(matches[0].goalSummary))return clarify("REQUEST_CONTEXT_SUMMARY_UNAVAILABLE");
         return Object.freeze({outcome:"continue_request",task:Object.freeze({...matches[0]}),sideEffects:false});
       }
       return clarify("REQUEST_CONTINUATION_AMBIGUOUS");
