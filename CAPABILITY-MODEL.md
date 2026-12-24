@@ -98,3 +98,24 @@ mrAI maintains a governed knowledge base, not just persistent records.
 - Private records, client information, documents, personal data and trade secrets are never silently used to train or populate the shared knowledge base.
 
 The knowledge service is a shared Core capability. Professional Work OS, Trades OS and Chief of Staff retrieve relevant verified knowledge through it; they do not create competing knowledge stores or separate learning engines.
+
+## Specialist OS agents
+
+Specialist agents are role-based workers over the existing OS records and shared knowledge service, not separate assistants or engines.
+
+Professional Work OS roles:
+- Project coordinator — dependencies, blockers, deadlines and ownership.
+- Research — jurisdiction-scoped retrieval of independently verified shared knowledge.
+- Quality — deliverables, acceptance criteria, evidence and independent-review gates.
+- Risk — open risks, issues and delivery exposure.
+- Reporting — evidence-linked practice and delivery summaries.
+
+Trades OS roles:
+- Customer intake — missing customer, site and scope information.
+- Estimating — BOQ and quote preparation readiness.
+- Scheduling — crew, timing, access and materials readiness.
+- Procurement — material requirements from recorded BOQs.
+- Invoicing — invoice gaps, balances and payment verification.
+- Quality — inspections, completion evidence and customer acceptance.
+
+The first implementation is deliberately read-only: agents inspect owner-scoped records, cite record/version references, and return findings and next steps. Research requires an explicit jurisdiction and only uses the shared knowledge service's verified results. Missing integrations or information must be reported as missing; an agent must not fabricate prices, suppliers, availability, dates, compliance rules or completion. Draft creation, external communication, scheduling, ordering, invoicing and other mutations remain behind existing Core permissions, exact approvals and execution controls. Every agent run is attributable to the owner and reports whether it had side effects.
