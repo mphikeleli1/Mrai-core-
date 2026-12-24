@@ -8,7 +8,8 @@ function trustedDownloadUrl(value){
  if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash)return false;
  const host=url.hostname.toLowerCase(),parts=url.pathname.split("/");
  if(host==="api.greenapi.com")return parts.length===4&&/^waInstance[0-9]+$/.test(parts[1])&&parts[2]==="downloadFile"&&/^[A-Za-z0-9_-]+$/.test(parts[3]);
- return host.endsWith(".storage.greenapi.net")&&host.length>".storage.greenapi.net".length&&parts.length>=2&&parts.slice(1,-1).every(part=>/^[A-Za-z0-9_-]+$/.test(part))&&/^[A-Za-z0-9_-]+\\.[A-Za-z0-9]{2,8}$/.test(parts.at(-1));
+ const fileName=parts.at(-1),dot=fileName.lastIndexOf(".");
+ return host.endsWith(".storage.greenapi.net")&&host.length>".storage.greenapi.net".length&&parts.length>=2&&parts.slice(1,-1).every(part=>/^[A-Za-z0-9_-]+$/.test(part))&&dot>0&&/^[A-Za-z0-9_-]+$/.test(fileName.slice(0,dot))&&/^[A-Za-z0-9]{2,8}$/.test(fileName.slice(dot+1));
 }
 
 async function boundedBody(response,maxBytes){
