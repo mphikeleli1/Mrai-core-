@@ -31,6 +31,17 @@ The Core identity verifier checks that proof and resolves the channel/hash pair 
 - The Worker composes the shared Core with the AI interpreter, identity verifier, D1 inbox/audit adapters, artifact sealer, reply composer, encrypted route ports, dispatcher and reconciler when all required bindings are present.
 - Structured events remain fail-closed: the current Worker composition uses a verifier that rejects every structured event until an authenticated protocol verifier is explicitly supplied.
 
+## Core identity account and PIN lifecycle foundation
+
+The shared Core now has an identity-account service contract and D1 persistence adapter for:
+- structured-event-only identity enrolment into a PENDING_PIN state;
+- PIN setup using an injected Argon2id hashing adapter (only the hash is persisted);
+- PIN verification with five-failure / fifteen-minute lockout;
+- PIN recovery only after a separately verified recovery interaction;
+- event-ID replay protection and atomic credential/audit writes.
+
+This is a foundation, not a live onboarding flow. The Worker does not yet wire this service because there is no verified secure interactive-channel adapter or production Argon2id runtime adapter. The current Green API text webhook must not be used to collect a PIN. The service deliberately rejects ordinary text envelopes. Until those adapters and a verified structured interaction path exist, new identity enrolment, PIN setup, PIN verification and recovery remain unavailable and must not be represented as active.
+
 ## Explicitly not implemented yet
 
 - New actor/channel onboarding and account recovery. Current identity verification resolves only identities that already exist in D1; no public or implicit identity creation path exists.
