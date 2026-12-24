@@ -100,7 +100,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async recordContext(input) { calls.contextSaved=input; return true; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -117,6 +117,7 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.deepEqual(calls.interpretations[0].requestContext, []);
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.persisted[0].taskId, "task-" + base.eventId);
+  assert.equal(calls.contextSaved.taskId, "task-" + base.eventId);
   assert.equal(calls.queued.length, 1);
   assert.equal(calls.taskCoordinates.length, 1);
   assert.equal(calls.taskCoordinates[0].eventId, base.eventId);
@@ -160,7 +161,7 @@ test("identity verifier failure fails closed", async () => {
     responseIdFactory: { create() { return "id"; } },
     audit: { async record() {} },
     clock: { now() { return "2026-12-24T06:00:00Z"; } },
-    requestIntakeCoordinator: { async contextFor() { return []; }, async coordinate() { return { outcome: "recorded", taskId: "task-invalid" }; } }
+    requestIntakeCoordinator: { async contextFor() { return []; }, async recordContext() { return true; }, async coordinate() { return { outcome: "recorded", taskId: "task-invalid" }; } }
   });
   const result = await invalid.handle({ ...base, eventType: "text", content: "Find work" });
   assert.equal(result.code, "CHANNEL_IDENTITY_VERIFICATION_FAILED");
