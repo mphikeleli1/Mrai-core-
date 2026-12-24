@@ -14,6 +14,7 @@ function payload(status = "delivered", extra = {}) {
       changes: [{
         field: "messages",
         value: {
+          metadata: { phone_number_id: "phone-number-123" },
           statuses: [{
             id: "wamid.123",
             status,
