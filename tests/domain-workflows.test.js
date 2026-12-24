@@ -111,3 +111,20 @@ test("invoice numbers are checked for duplicates and legacy direct issuance is d
  const direct=await workflows.trades.createInvoiceFromApprovedQuote({actorId:"a1",eventId:"e2",invoiceId:"x",quoteId:"q1",invoiceNumber:"INV-2",dueAt:"2027-02-01"});
  assert.equal(direct.code,"INVOICE_ISSUANCE_REQUIRES_CORE_APPROVAL");
 });
+
+test("payment reconciliation distinguishes owner reports from verified funds",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1",record:{currency:"ZAR",totalMinor:1000}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"OWNER_REPORTED"}});
+ let result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
+ assert.equal(result.status,"SETTLED_REPORTED");assert.equal(result.independentlyVerifiedPaidMinor,0);assert.equal(result.outstandingMinor,0);
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",version:2,record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1000,status:"BANK_VERIFIED",evidenceRef:"bank-proof"}});
+ result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
+ assert.equal(result.status,"SETTLED_VERIFIED");assert.equal(result.independentlyVerifiedPaidMinor,1000);
+});
+test("payment reconciliation rejects currency mismatches instead of silently netting them",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1",record:{currency:"ZAR",totalMinor:1000}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",record:{invoiceRef:"i1",currency:"USD",amountMinor:1000,status:"BANK_VERIFIED"}});
+ assert.equal((await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"})).code,"PAYMENT_CURRENCY_OR_AMOUNT_MISMATCH");
+});
