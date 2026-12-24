@@ -20,7 +20,8 @@ function harness({
   claimOutcome = "claimed",
   storedEvent = null,
   lease = { processing_owner: "ingress:evt-1", fencing_token: 1 },
-  persist = true
+  persist = true,
+  contextSave = true
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
@@ -100,7 +101,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async recordContext(input) { calls.contextSaved=input; return true; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -271,4 +272,12 @@ test("missing provider identity, malformed and unsupported envelopes are rejecte
   assert.equal(validateEnvelope({ ...base, identityProof: undefined, eventType: "text", content: "Hello" }), "MISSING_CHANNEL_IDENTITY_PROOF");
   assert.equal(validateEnvelope({ ...base, eventType: "text", content: "" }), "INVALID_FREE_FORM_CONTENT");
   assert.equal(validateEnvelope({ ...base, eventType: "regex_command", content: "YES" }), "UNSUPPORTED_EVENT_TYPE");
+});
+
+test("failed encrypted task context persistence blocks reply queueing",async()=>{
+ const{core,calls}=harness({contextSave:false});
+ const result=await core.handle({...base,eventType:"text",content:"Help me"});
+ assert.equal(result.code,"REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+ assert.equal(calls.persisted.length,0);
+ assert.equal(calls.queued.length,0);
 });
