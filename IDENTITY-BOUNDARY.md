@@ -11,7 +11,7 @@ The Green API ingress adapter:
 4. Issues a second, separately keyed HMAC proof bound to the exact Core event ID, Green API provider event ID, event type and receive timestamp.
 5. Passes only the channel, subject hash and signature to Core. The raw sender/chat identifier is used only by the provider adapter for recipient routing and is not placed in the Core envelope.
 
-The Core identity verifier checks that proof and resolves the channel/hash pair to an existing active `channel_identities` row. It never trusts a caller-supplied actor ID. A valid proof does not itself create an identity, grant consent, approve an action or authorise task execution.
+The Core identity verifier checks that proof and resolves the channel/hash pair to an existing active `channel_identities` row. It never trusts a caller-supplied actor ID. A valid proof does not itself create an identity, grant consent, approve an action or authorise task execution. Important: this current verifier does not yet enforce a PIN-backed session; provider identity proof alone remains the active ingress identity gate.
 
 ## Data boundaries
 
