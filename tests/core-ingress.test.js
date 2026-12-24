@@ -475,7 +475,7 @@ const nsfasContext = [{taskId:"task-evt-1",threadId:"thread-evt-1",domainRef:"ns
 test("Core asks exact private NSFAS case permission only after all details are present",async()=>{
  let request;
  const proposal={summary:"Help appeal my NSFAS funding outcome",confidence:0.95,clarificationRequired:false,domainRef:"nsfas.student-funding-support",entities:nsfasEntities,requestDisposition:"continue",taskId:"task-evt-1"};
- const consentService={async request(input){request=input;return{outcome:"pending",requestId:"request-nsfas-1",expiresAt:"2026-12-24T06:10:00.000Z"};}};
+ const consentService={async activeGrantForTask(){return null;},async request(input){request=input;return{outcome:"pending",requestId:"request-nsfas-1",expiresAt:"2026-12-24T06:10:00.000Z"};}};
  const {core,calls}=harness({proposal,requestContext:nsfasContext,consentService});
  const result=await core.handle({...base,eventType:"text",content:"Here are the NSFAS details"});
  assert.equal(result.replyQueued,true);
