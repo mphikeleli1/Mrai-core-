@@ -479,32 +479,51 @@ export function createCore({
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
-      if (consentDecision?.outcome === "denied") {
-        try {
-          const queued = await queueReplies({eventId,identity,result:{outcome:"consent_denied"},repliesOverride:["I haven't saved anything. If you still want help, you can ask me to continue."]});
-          return Object.freeze({outcome:"consent_denied",replyQueued:queued>0,sideEffects:false});
-        } catch { return reject("OUTBOUND_QUEUE_UNAVAILABLE"); }
-      }
-      if (consentDecision?.outcome === "granted") {
-        let saved = false;
+      if (consentDecision?.outcome === "denied" || consentDecision?.outcome === "granted") {
+        let consentTask = null;
         try {
           const tasks = await requestIntakeCoordinator.contextFor(identity.actorId);
-          const task = tasks.find(item => item.taskId === consentDecision.taskId && item.domainRef === "nsfas.student-funding-support");
-          const details = task ? nsfasDetails(task.entities) : null;
-          if (details && nsfasCaseService && typeof nsfasCaseService.saveCase === "function") {
-            const result = await nsfasCaseService.saveCase({
-              actorId:identity.actorId,eventId,caseId:"nsfas:"+consentDecision.taskId,
-              ...details,ownerConfirmed:true,consentId:consentDecision.consentId,purposeHash:NSFAS_PURPOSE_HASH
-            });
-            saved = result?.ok === true;
-          }
+          consentTask = tasks.find(item => item.taskId === consentDecision.taskId) ?? null;
         } catch {}
+        let saved = false;
+        let outcome = "consent_denied";
+        let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
+        if (consentDecision.outcome === "granted") {
+          outcome = "nsfas_case_not_saved";
+          message = "I couldn't safely save your NSFAS case. Nothing was changed. Please try again or send the details again.";
+          const details = consentTask?.domainRef === "nsfas.student-funding-support" ? nsfasDetails(consentTask.entities) : null;
+          if (details && consentDecision.scope === NSFAS_SCOPE && consentDecision.purposeHash === NSFAS_PURPOSE_HASH &&
+              nsfasCaseService && typeof nsfasCaseService.saveCase === "function") {
+            try {
+              const result = await nsfasCaseService.saveCase({
+                actorId:identity.actorId,eventId,caseId:"nsfas:"+consentDecision.taskId,
+                ...details,ownerConfirmed:true,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash
+              });
+              saved = result?.ok === true;
+            } catch {}
+          }
+          if (saved) {
+            outcome = "nsfas_case_saved";
+            message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal. We can now check the correct next step.";
+          }
+        }
+        const result = {outcome,replyOverride:[message]};
+        let sealed;
+        try { sealed = await artifactSealer.seal(result,{ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
+        catch { return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE"); }
+        if (!validSealed(sealed)) return reject("INTERPRETATION_PERSISTENCE_INVALID");
+        let persisted = false;
         try {
-          const message = saved
-            ? "Your NSFAS details have been saved in your private case. I haven't submitted an appeal. We can now check the correct next step."
-            : "I couldn't safely save your NSFAS case. Nothing was changed. Please try again or send the details again.";
-          const queued = await queueReplies({eventId,identity,result:{outcome:saved?"nsfas_case_saved":"nsfas_case_not_saved"},repliesOverride:[message]});
-          return Object.freeze({outcome:saved?"nsfas_case_saved":"nsfas_case_not_saved",replyQueued:queued>0,sideEffects:false});
+          persisted = await inboundEvents.persistInterpretation({
+            eventId,workerId,fencingToken,
+            taskId:consentTask?.taskId??null,threadId:consentTask?.threadId??null,
+            resultCiphertext:sealed.ciphertext,resultHash:sealed.hash
+          });
+        } catch {}
+        if (!persisted) return reject("INBOUND_LEASE_LOST");
+        try {
+          const queued = await queueReplies({eventId,identity,result,repliesOverride:result.replyOverride});
+          return Object.freeze({outcome,replyQueued:queued>0,sideEffects:saved});
         } catch { return reject("OUTBOUND_QUEUE_UNAVAILABLE"); }
       }
       let completed = false;
