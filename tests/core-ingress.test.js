@@ -65,7 +65,7 @@ function harness({
       async interpret(input) {
         calls.interpretations.push(input);
         if (interpretError) throw new Error("model unavailable");
-        return proposal ?? { summary: "Find work", confidence: 0.9, entities: [] };
+        return proposal ?? { summary: "Find work", confidence: 0.9, entities: [], requestDisposition: "new", taskId: null };
       }
     },
     protocolVerifier: {
@@ -84,7 +84,7 @@ function harness({
         calls.opened.push(input);
         return storedEvent?.openedResult ?? {
           outcome: "proposal_ready",
-          proposal: { summary: "Find work", entities: [], clarificationRequired: false },
+          proposal: { summary: "Find work", entities: [], clarificationRequired: false, requestDisposition: "new", taskId: null },
           sideEffects: false
         };
       }
@@ -100,7 +100,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -112,7 +112,7 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.equal(calls.claims.length, 1);
   assert.equal(calls.claims[0].providerEventId, base.providerEventId);
   assert.equal(calls.interpretations.length, 1);
-  assert.equal(calls.interpretations[0].actorId, "actor-1");
+  assert.equal(calls.interpretations[0].actorId, "actor-1");\n  assert.equal(calls.contextActorId, "actor-1");\n  assert.deepEqual(calls.interpretations[0].requestContext, []);
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.queued.length, 1);
   assert.equal(calls.taskCoordinates.length, 1);
@@ -157,7 +157,7 @@ test("identity verifier failure fails closed", async () => {
     responseIdFactory: { create() { return "id"; } },
     audit: { async record() {} },
     clock: { now() { return "2026-12-24T06:00:00Z"; } },
-    requestIntakeCoordinator: { async coordinate() { return { outcome: "recorded", taskId: "task-invalid" }; } }
+    requestIntakeCoordinator: { async contextFor() { return []; }, async coordinate() { return { outcome: "recorded", taskId: "task-invalid" }; } }
   });
   const result = await invalid.handle({ ...base, eventType: "text", content: "Find work" });
   assert.equal(result.code, "CHANNEL_IDENTITY_VERIFICATION_FAILED");
@@ -173,7 +173,7 @@ test("voice transcript uses the same interpreter and durable lifecycle", async (
 });
 
 test("ambiguous interpretation persists a clarification and queues its reply", async () => {
-  const { core, calls } = harness({ proposal: { summary: "Find work", confidence: 0.2, entities: [] } });
+  const { core, calls } = harness({ proposal: { summary: "Find work", confidence: 0.2, entities: [], requestDisposition: "new", taskId: null } });
   const result = await core.handle({ ...base, eventType: "text", content: "Help me" });
   assert.equal(result.outcome, "clarification_required");
   assert.equal(calls.persisted.length, 1);
