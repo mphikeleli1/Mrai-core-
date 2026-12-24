@@ -329,6 +329,22 @@ CREATE TABLE vault_items (
 CREATE INDEX vault_owner_items ON vault_items(owner_actor_id, deleted_at, created_at);
 
 
+
+CREATE TABLE vault_upload_events (
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  event_id TEXT NOT NULL,
+  item_id TEXT NOT NULL UNIQUE,
+  ciphertext_object_key TEXT NOT NULL UNIQUE,
+  encrypted_request_fingerprint BLOB NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('PENDING', 'STORED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (owner_actor_id, event_id)
+);
+
+CREATE INDEX vault_upload_events_status
+  ON vault_upload_events(status, updated_at);
+
 CREATE TABLE audit_events (
   audit_id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL,
