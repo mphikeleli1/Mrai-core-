@@ -163,31 +163,34 @@ Assessment is based only on the new repository branch and files inspected for th
 
 ### Professional Work OS
 
-**Present**
-- `src/core/professional-work-os.js`: open-ended profession/specialisation profile validation; 17 broad profession families; 17 shared workspace module labels; 19 generic record-type labels; 10 declared capability contracts; professional guardrails; non-executing workspace blueprint.
-- `src/core/professional-work-service.js`: consent-gated profile save/read and workspace assembly; workstreams derived from confirmed practice areas/responsibilities; shared routines and quality gates.
-- `src/infrastructure/d1-professional-profile-repository.js` and `professional_profiles` schema: encrypted professional profile persistence with version checks.
-- Tests cover profile validation, consent, encryption, workspace blueprint and open-ended professions.
+**Present after the preservation restoration tranche**
+- `src/core/professional-work-os.js`: open-ended profession/specialisation profile validation; 17 broad profession families; 17 shared workspace modules; expanded record-type inventory; 10 capability contracts; guardrails and a non-executing adaptive blueprint.
+- `src/core/professional-work-service.js`: consent-gated encrypted profile save/read and workspace assembly; it now reads persisted work registers through the shared record service rather than always returning placeholder empty arrays.
+- `src/core/encrypted-work-record-service.js` plus `src/infrastructure/d1-work-record-repository.js`: shared encrypted, owner-scoped, consent-gated, versioned record storage and listing for both OS layers.
+- `work_records` in `schema/core.sql`: shared D1 table with owner/domain/type/record key, encrypted payload, hash and version.
+- `src/core/green-api-composition.js`: composes the shared record service and exposes it to the Professional Work OS.
+- Tests now cover professional register assembly, encryption, consent, owner/domain isolation and version conflicts.
 
-**Partial / not yet proven operational**
-- Workspace assembly currently returns empty `projects`, `workItems`, `deliverables`, `evidence` and `reviews` arrays.
-- The current D1 repository persists the professional profile only, not the full professional work registers.
-- Workspace sections/capability declarations are not themselves functioning end-to-end workflows.
-- Current service routines and workstreams are descriptive blueprints, not scheduled or persisted work operations.
-- Organisation membership, client/workspace isolation, reviewer permissions, independent review decisions, approval records, calendars, reminders, communications, dashboards and practice-performance workflows are not yet demonstrated as operational.
+**Still partial / not yet proven operational**
+- Professional register types are persistable encrypted records, but full record-specific validation, relationships, workflow transitions, independent reviewer permissions, anti-self-approval, approvals, calendar scheduling, reminders, communications, dashboards and practice-performance automation remain to be implemented.
+- Workstreams and shared routines are still descriptive plans, not scheduled work operations.
+- Organisation membership and multi-user client/workspace access controls are not implemented by the owner-only record repository.
 - Specialist standards/source verification and profession-specific calculations/tools are not implemented merely by declaring profile fields.
 
 ### Trades OS
 
-**Present**
-- Product scope is described at a high level in `DOMAIN-PORTFOLIO.md` and `CAPABILITY-MODEL.md`.
-- The shared capability model mentions customer intake, site/job evidence, quote/BOQ/material/labour calculations, compliance checks, work items, reviews, customer approval, invoice/payment handoff, completion and disputes.
+**Present after the preservation restoration tranche**
+- `src/core/trades-os.js`: distinct Trades OS domain pack, 10 declarative capability contracts, trade-specific record inventory, deterministic quote arithmetic and explicit owner-reported versus provider/bank-verified payment validation.
+- `src/core/trades-work-service.js`: quote preparation and encrypted DRAFT quote persistence, preserving customer/job references, assumptions, exclusions, validity and owner-review/customer-approval status; payment records are persisted with their evidence classification.
+- Trades OS is registered in `src/core/default-capability-catalogue.js` alongside Professional Work OS, using the same capability registry.
+- Trades records use the shared encrypted, owner-scoped D1 record repository and shared Core composition.
+- Tests cover integer-cent quote calculations, half-up rounding, overflow rejection, payment evidence, quote draft persistence and shared record isolation.
 
-**Missing from the inspected implementation**
-- No dedicated Trades OS domain pack/module/service was found in the current source tree.
-- No trade/business profile persistence or trade-specific customer/job/BOQ/quote/invoice/payment records were found.
-- No trade-specific workflows, numbering rules, VAT calculation tests, payment-verification model or end-to-end tests were found.
-- The generic capability model is a plan, not proof of working trade functionality.
+**Still missing / not yet proven operational**
+- Full trade/business profile, customer, site, job, work-order, BOQ/take-off, variation, invoice, compliance, inspection, completion and dispute workflows are not yet implemented end-to-end.
+- Invoice numbering/sequence control, invoice lifecycle, receivables, part-payment allocation, bank/provider reconciliation and payment adapters remain outstanding.
+- Supplier-price sourcing, VAT/jurisdiction rule sourcing, permit/standards verification and trade credential verification remain outstanding.
+- No provider is configured or verified for Trades OS. Domain-pack registration and local calculations do not constitute live integration.
 
 ## 6. Preservation and implementation acceptance gates
 
@@ -235,3 +238,16 @@ Before adding, replacing or simplifying any Professional Work OS or Trades OS ca
 5. Add tests for the behaviour and relevant safety/permission boundaries.
 6. Update this baseline and its implementation status in the same change.
 7. Never remove an existing requirement silently.
+
+
+## 9. Restoration work delivered after the initial baseline
+
+The following implementation tranche has been added to the new repository after the baseline was first committed:
+
+- Shared encrypted work-record service and D1 repository, with consent checks, owner/domain isolation, payload sealing, event-bound purpose, version compare-and-set and owner-scoped listing.
+- D1 schema table for shared Professional Work OS and Trades OS records.
+- Professional Work OS workspace assembly now reads saved projects, work items, deliverables, evidence and review records from encrypted persistence.
+- Trades OS has a registered domain pack and capability contracts, deterministic integer-minor-unit quote calculation using BigInt intermediate arithmetic, draft quote persistence, and payment-state validation that does not confuse owner reports with verified payments.
+- Tests added for D1 record repository scoping/CAS, schema constraints, default registry composition, persisted professional registers, quote calculation, payment evidence and trade quote preparation.
+
+This is a genuine implementation increment, not completion of either OS. Remaining gates above continue to apply. No production database, migration, deployment or cutover was performed.
