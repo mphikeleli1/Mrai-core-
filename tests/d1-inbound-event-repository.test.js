@@ -115,6 +115,8 @@ test("interpretation persistence is fenced to the current processing owner", asy
 test("outbox records are inserted as one batch before provider dispatch", async () => {
   const { repository, calls } = harness({ returned: {
     message_id: "message-1",
+    channel: "whatsapp",
+    recipient_identity_id: "identity-1",
     idempotency_key: "event-1:response-0",
     payload_hash: "sha256:payload",
     event_status: "RESPONSE_PENDING"
@@ -133,6 +135,7 @@ test("outbox records are inserted as one batch before provider dispatch", async 
   }), true);
   assert.equal(calls.length, 2);
   assert.match(calls[0].sql, /status='RESPONSE_PENDING'/);
+  assert.match(calls[0].sql, /identity_id=\?/);
   assert.match(calls[1].sql, /JOIN inbound_events/);
   assert.match(calls[0].sql, /ON CONFLICT\(inbound_event_id,response_index\) DO NOTHING/);
 });
