@@ -15,6 +15,30 @@ CREATE TABLE channel_identities (
   UNIQUE(channel, subject_hash)
 );
 
+-- Account security is separate from channel proof. Pending identities cannot be treated as PIN-configured.
+CREATE TABLE identity_credentials (
+  identity_id TEXT PRIMARY KEY REFERENCES channel_identities(identity_id),
+  status TEXT NOT NULL CHECK (status IN ('PENDING_PIN','ACTIVE','RECOVERY_REQUIRED','REVOKED')),
+  pin_hash TEXT,
+  failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+  locked_until TEXT,
+  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+  last_event_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK ((status = 'PENDING_PIN' AND pin_hash IS NULL) OR (status <> 'PENDING_PIN' AND pin_hash IS NOT NULL))
+);
+
+CREATE TABLE identity_security_events (
+  event_id TEXT PRIMARY KEY,
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  event_type TEXT NOT NULL CHECK (event_type IN ('IDENTITY_ENROLLED','PIN_CONFIGURED','PIN_FAILED','PIN_VERIFIED','PIN_RECOVERED')),
+  challenge_id TEXT,
+  occurred_at TEXT NOT NULL
+);
+
+CREATE INDEX identity_security_events_identity_time
+  ON identity_security_events(identity_id, occurred_at);
+
 CREATE TABLE request_threads (
   thread_id TEXT PRIMARY KEY,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
