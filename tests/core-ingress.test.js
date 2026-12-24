@@ -543,3 +543,19 @@ test("Core creates an NSFAS draft only after exact task-bound appeal consent and
  assert.deepEqual(draftInput.evidenceRefs,[]);
  assert.match(calls.sealed.at(-1).body,"Nothing has been submitted");
 });
+
+test("a stopped but non-rejected NSFAS case does not trigger appeal-preparation consent",async()=>{
+ let requested=0;
+ const entities=nsfasEntities.map(item=>item.type==="nsfas_portal_status"?{...item,value:"FUNDING_STOPPED"}:item);
+ const consentService={
+  async decide(){return{outcome:"granted",consentId:"consent:case-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};},
+  async request(){requested++;return{outcome:"pending",requestId:"must-not-request"};}
+ };
+ const nsfasCaseService={async saveCase(){return{ok:true,version:1};}};
+ const {core,calls}=harness({requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ const hash="sha256:"+"d".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:case-request",stanzaId:"case-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_case_saved");
+ assert.equal(requested,0);
+ assert.match(calls.sealed.at(-1).body,"won't start an appeal");
+});
