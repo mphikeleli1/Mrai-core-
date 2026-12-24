@@ -1,6 +1,6 @@
 const TYPES=Object.freeze({
  "professional-work":new Set(["project","engagement","client","work-package","work-item","deliverable","meeting","action","dependency","decision","assumption","risk","issue","control","knowledge-source","evidence","review","approval","change-request","handover","time-entry","capacity-plan","communication","practice-report"]),
- trades:new Set(["trade-business-profile","trade-customer","trade-site","trade-job","trade-work-order","trade-boq","trade-quote","trade-variation","trade-invoice","trade-payment","trade-compliance-check","trade-inspection","trade-completion","trade-dispute"])
+ trades:new Set(["trade-business-profile","trade-customer","trade-site","trade-job","trade-work-order","trade-boq","trade-quote","trade-variation","trade-procurement","trade-invoice","trade-payment","trade-compliance-check","trade-inspection","trade-completion","trade-dispute"])
 });
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 const safeRecord=v=>{try{return!!v&&typeof v==="object"&&!Array.isArray(v)&&JSON.stringify(v).length<=200000;}catch{return false;}};
