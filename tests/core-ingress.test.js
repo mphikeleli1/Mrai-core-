@@ -115,6 +115,9 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.equal(calls.interpretations[0].actorId, "actor-1");
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.queued.length, 1);
+  assert.equal(calls.taskCoordinates.length, 1);
+  assert.equal(calls.taskCoordinates[0].eventId, base.eventId);
+  assert.equal(calls.sealed[0].taskId, "task-" + base.eventId);
   assert.equal(calls.queued[0].responses[0].idempotencyKey, "evt-1:response:0");
   assert.equal(result.outcome, "proposal_ready");
   assert.equal(result.replyQueued, true);
