@@ -73,3 +73,14 @@ test("appeal evidence checker recognises the required ground-specific document",
  assert.deepEqual(r.missingEvidence,[]);
  assert.equal(r.evidenceComplete,true);
 });
+
+test("academic appeal grounds are limited to continuing students",()=>{
+ const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"NEW_APPLICANT",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
+ assert.equal(r.route,"ACADEMIC_GROUND_NOT_APPLICABLE_TO_NEW_APPLICANT");
+ assert.equal(r.appeal,"NOT_CONFIRMED");
+});
+test("new applicants retain the financial appeal grounds",()=>{
+ const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"NEW_APPLICANT",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"HOUSEHOLD_INCOME_DROPPED"});
+ assert.equal(r.deadline.windowCalendarDays,15);
+ assert.equal(r.route,"PREPARE_APPEAL_FOR_STUDENT_REVIEW");
+});
