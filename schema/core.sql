@@ -34,7 +34,8 @@ CREATE TABLE inbound_events (
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
-  thread_id TEXT REFERENCES request_threads(thread_id),\n  task_id TEXT REFERENCES tasks(task_id),
+  thread_id TEXT REFERENCES request_threads(thread_id),
+  task_id TEXT REFERENCES tasks(task_id),
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','RESPONSE_PENDING','COMPLETED','FAILED','UNKNOWN')),
   outcome_code TEXT,
@@ -107,6 +108,7 @@ CREATE INDEX outbound_delivery_evidence_lookup
 
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES request_threads(thread_id),
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   capability_ref TEXT NOT NULL,
   correlation_id TEXT NOT NULL,
@@ -128,6 +130,7 @@ CREATE UNIQUE INDEX tasks_correlation ON tasks(owner_actor_id, correlation_id);
 CREATE TABLE task_events (
   event_id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  thread_id TEXT NOT NULL REFERENCES request_threads(thread_id),
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   event_type TEXT NOT NULL,
   from_status TEXT,
