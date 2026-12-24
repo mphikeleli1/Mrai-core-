@@ -20,17 +20,22 @@ Only these layers are permitted:
 
 Dependency direction is inward: transport/providers/infrastructure implement ports defined by the Core. Core never imports a provider SDK, transport implementation, or legacy module.
 
-## 2. One ingress contract
+## 2. One authenticated ingress contract
 
-Every inbound item becomes an immutable envelope containing:
-- eventId and event type;
-- authenticated channel identity and verified actor binding;
-- receivedAt and correlationId;
-- modality (text, voice transcript, image/document metadata, or structured protocol event);
-- bounded content reference, not arbitrary executable instructions;
-- provider verification evidence for callbacks.
+Every inbound item carries an opaque `identityProof`; the envelope does not establish its own actor identity. The required IdentityVerificationPort validates the provider proof and returns a trusted binding containing actor ID, channel-identity ID, channel and verification time. Any caller-supplied actor ID is ignored.
 
-Free-form text and voice transcripts always pass through the single InterpretationPort. Structured events may bypass language interpretation only after cryptographic/provider verification and schema validation; they still enter Core policy and task-state handling.
+Ingress order is mandatory:
+
+1. Validate envelope shape and size.
+2. Verify channel identity through IdentityVerificationPort.
+3. Fail closed if proof is absent, invalid, expired or cannot be checked.
+4. Record authenticated ingress audit evidence.
+5. Send free-form text and voice transcripts through the single InterpretationPort.
+6. Verify structured callback proof separately, then pass its typed event into Core policy.
+
+The interpreter receives only the actor binding returned by the verifier, never identity claims supplied by the message. The transport must derive the proof from authenticated provider evidence; it must not manufacture an actor binding from a WhatsApp phone number or request body alone.
+
+The current ingress slice enforces the verifier port and ignores caller-supplied actor IDs. Its verifier is still an injected port: a production WhatsApp proof-verification and identity-resolution adapter is not yet implemented or connected.
 
 No regex/keyword/phrase routing, command parser, generic YES handler, menu fallback, or service-specific ingress path is permitted.
 
@@ -55,7 +60,7 @@ Terminal/exception states include `CANCELLED`, `REJECTED`, `FAILED`, and `UNKNOW
 
 - A task has an opaque ID, owner actor, current version, capability reference, status, timestamps and audit sequence.
 - State changes use atomic compare-and-set against the expected version.
-- Each inbound event is deduplicated by authenticated source and stable event ID.
+- Each inbound event must be deduplicated by authenticated source and stable event ID before any state transition or side effect. Durable event deduplication is not yet implemented.
 - Task ownership is checked on every read, mutation, approval and recovery operation.
 - Switching tasks never silently transfers context, approval or provider selection.
 
@@ -101,7 +106,7 @@ An adapter's existence is not proof of readiness. Direct official integrations a
 
 ## 8. Persistence model
 
-The first durable model is designed independently; it does not reuse production table names or legacy migration numbering. Core records are logically separated into:
+The first durable model is designed independently. Core records are logically separated into:
 - actors and verified channel identities;
 - tasks and task events;
 - scoped consent grants;
@@ -130,17 +135,17 @@ Text, voice, image and document inputs are transport modalities into the same ta
 Tests must enforce, not merely document:
 - exactly one Worker entrypoint and composition root;
 - forbidden dependency/import boundaries;
-- no legacy package, engine, route or migration dependency;
-- all free-form ingress reaches the single interpreter port;
+- no dependency, source, route or migration connection to the prohibited old repository;
+- all free-form ingress reaches the single interpreter port after identity verification;
 - no capability/provider can mutate task lifecycle directly;
 - approval payload hash/version/actor binding and single use;
 - replay protection, CAS, idempotency and recovery fencing;
 - fail-closed behavior under missing AI, D1, keys, provider credentials or malformed callbacks;
 - no external side effects during interpretation or preparation;
-- deployment bundle and Wrangler configuration point only at the new runtime.
+- deployment bundle and Wrangler configuration point only at this new runtime.
 
 These tests must run locally without GitHub Actions. A passing architecture test is evidence only for the tested revision and environment.
 
 ## 12. Rollout and data preservation
 
-Build and validate the new foundation in isolation. Inventory existing production data separately. Later migration must use explicit exports, mapping, checksums, owner reconciliation, dry-run reports, rollback and post-migration verification. Existing production remains untouched until a separate written cutover approval. No production D1 binding, account ID, queue, secret or resource identifier is copied into this repository.
+Build and validate the new foundation in isolation. No production database, account, queue, secret or resource is connected by this work. Any future production connection or cutover requires a separate explicit approval. No old-repository implementation or configuration may be consulted or imported.
