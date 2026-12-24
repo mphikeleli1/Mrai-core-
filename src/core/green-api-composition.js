@@ -4,6 +4,7 @@ import {createCapabilityRegistry} from "./capability-registry.js";
 import {createDefaultCapabilityCatalogue} from "./default-capability-catalogue.js";
 import {createRequestIntakeCoordinator} from "./request-intake-coordinator.js";
 import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
+import {createD1TaskContextRepository} from "../infrastructure/d1-task-context-repository.js";
 import {createIdentityVerifier} from "./identity-verifier.js";
 import {createD1IdentityRepository} from "../infrastructure/d1-identity-repository.js";
 import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event-repository.js";
@@ -34,6 +35,7 @@ export function createGreenApiCoreComposition({
  const inboundEvents=createD1InboundEventRepository(db);
  const identityRepository=createD1IdentityRepository(db);
  const taskRepository=createD1TaskRepository(db);
+ const taskContextRepository=createD1TaskContextRepository(db);
  const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  const taskService=createTaskService({
   repository:taskRepository,
@@ -45,10 +47,10 @@ export function createGreenApiCoreComposition({
      (task.status==="UNDERSTANDING"&&nextStatus==="NEEDS_INPUT"));
   }}
  });
- const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry});
+ const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
+ const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
- const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
  const auditPort=audit??createD1AuditRepository(db,{idFactory:auditIdFactory??{create:({eventId,kind})=>eventId+":"+kind},clock});
  const intentInterpreter=interpreter??createCloudflareAiInterpreter({ai,model:interpreterModel});
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
@@ -68,5 +70,5 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,taskRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
