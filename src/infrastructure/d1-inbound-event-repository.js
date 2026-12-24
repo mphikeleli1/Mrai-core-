@@ -76,14 +76,14 @@ export function createD1InboundEventRepository(db) {
       ).first() ?? null;
     },
 
-    async persistInterpretation({ eventId, workerId, fencingToken, resultCiphertext, resultHash }) {
+    async persistInterpretation({ eventId, workerId, fencingToken, taskId, resultCiphertext, resultHash }) {
       if (!valid(eventId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
           fencingToken < 1 || !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
 
       const result = await statement(db,
-        "UPDATE inbound_events SET result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +
+        "UPDATE inbound_events SET task_id=?,result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +
         "WHERE event_id=? AND status='PROCESSING' AND processing_owner=? AND fencing_token=? AND result_ciphertext IS NULL",
-        [resultCiphertext, resultHash, eventId, workerId, fencingToken]
+        [taskId, resultCiphertext, resultHash, eventId, workerId, fencingToken]
       ).run();
       return changedExactlyOnce(result);
     },
