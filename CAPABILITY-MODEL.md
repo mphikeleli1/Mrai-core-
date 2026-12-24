@@ -83,3 +83,18 @@ A domain pack cannot implement its own state machine, interpret free text, issue
 ## Hard separation
 
 Domain-specific facts and workflows belong in versioned packs and provider adapters. Shared security, persistence, approvals, execution, recovery and audit stay in Core. Never fork a shared capability to make one department work; extend the contract only when the new requirement is genuinely reusable.
+
+
+## Compounding knowledge system
+
+mrAI maintains a governed knowledge base, not just persistent records.
+
+- Private lessons remain encrypted and owner-scoped by default.
+- Sharing a lesson requires a separate, active permission and an explicit owner-confirmed contribution.
+- Shared knowledge enters a pending-review state. It is not available as established knowledge until an independent reviewer verifies its source, accuracy, privacy clearance and freshness.
+- Published entries carry provenance, publisher, jurisdiction, domain, observation date, freshness limit, confidence, reviewer and version.
+- Expired entries are excluded from normal retrieval. Conflicts and corrections require versioned review; they never silently overwrite established knowledge.
+- Completed work is evidence, not automatically general truth. A reusable lesson must be separated from private records and reviewed before sharing.
+- Private records, client information, documents, personal data and trade secrets are never silently used to train or populate the shared knowledge base.
+
+The knowledge service is a shared Core capability. Professional Work OS, Trades OS and Chief of Staff retrieve relevant verified knowledge through it; they do not create competing knowledge stores or separate learning engines.
