@@ -5,7 +5,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
   async getTaskByCorrelation({ownerActorId,correlationId}){return [...stored.values()].find(t=>t.ownerActorId===ownerActorId&&t.correlationId===correlationId)??null;},
-  async createTask(task,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
+  async createTask(task,thread,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
   async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
    if(!casResult||!current||current.ownerActorId!==ownerActorId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef||current.correlationId!==expectedCorrelationId||current.createdAt!==expectedCreatedAt)return false;
@@ -18,7 +18,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
 test("every destination creates the same owned task shape",async()=>{
  const {service,stored,events}=harness();
  const r=await service.create({actorId:"actor-1",capabilityRef:"public-services.home-affairs.prepare",correlationId:"corr-1"});
- assert.equal(r.outcome,"created");assert.equal(r.task.status,"RECEIVED");assert.equal(r.task.version,0);
+ assert.equal(r.outcome,"created");assert.equal(r.task.status,"RECEIVED");assert.ok(r.task.threadId);assert.equal(r.task.version,0);
  assert.equal(stored.size,1);assert.equal(events[0].type,"TASK_CREATED");
 });
 test("transitions use versioned atomic compare-and-set",async()=>{
