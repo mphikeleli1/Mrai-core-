@@ -229,13 +229,18 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     const currency=invoice.record.currency;
     if(!Number.isSafeInteger(invoice.record.totalMinor)||invoice.record.totalMinor<0||!validText(currency,3))return{ok:false,code:"INVOICE_TOTAL_INVALID"};
     if(linked.some(x=>x.record.currency!==currency||!Number.isSafeInteger(x.record.amountMinor)||x.record.amountMinor<=0))return{ok:false,code:"PAYMENT_CURRENCY_OR_AMOUNT_MISMATCH"};
+    if(linked.some(x=>!["OWNER_REPORTED","PROVIDER_VERIFIED","BANK_VERIFIED"].includes(x.record.status)))return{ok:false,code:"PAYMENT_STATUS_UNRECOGNIZED"};
+    const verifiedItems=linked.filter(x=>x.record.status==="PROVIDER_VERIFIED"||x.record.status==="BANK_VERIFIED");
+    if(verifiedItems.some(x=>!validText(x.record.evidenceRef)||!validText(x.record.verificationSource)||!validText(x.record.verifiedAt)))return{ok:false,code:"PAYMENT_VERIFICATION_EVIDENCE_REQUIRED"};
+    const evidenceRefs=verifiedItems.map(x=>x.record.evidenceRef);
+    if(new Set(evidenceRefs).size!==evidenceRefs.length)return{ok:false,code:"PAYMENT_EVIDENCE_DUPLICATED"};
     const sum=items=>items.reduce((total,x)=>total+BigInt(x.record.amountMinor),0n);
     const reported=sum(linked.filter(x=>x.record.status==="OWNER_REPORTED"));
-    const verified=sum(linked.filter(x=>x.record.status==="PROVIDER_VERIFIED"||x.record.status==="BANK_VERIFIED"));
+    const verified=sum(verifiedItems);
     const total=BigInt(invoice.record.totalMinor),all=reported+verified;
     const cappedVerified=verified>total?total:verified;
     const cappedAll=all>total?total:all;
-    return{ok:true,invoiceRef:invoiceId,currency,totalMinor:invoice.record.totalMinor,ownerReportedPaidMinor:Number(reported>BigInt(Number.MAX_SAFE_INTEGER)?BigInt(Number.MAX_SAFE_INTEGER):reported),independentlyVerifiedPaidMinor:Number(cappedVerified),reportedOrVerifiedPaidMinor:Number(cappedAll),outstandingMinor:Number(total>all?total-all:0n),status:verified>=total&&total>0n?"SETTLED_VERIFIED":all>=total&&total>0n?"SETTLED_REPORTED":all>0n?"PARTIALLY_PAID":"OUTSTANDING",source:"encrypted owner-scoped payment records; owner reports are separate from independently verified payments"};
+    return{ok:true,invoiceRef:invoiceId,currency,totalMinor:invoice.record.totalMinor,ownerReportedPaidMinor:Number(reported>BigInt(Number.MAX_SAFE_INTEGER)?BigInt(Number.MAX_SAFE_INTEGER):reported),independentlyVerifiedPaidMinor:Number(cappedVerified),reportedOrVerifiedPaidMinor:Number(cappedAll),outstandingMinor:Number(total>all?total-all:0n),overpaidMinor:Number(all>total?all-total:0n),status:verified>=total&&total>0n?"SETTLED_VERIFIED":all>=total&&total>0n?"SETTLED_REPORTED":all>0n?"PARTIALLY_PAID":"OUTSTANDING",source:"encrypted owner-scoped payment records; owner reports are separate from independently verified payments"};
    }
   })
  });
