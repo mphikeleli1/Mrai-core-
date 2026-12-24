@@ -31,12 +31,12 @@ export function createNsfasCaseService({workRecordService,clock=()=>new Date().t
    const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
    if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
    const assessment=assessNsfasFundingCase({...parent.record,appealGround,appealButtonVisible:parent.record.appealButtonVisible,outcomeReceivedAt:parent.record.noticeDate,checkedAt:clock()});
-   if(!assessment.ok||!["PREPARE_APPEAL_FOR_STUDENT_REVIEW","CONTACT_NSFAS_IMMEDIATELY_ABOUT_LATE_APPEAL"].includes(assessment.route))return{ok:false,code:"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED",assessment};
+   if(!assessment.ok||!["PREPARE_APPEAL_FOR_STUDENT_REVIEW","CONTACT_NSFAS_IMMEDIATELY_ABOUT_LATE_APPEAL","VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE"].includes(assessment.route))return{ok:false,code:"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED",assessment};
    const existing=await workRecordService.list({actorId,domain:"nsfas"});
    if(!existing.ok)return existing;
    const linkedEvidence=existing.records.filter(x=>x.recordType==="nsfas-evidence"&&x.record.caseRef===caseId).map(x=>x.recordId);
    if(evidenceRefs.some(ref=>!linkedEvidence.includes(ref)))return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED"};
-   const record={schema:"nsfas-appeal-draft:v1",caseRef:caseId,appealGround,studentStatement:studentStatement.trim(),requestedOutcome:requestedOutcome.trim(),evidenceRefs,deadline:assessment.deadline??null,status:"DRAFT",submissionStatus:"NOT_SUBMITTED",requiresStudentReview:true,confirmed:true,createdAt:clock()};
+   const record={schema:"nsfas-appeal-draft:v1",caseRef:caseId,appealGround,studentStatement:studentStatement.trim(),requestedOutcome:requestedOutcome.trim(),evidenceRefs,deadline:assessment.deadline??null,deadlineVerificationRequired:assessment.route==="VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE",assessmentRoute:assessment.route,status:"DRAFT",submissionStatus:"NOT_SUBMITTED",requiresStudentReview:true,confirmed:true,createdAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-appeal-draft",recordId:draftId,expectedVersion,record});
   },
   async getCase({actorId,caseId}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});},
