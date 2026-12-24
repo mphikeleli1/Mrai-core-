@@ -7,7 +7,8 @@ function setup({reviewAllowed=true,approvalValid=true}={}){
  const workRecordService={
   async get({actorId,domain,recordType,recordId}){const r=rows.get(key(actorId,domain,recordType,recordId));return r?{ok:true,record:structuredClone(r.record),version:r.version}:{ok:false,code:"WORK_RECORD_NOT_FOUND"};},
   async put({actorId,domain,recordType,recordId,expectedVersion,record}){const k=key(actorId,domain,recordType,recordId),old=rows.get(k);if((old?.version??0)!==expectedVersion)return{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};rows.set(k,{record:structuredClone(record),version:expectedVersion+1});return{ok:true,version:expectedVersion+1};},
-  seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},\n  async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
+  seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
+  async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
  const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async assertEvidenceSnapshot(){return{unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
