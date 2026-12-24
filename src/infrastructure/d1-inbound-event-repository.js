@@ -8,13 +8,29 @@ function valid(value, max = 200) {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
 }
 
+function validTime(value) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+function validCiphertext(value) {
+  return value instanceof Uint8Array && value.byteLength > 0;
+}
+
+function statement(db, sql, values) {
+  return db.prepare(sql).bind(...values);
+}
+
 /**
- * Durable provider-event deduplication.
- * Claim only after channel identity verification. The unique channel/provider
- * event key ensures webhook redelivery cannot be mistaken for a new event.
+ * Durable inbox and reply-outbox persistence.
+ *
+ * Processing and dispatch claims return their fencing token from the same
+ * UPDATE ... RETURNING statement that acquires the lease. Every subsequent
+ * mutation checks both owner and token. Provider sends are deliberately
+ * outside this repository; callers must persist before dispatch and reconcile
+ * UNKNOWN outcomes before any retry.
  */
 export function createD1InboundEventRepository(db) {
-  if (!db || typeof db.prepare !== "function") {
+  if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
     throw new TypeError("A Cloudflare D1 database binding is required");
   }
 
@@ -22,14 +38,15 @@ export function createD1InboundEventRepository(db) {
     async claim({ eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt }) {
       if (!valid(eventId) || !valid(channel, 80) || !valid(providerEventId) ||
           !valid(actorId) || !valid(identityId) || !valid(eventType, 80) ||
-          typeof receivedAt !== "string" || Number.isNaN(Date.parse(receivedAt))) {
+          !validTime(receivedAt)) {
         return Object.freeze({ outcome: "rejected", code: "INVALID_INBOUND_EVENT" });
       }
 
-      const result = await db.prepare(
+      const result = await statement(db,
         "INSERT INTO inbound_events (event_id,channel,provider_event_id,actor_id,identity_id,event_type,received_at,status) " +
-        "VALUES (?,?,?,?,?,?,?,'RECEIVED') ON CONFLICT(channel,provider_event_id) DO NOTHING"
-      ).bind(eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt).run();
+        "VALUES (?,?,?,?,?,?,?,'RECEIVED') ON CONFLICT(channel,provider_event_id) DO NOTHING",
+        [eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt]
+      ).run();
 
       if (changedExactlyOnce(result)) return Object.freeze({ outcome: "claimed" });
       if (result?.success === false) throw new Error("D1 inbound event claim failed");
@@ -37,17 +54,110 @@ export function createD1InboundEventRepository(db) {
       throw new Error("D1 inbound event claim outcome is ambiguous");
     },
 
-    async markCompleted({ channel, providerEventId, outcomeCode, completedAt }) {
-      if (!valid(channel, 80) || !valid(providerEventId) || !valid(outcomeCode, 120) ||
-          typeof completedAt !== "string" || Number.isNaN(Date.parse(completedAt))) {
-        return false;
+    async claimProcessing({ eventId, workerId, now, leaseExpiresAt }) {
+      if (!valid(eventId) || !valid(workerId) || !validTime(now) ||
+          !validTime(leaseExpiresAt) || Date.parse(leaseExpiresAt) <= Date.parse(now)) return null;
+
+      // RETURNING couples the acquired fencing token to this exact atomic claim.
+      return await statement(db,
+        "UPDATE inbound_events SET status='PROCESSING',processing_owner=?,fencing_token=fencing_token+1,lease_expires_at=? " +
+        "WHERE event_id=? AND (status='RECEIVED' OR (status='PROCESSING' AND lease_expires_at<=?)) " +
+        "RETURNING event_id,fencing_token,processing_owner,lease_expires_at",
+        [workerId, leaseExpiresAt, eventId, now]
+      ).first() ?? null;
+    },
+
+    async persistInterpretation({ eventId, workerId, fencingToken, resultCiphertext, resultHash }) {
+      if (!valid(eventId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !validCiphertext(resultCiphertext) || !valid(resultHash, 256)) return false;
+
+      const result = await statement(db,
+        "UPDATE inbound_events SET result_ciphertext=?,result_hash=?,status='RESPONSE_PENDING',processing_owner=NULL,lease_expires_at=NULL " +
+        "WHERE event_id=? AND status='PROCESSING' AND processing_owner=? AND fencing_token=? AND result_ciphertext IS NULL",
+        [resultCiphertext, resultHash, eventId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
+    async enqueueResponses({ eventId, channel, recipientIdentityId, responses, createdAt }) {
+      if (!valid(eventId) || !valid(channel, 80) || !valid(recipientIdentityId) ||
+          !validTime(createdAt) || !Array.isArray(responses) || responses.length < 1 ||
+          responses.length > 20) return false;
+
+      const seen = new Set();
+      const statements = [];
+      for (let i = 0; i < responses.length; i += 1) {
+        const response = responses[i];
+        if (!response || !valid(response.messageId) || !valid(response.idempotencyKey) ||
+            !valid(response.payloadHash, 256) || !validCiphertext(response.payloadCiphertext) ||
+            seen.has(response.idempotencyKey)) return false;
+        seen.add(response.idempotencyKey);
+        statements.push(statement(db,
+          "INSERT INTO outbound_messages (message_id,inbound_event_id,response_index,channel,recipient_identity_id,payload_ciphertext,payload_hash,idempotency_key,status,created_at,updated_at) " +
+          "SELECT ?,?,?,?,?,?,?,?,'READY',?,? FROM inbound_events WHERE event_id=? AND status='RESPONSE_PENDING' " +
+          "ON CONFLICT(inbound_event_id,response_index) DO NOTHING",
+          [response.messageId, eventId, i, channel, recipientIdentityId, response.payloadCiphertext,
+            response.payloadHash, response.idempotencyKey, createdAt, createdAt, eventId]
+        ));
       }
 
-      const result = await db.prepare(
-        "UPDATE inbound_events SET status='COMPLETED',outcome_code=?,completed_at=? " +
-        "WHERE channel=? AND provider_event_id=? AND status IN ('RECEIVED','PROCESSING')"
-      ).bind(outcomeCode, completedAt, channel, providerEventId).run();
+      const results = await db.batch(statements);
+      if (!Array.isArray(results) || results.length !== statements.length) {
+        throw new Error("D1 outbox batch outcome is ambiguous");
+      }
+      // An already inserted event/index is an idempotent replay. Any result
+      // other than one insert or a no-op conflict is treated as ambiguous.
+      for (const result of results) {
+        if (result?.success === false || ![0, 1].includes(result?.meta?.changes)) {
+          throw new Error("D1 outbox insert failed or was ambiguous");
+        }
+      }
+      return true;
+    },
 
+    async claimDispatch({ messageId, workerId, now, leaseExpiresAt }) {
+      if (!valid(messageId) || !valid(workerId) || !validTime(now) ||
+          !validTime(leaseExpiresAt) || Date.parse(leaseExpiresAt) <= Date.parse(now)) return null;
+
+      return await statement(db,
+        "UPDATE outbound_messages SET status='DISPATCHING',dispatch_owner=?,fencing_token=fencing_token+1," +
+        "lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? " +
+        "WHERE message_id=? AND status='READY' " +
+        "RETURNING message_id,channel,recipient_identity_id,payload_ciphertext,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
+        [workerId, leaseExpiresAt, now, messageId]
+      ).first() ?? null;
+    },
+
+    async markSent({ messageId, workerId, fencingToken, providerMessageId, sentAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !valid(providerMessageId) || !validTime(sentAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='DISPATCHING' AND dispatch_owner=? AND fencing_token=?",
+        [providerMessageId, sentAt, sentAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
+    async markUnknown({ messageId, workerId, fencingToken, updatedAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !validTime(updatedAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='UNKNOWN',updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='DISPATCHING' AND dispatch_owner=? AND fencing_token=?",
+        [updatedAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
+    async markCompleted({ eventId, outcomeCode, completedAt }) {
+      if (!valid(eventId) || !valid(outcomeCode, 120) || !validTime(completedAt)) return false;
+      const result = await statement(db,
+        "UPDATE inbound_events SET status='COMPLETED',outcome_code=?,completed_at=? " +
+        "WHERE event_id=? AND status='RESPONSE_PENDING' " +
+        "AND NOT EXISTS (SELECT 1 FROM outbound_messages WHERE inbound_event_id=? AND status<>'SENT')",
+        [outcomeCode, completedAt, eventId, eventId]
+      ).run();
       return changedExactlyOnce(result);
     }
   });
