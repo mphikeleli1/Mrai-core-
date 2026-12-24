@@ -20,7 +20,7 @@ The repository must return literal `true` only after the complete atomic operati
 - Green API composition now creates the D1 task repository, shared task service, capability registry and request-intake coordinator.
 - Every authenticated free-form text or voice-transcript event enters the same AI interpreter, then receives one owner-bound Core intake task.
 - The task is created as `RECEIVED`, then deterministically advanced to `UNDERSTANDING`; ambiguous or failed interpretations advance to `NEEDS_INPUT`.
-- Task creation is idempotently correlated to the inbound event and protected by a unique owner/correlation index.
+- New-task creation is idempotently correlated to the inbound event and protected by a unique owner/correlation index.\n- The AI Front Door receives at most ten active resumable task summaries belonging to the authenticated actor. It may propose `new`, `continue` with one exact candidate task ID, or `ambiguous`; it cannot invent an executable reference.\n- A deterministic continuity resolver checks the proposed task ID against that bounded owner-scoped candidate set. Only `NEEDS_INPUT`, `UNDERSTANDING` and `PREPARING` tasks are resumable.\n- A validated follow-up resumes the selected task instead of creating a second task. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.\n- The inbound event stores an explicit task foreign key alongside its encrypted interpretation, making the event-to-task association durable.
 - Actor ownership, exact version and repository compare-and-set are required for transitions.
 - The current transition policy authorises only the two non-executing intake transitions. It cannot authorise preparation, approval, execution or completion.
 - Task and task-event writes are committed through one D1 batch operation.
@@ -29,7 +29,7 @@ The repository must return literal `true` only after the complete atomic operati
 
 ## Still required before a complete request journey is operational
 
-- A durable conversation/task correlation model that can safely resume one task across subsequent user messages without confusing parallel requests.
+- A durable request-thread model that groups multiple inbound events into a user goal, supports explicit user switching between multiple parallel goals, and records immutable event-to-thread-to-task associations. Current task continuation is a first bounded implementation; it is not yet a complete multi-thread conversation model.
 - The Compiler Card and domain diagnosis pipeline: validated destination, jurisdiction, Rule Book, authoritative sources, memory references, required tools and completion condition.
 - Populated, versioned domain capability packs and deterministic validation of the AI's untrusted destination/capability proposal.
 - Consent, authority, evidence and exact approval services connected to transition policy.
