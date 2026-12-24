@@ -19,15 +19,24 @@ export function createD1ExecutionRepository(db){
    if(!Array.isArray(results)||results.length!==3||!results.every(changed))return null;
    return await db.prepare("SELECT x.intent_id,x.task_id,x.approval_id,x.provider_ref,x.action_ref,x.target_ref,x.payload_hash,g.capability_ref,x.idempotency_key,x.action_snapshot_ciphertext,x.snapshot_hash,x.consent_id,x.consent_scope,x.consent_purpose_hash,x.consent_version,x.attempt_count,x.lease_owner,x.fencing_token,g.actor_id,g.identity_id,t.version AS task_version FROM execution_intents x JOIN approval_grants g ON g.approval_id=x.approval_id JOIN tasks t ON t.task_id=x.task_id WHERE x.intent_id=? AND x.status='DISPATCHING' AND x.lease_owner=? AND x.fencing_token=(SELECT fencing_token FROM execution_intents WHERE intent_id=?)").bind(intentId,workerId,intentId).first();
   },
-  async finish({intentId,workerId,fencingToken,outcome,now,eventId,evidence}){
+  async finish({intentId,workerId,fencingToken,outcome,now,eventId,completionEventId,evidence}){
    if(!valid(intentId)||!valid(workerId)||!Number.isSafeInteger(fencingToken)||fencingToken<1||!["VERIFIED","UNKNOWN","FAILED"].includes(outcome)||!valid(now)||!valid(eventId))return false;
-   if(outcome==="VERIFIED"&&(!evidence||!valid(evidence.evidenceId)||!valid(evidence.evidenceType)||!/^sha256:[a-f0-9]{64}$/i.test(evidence.evidenceHash||"")||!valid(evidence.evidenceRef)))return false;
-   const nextTask=outcome==="VERIFIED"?"SUCCEEDED":outcome==="UNKNOWN"?"UNKNOWN":"FAILED";
+   if(outcome==="VERIFIED"&&(!valid(completionEventId)||completionEventId===eventId||!evidence||!valid(evidence.evidenceId)||!valid(evidence.evidenceType)||!/^sha256:[a-f0-9]{64}$/i.test(evidence.evidenceHash||"")||!valid(evidence.evidenceRef)))return false;
    const intent=stmt(db,"UPDATE execution_intents SET status=?,lease_owner=NULL,lease_expires_at=NULL,updated_at=? WHERE intent_id=? AND status='DISPATCHING' AND lease_owner=? AND fencing_token=?",[outcome,now,intentId,workerId,fencingToken]);
-   const task=stmt(db,"UPDATE tasks SET status=?,version=version+1,updated_at=?,last_event_id=? WHERE status='EXECUTING' AND EXISTS (SELECT 1 FROM execution_intents x WHERE x.intent_id=? AND x.status=? AND x.updated_at=? AND x.lease_owner IS NULL AND x.fencing_token=?)",[nextTask,now,eventId,intentId,outcome,now,fencingToken]);
-   const event=stmt(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,t.task_id,t.thread_id,t.owner_actor_id,'TASK_EXECUTION_' || ?, 'EXECUTING',?,t.version-1,t.version,? FROM tasks t WHERE t.last_event_id=? AND t.status=?",[eventId,outcome,nextTask,now,eventId,nextTask]);
-   const statements=[intent,task,event];
-   if(outcome==="VERIFIED")statements.push(stmt(db,"INSERT INTO provider_evidence (evidence_id,intent_id,evidence_type,evidence_hash,evidence_ref,verified_at) SELECT ?,intent_id,?,?,?,? FROM execution_intents WHERE intent_id=? AND status='VERIFIED' AND fencing_token=?",[evidence.evidenceId,evidence.evidenceType,evidence.evidenceHash,evidence.evidenceRef,now,intentId,fencingToken]));
+   let statements;
+   if(outcome==="VERIFIED"){
+    const verifying=stmt(db,"UPDATE tasks SET status='VERIFYING',version=version+1,updated_at=?,last_event_id=? WHERE status='EXECUTING' AND EXISTS (SELECT 1 FROM execution_intents x WHERE x.intent_id=? AND x.status='VERIFIED' AND x.updated_at=? AND x.lease_owner IS NULL AND x.fencing_token=?)",[now,eventId,intentId,now,fencingToken]);
+    const verifyEvent=stmt(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,t.task_id,t.thread_id,t.owner_actor_id,'TASK_EXECUTION_VERIFIED','EXECUTING','VERIFYING',t.version-1,t.version,? FROM tasks t WHERE t.last_event_id=? AND t.status='VERIFYING'",[eventId,now,eventId]);
+    const succeeded=stmt(db,"UPDATE tasks SET status='SUCCEEDED',version=version+1,updated_at=?,last_event_id=? WHERE status='VERIFYING' AND last_event_id=?",[now,completionEventId,eventId]);
+    const successEvent=stmt(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,t.task_id,t.thread_id,t.owner_actor_id,'TASK_EXECUTION_SUCCEEDED','VERIFYING','SUCCEEDED',t.version-1,t.version,? FROM tasks t WHERE t.last_event_id=? AND t.status='SUCCEEDED'",[completionEventId,now,completionEventId]);
+    const evidenceInsert=stmt(db,"INSERT INTO provider_evidence (evidence_id,intent_id,evidence_type,evidence_hash,evidence_ref,verified_at) SELECT ?,intent_id,?,?,?,? FROM execution_intents WHERE intent_id=? AND status='VERIFIED' AND fencing_token=?",[evidence.evidenceId,evidence.evidenceType,evidence.evidenceHash,evidence.evidenceRef,now,intentId,fencingToken]);
+    statements=[intent,verifying,verifyEvent,succeeded,successEvent,evidenceInsert];
+   }else{
+    const nextTask=outcome==="UNKNOWN"?"UNKNOWN":"FAILED";
+    const task=stmt(db,"UPDATE tasks SET status=?,version=version+1,updated_at=?,last_event_id=? WHERE status='EXECUTING' AND EXISTS (SELECT 1 FROM execution_intents x WHERE x.intent_id=? AND x.status=? AND x.updated_at=? AND x.lease_owner IS NULL AND x.fencing_token=?)",[nextTask,now,eventId,intentId,outcome,now,fencingToken]);
+    const event=stmt(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,t.task_id,t.thread_id,t.owner_actor_id,'TASK_EXECUTION_' || ?, 'EXECUTING',?,t.version-1,t.version,? FROM tasks t WHERE t.last_event_id=? AND t.status=?",[eventId,outcome,nextTask,now,eventId,nextTask]);
+    statements=[intent,task,event];
+   }
    const results=await db.batch(statements);
    return Array.isArray(results)&&results.length===statements.length&&results.every(changed);
   }
