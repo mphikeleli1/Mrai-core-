@@ -40,18 +40,21 @@ export function calculateTradeQuote({lines,markupBps=0,discountBps=0,vatBps=0,cu
   const normalized=[];
   for(const line of lines){
     if(!line||!validText(line.description)||!validText(line.unit,32)||!["material","labour","equipment","subcontractor","other"].includes(line.category)||!safeInt(line.quantityMilli)||line.quantityMilli===0||!safeInt(line.unitPriceMinor)) return {ok:false,code:"QUOTE_LINE_INVALID"};
-    const amountMinor=Math.floor((line.quantityMilli*line.unitPriceMinor+500)/1000);
-    if(!Number.isSafeInteger(amountMinor)||amountMinor>MAX_MONEY-subtotalMinor)return{ok:false,code:"QUOTE_AMOUNT_OVERFLOW"};
+    const amountBig=(BigInt(line.quantityMilli)*BigInt(line.unitPriceMinor)+500n)/1000n;
+    if(amountBig>BigInt(MAX_MONEY-subtotalMinor))return{ok:false,code:"QUOTE_AMOUNT_OVERFLOW"};
+    const amountMinor=Number(amountBig);
     subtotalMinor+=amountMinor;
     normalized.push(Object.freeze({description:line.description.trim(),unit:line.unit.trim(),category:line.category,quantityMilli:line.quantityMilli,unitPriceMinor:line.unitPriceMinor,amountMinor}));
   }
-  const markupMinor=Math.floor((subtotalMinor*markupBps+5000)/10000);
-  const afterMarkup=subtotalMinor+markupMinor;
-  const discountMinor=Math.floor((afterMarkup*discountBps+5000)/10000);
-  const taxableMinor=afterMarkup-discountMinor;
-  const vatMinor=Math.floor((taxableMinor*vatBps+5000)/10000);
-  const totalMinor=taxableMinor+vatMinor;
-  if(![markupMinor,discountMinor,vatMinor,totalMinor].every(Number.isSafeInteger))return{ok:false,code:"QUOTE_AMOUNT_OVERFLOW"};
+  const roundBps=(amount,bps)=>(BigInt(amount)*BigInt(bps)+5000n)/10000n;
+  const markupBig=roundBps(subtotalMinor,markupBps);
+  const afterMarkupBig=BigInt(subtotalMinor)+markupBig;
+  const discountBig=(afterMarkupBig*BigInt(discountBps)+5000n)/10000n;
+  const taxableBig=afterMarkupBig-discountBig;
+  const vatBig=(taxableBig*BigInt(vatBps)+5000n)/10000n;
+  const totalBig=taxableBig+vatBig;
+  if([markupBig,afterMarkupBig,discountBig,taxableBig,vatBig,totalBig].some(v=>v>BigInt(MAX_MONEY)))return{ok:false,code:"QUOTE_AMOUNT_OVERFLOW"};
+  const markupMinor=Number(markupBig),discountMinor=Number(discountBig),taxableMinor=Number(taxableBig),vatMinor=Number(vatBig),totalMinor=Number(totalBig);
   return {ok:true,quote:Object.freeze({currency:currency.toUpperCase(),lines:Object.freeze(normalized),subtotalMinor,markupBps,markupMinor,discountBps,discountMinor,taxableMinor,vatBps,vatMinor,totalMinor,calculation:"integer-minor-units; quantity in thousandths; half-up rounding",requiresOwnerReview:true,requiresExactCustomerApproval:true})};
 }
 export function validateTradePayment(payment) {
