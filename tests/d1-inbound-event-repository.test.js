@@ -220,3 +220,17 @@ test("unknown outbox listing is a separate reconciliation queue", async () => {
   assert.match(calls[0].sql, /status='UNKNOWN'/);
   assert.equal(calls[0].values[0], 5);
 });
+
+test("definitive pre-send failure is fenced to the current dispatch owner", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markFailed({
+    messageId: "message-1",
+    workerId: "sender-1",
+    fencingToken: 3,
+    failureCode: "OUTBOUND_PAYLOAD_UNREADABLE",
+    failedAt: "2026-12-24T06:00:03Z"
+  }), true);
+  assert.match(calls[0].sql, /status='FAILED'/);
+  assert.match(calls[0].sql, /dispatch_owner=\?/);
+  assert.match(calls[0].sql, /fencing_token=\?/);
+});
