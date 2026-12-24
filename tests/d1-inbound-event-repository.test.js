@@ -2,23 +2,33 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1InboundEventRepository } from "../src/infrastructure/d1-inbound-event-repository.js";
 
-function harness({ changes = 1, success = true } = {}) {
+function harness({ changes = 1, success = true, returned = null } = {}) {
   const calls = [];
   const db = {
     prepare(sql) {
       return {
         sql,
         bind(...values) {
+          const call = { sql, values };
           return {
-            sql,
-            values,
             async run() {
-              calls.push({ sql, values });
+              calls.push(call);
               return { success, meta: { changes } };
+            },
+            async first() {
+              calls.push(call);
+              return returned;
             }
           };
         }
       };
+    },
+    async batch(statements) {
+      const results = statements.map(statement => {
+        calls.push({ sql: statement.sql, values: statement.values });
+        return { success, meta: { changes } };
+      });
+      return results;
     }
   };
   return { repository: createD1InboundEventRepository(db), calls };
@@ -52,20 +62,117 @@ test("does not treat ambiguous D1 results as a successful claim", async () => {
   await assert.rejects(() => repository.claim(event), /claim failed/);
 });
 
-test("marks only an unfinished inbound event completed", async () => {
-  const { repository, calls } = harness();
-  assert.equal(await repository.markCompleted({
-    channel: event.channel,
-    providerEventId: event.providerEventId,
-    outcomeCode: "CLARIFICATION_REQUIRED",
-    completedAt: "2026-12-24T06:00:01.000Z"
-  }), true);
-  assert.match(calls[0].sql, /status IN \('RECEIVED','PROCESSING'\)/);
-});
-
 test("rejects malformed event identity before issuing SQL", async () => {
   const { repository, calls } = harness();
   const result = await repository.claim({ ...event, providerEventId: "" });
   assert.deepEqual(result, { outcome: "rejected", code: "INVALID_INBOUND_EVENT" });
   assert.equal(calls.length, 0);
+});
+
+test("processing lease increments and returns its fencing token atomically", async () => {
+  const row = { event_id: event.eventId, fencing_token: 7, processing_owner: "worker-b" };
+  const { repository, calls } = harness({ returned: row });
+  assert.deepEqual(await repository.claimProcessing({
+    eventId: event.eventId,
+    workerId: "worker-b",
+    now: "2026-12-24T06:00:00Z",
+    leaseExpiresAt: "2026-12-24T06:00:30Z"
+  }), row);
+  assert.match(calls[0].sql, /fencing_token=fencing_token\+1/);
+  assert.match(calls[0].sql, /lease_expires_at<=\?/);
+  assert.match(calls[0].sql, /RETURNING event_id,fencing_token/);
+});
+
+test("expired or invalid processing lease is not acquired", async () => {
+  const { repository, calls } = harness({ returned: null });
+  assert.equal(await repository.claimProcessing({
+    eventId: event.eventId,
+    workerId: "worker-a",
+    now: "2026-12-24T06:00:30Z",
+    leaseExpiresAt: "2026-12-24T06:00:20Z"
+  }), null);
+  assert.equal(calls.length, 0);
+});
+
+test("interpretation persistence is fenced to the current processing owner", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.persistInterpretation({
+    eventId: event.eventId,
+    workerId: "worker-b",
+    fencingToken: 7,
+    resultCiphertext: new Uint8Array([1, 2, 3]),
+    resultHash: "sha256:result"
+  }), true);
+  assert.match(calls[0].sql, /processing_owner=\?/);
+  assert.match(calls[0].sql, /fencing_token=\?/);
+  assert.match(calls[0].sql, /result_ciphertext IS NULL/);
+});
+
+test("outbox records are inserted as one batch before provider dispatch", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.enqueueResponses({
+    eventId: event.eventId,
+    channel: event.channel,
+    recipientIdentityId: event.identityId,
+    createdAt: event.receivedAt,
+    responses: [{
+      messageId: "message-1",
+      idempotencyKey: "event-1:response-0",
+      payloadCiphertext: new Uint8Array([4, 5]),
+      payloadHash: "sha256:payload"
+    }]
+  }), true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /status='RESPONSE_PENDING'/);
+  assert.match(calls[0].sql, /ON CONFLICT\(inbound_event_id,response_index\) DO NOTHING/);
+});
+
+test("dispatch lease is available only for READY messages and returns a fence", async () => {
+  const row = { message_id: "message-1", fencing_token: 3, dispatch_owner: "sender-1" };
+  const { repository, calls } = harness({ returned: row });
+  assert.deepEqual(await repository.claimDispatch({
+    messageId: "message-1",
+    workerId: "sender-1",
+    now: "2026-12-24T06:00:00Z",
+    leaseExpiresAt: "2026-12-24T06:00:30Z"
+  }), row);
+  assert.match(calls[0].sql, /status='READY'/);
+  assert.match(calls[0].sql, /fencing_token=fencing_token\+1/);
+});
+
+test("sent acknowledgement requires the exact dispatch fence", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markSent({
+    messageId: "message-1",
+    workerId: "sender-1",
+    fencingToken: 3,
+    providerMessageId: "provider-message-9",
+    sentAt: "2026-12-24T06:00:02Z"
+  }), true);
+  assert.match(calls[0].sql, /dispatch_owner=\?/);
+  assert.match(calls[0].sql, /fencing_token=\?/);
+});
+
+test("ambiguous send can be marked UNKNOWN but is never reset to READY here", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markUnknown({
+    messageId: "message-1",
+    workerId: "sender-1",
+    fencingToken: 3,
+    updatedAt: "2026-12-24T06:00:03Z"
+  }), true);
+  assert.match(calls[0].sql, /status='UNKNOWN'/);
+  assert.doesNotMatch(calls[0].sql, /status='READY'/);
+});
+
+test("inbound completion waits until every outbox message is SENT", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markCompleted({
+    eventId: event.eventId,
+    outcomeCode: "REPLY_DELIVERED",
+    completedAt: "2026-12-24T06:00:05Z"
+  }), true);
+  assert.match(calls[0].sql, /NOT EXISTS/);
+  assert.match(calls[0].sql, /status<>'SENT'/);
+  assert.match(calls[0].sql, /status='RESPONSE_PENDING'/);
 });
