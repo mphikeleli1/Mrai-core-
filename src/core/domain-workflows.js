@@ -114,6 +114,17 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!id(boqId)||!id(jobRef)||!list(lines,500)||!lines.length||lines.some(x=>!x||!validText(x.description,240)||!validText(x.unit,32)||!Number.isSafeInteger(x.quantityMilli)||x.quantityMilli<=0||!Number.isSafeInteger(x.unitPriceMinor)||x.unitPriceMinor<0)||!list(sourceRefs,100)||sourceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_BOQ_INVALID"};
     return save(actorId,eventId,"trades","trade-boq",boqId,expectedVersion,{schema:"trade-boq:v1",jobRef,lines:lines.map(x=>({...x})),sourceRefs,preparedAt:clock(),status:"DRAFT"});
    },
+   async saveProcurementDraft({actorId,eventId,procurementId,expectedVersion=0,jobRef,boqRef,ownerConfirmed}){
+    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+    if(!id(procurementId)||!id(jobRef)||!id(boqRef))return{ok:false,code:"PROCUREMENT_DRAFT_INVALID"};
+    const job=await get(actorId,"trades","trade-job",jobRef);if(!job.ok)return job;
+    const boq=await get(actorId,"trades","trade-boq",boqRef);if(!boq.ok)return boq;
+    if(boq.record.jobRef!==jobRef||!Array.isArray(boq.record.lines)||!boq.record.lines.length)return{ok:false,code:"PROCUREMENT_BOQ_JOB_MISMATCH"};
+    const materials=boq.record.lines.filter(line=>line.category==="material").map(line=>({description:line.description,unit:line.unit,quantityMilli:line.quantityMilli,sourceUnitPriceMinor:line.unitPriceMinor}));
+    if(!materials.length)return{ok:false,code:"PROCUREMENT_MATERIALS_NOT_FOUND"};
+    const record={schema:"trade-procurement:v1",jobRef,boqRef,materials,supplier:"NOT_SELECTED",currentSupplierPricing:"NOT_SOURCED",availability:"NOT_CHECKED",purchaseApproval:"NOT_REQUESTED",status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED"};
+    return save(actorId,eventId,"trades","trade-procurement",procurementId,expectedVersion,record);
+   },
    async saveScheduleProposal({actorId,eventId,workOrderId,expectedVersion=0,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false,ownerConfirmed}){
     if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
     if(!id(workOrderId)||!id(jobRef)||(!id(assignedWorkerRef)&&!id(assignedTeamRef))||!validText(proposedStartAt,50)||!validText(proposedEndAt,50))return{ok:false,code:"SCHEDULE_PROPOSAL_INVALID"};
