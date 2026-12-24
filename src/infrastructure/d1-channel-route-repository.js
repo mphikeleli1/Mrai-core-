@@ -63,3 +63,17 @@ export function createEncryptedWhatsAppRouteProvisioner({routeRepository,identit
   return saved?.outcome==="duplicate"?{outcome:"already_provisioned"}:{outcome:"provisioned"};
  }});
 }
+
+/** Internal, actor-bound route revocation port. Identity revocation also blocks route resolution at query time. */
+export function createEncryptedWhatsAppRouteRevoker({routeRepository,identityRepository,providerAccountId,audit,clock}){
+ if(typeof routeRepository?.revokeRoute!=="function"||typeof identityRepository?.findActiveIdentity!=="function"||!valid(providerAccountId)||typeof audit?.record!=="function"||typeof clock?.now!=="function")throw new TypeError("Verified route revocation dependencies are required");
+ return Object.freeze({async revoke({identityId,actorId,revocationEventId}){
+  if(!valid(identityId)||!valid(actorId)||!valid(revocationEventId,512))return {outcome:"rejected",code:"INVALID_ROUTE_REVOCATION"};
+  const identity=await identityRepository.findActiveIdentityById?.({identityId});
+  if(!identity||identity.identityId!==identityId||identity.actorId!==actorId)return {outcome:"rejected",code:"IDENTITY_ROUTE_MISMATCH"};
+  const revokedAt=clock.now();
+  await audit.record({kind:"WHATSAPP_ROUTE_REVOCATION_AUTHORIZED",eventId:revocationEventId,actorId,identityId,eventType:"identity_route"});
+  const revoked=await routeRepository.revokeRoute({identityId,channel:"whatsapp",providerAccountId,revokedAt});
+  return {outcome:revoked?"revoked":"already_inactive"};
+ }});
+}
