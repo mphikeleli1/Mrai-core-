@@ -63,3 +63,11 @@ The Core now includes an owner-scoped Vault service and D1 metadata repository. 
 This is a storage service foundation, not a finished WhatsApp document-intake journey. There is not yet a media webhook/download adapter, authenticated upload endpoint, malware scanning service, or student-facing Vault consent grant journey. The current Green API webhook still accepts text only. Do not enable or describe document uploads as available until those paths and end-to-end tests are implemented. A matching file signature and hash prove format consistency and integrity, not that a document is authentic or safe; evidence remains `CONTENT_HASHED_NOT_REVIEWED` / `NOT_VERIFIED` until a separate review process completes.
 
 Vault configuration is optional and does not change Worker ingress readiness. If the bucket or Vault key is absent, NSFAS evidence linking remains fail-closed because no verifier is composed. No bucket, key, D1 migration or production binding is created by this code.
+
+## Vault consent and upload replay protection
+
+Vault uses the existing task-bound Core consent grant for the domain action. NSFAS evidence uploads reuse the student's existing `nsfas:appeal:prepare` grant; reading linked evidence reuses `nsfas:case:read`. This does not create a second NSFAS consent journey. Every Vault operation still verifies the exact owner, task, consent ID, scope and purpose hash.
+
+Uploads reserve the owner/event pair in `vault_upload_events` before writing the encrypted object. Repeating the same event and same file returns the original Vault reference. Reusing that event for different file content is rejected. A pending reservation can be retried safely; incomplete reservations remain unavailable to normal reads until the encrypted object and metadata record are both stored.
+
+The new `vault_upload_events` table is part of `schema/core.sql`. It has not been applied to any Cloudflare database. Uploads remain disabled until the schema is provisioned in an approved environment and the remaining document-safety and WhatsApp intake controls are complete.
