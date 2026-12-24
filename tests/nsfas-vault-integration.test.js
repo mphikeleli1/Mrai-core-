@@ -39,7 +39,7 @@ function setup(){
   async put(v){if(vaultRows.has(v.itemId))return false;vaultRows.set(v.itemId,{...v,deletedAt:null});return true;},
   async softDelete({itemId,ownerActorId,deletedAt}){const r=vaultRows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}
  };
- const vault=createVaultService({bucket,repository:vaultRepository,consentRepository,keyHex,clock:()=>now,randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()});
+ const vault=createVaultService({bucket,repository:vaultRepository,consentRepository,malwareScanner:{async scan(){return{outcome:"clean",engine:"test-scanner",signatureVersion:"test-v1",scannedAt:now};}},keyHex,clock:()=>now,randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()});
  const workRecordService=createEncryptedWorkRecordService({repository:workRepository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  const nsfas=createNsfasCaseService({workRecordService,vaultReferenceVerifier:args=>vault.verifyReference(args),clock:()=>now});
  return{vault,nsfas,objects};
