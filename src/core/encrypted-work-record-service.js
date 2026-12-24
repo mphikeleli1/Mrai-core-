@@ -23,7 +23,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
   },
   async list({actorId,domain}){
    if(!valid(actorId)||!TYPES[domain])return{ok:false,code:"WORK_RECORD_DOMAIN_INVALID"};
-   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
+   if(!await allowedRead(actorId,domain))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
    const rows=await repository.list({ownerActorId:actorId,domain});
    const records=[];
    for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
