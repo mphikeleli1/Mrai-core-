@@ -599,3 +599,13 @@ test("after appeal permission, Core asks for the requested outcome instead of as
  assert.match(calls.sealed.at(-1).body,/What would you like NSFAS to do after reviewing your case/);
  assert.equal(requests.length,0);
 });
+
+test("declining appeal preparation keeps the already-saved NSFAS case and makes no submission",async()=>{
+ const hash="sha256:"+"a".repeat(64);
+ const consentService={async decide(){return{outcome:"denied",consentId:"consent:appeal-1",taskId:"task-evt-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const {core,calls}=harness({requestContext:nsfasContext,consentService});
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:deny:appeal-request",stanzaId:"appeal-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_appeal_preparation_declined");
+ assert.match(calls.sealed.at(-1).body,/case remains saved privately/);
+ assert.match(calls.sealed.at(-1).body,/Nothing has been submitted/);
+});
