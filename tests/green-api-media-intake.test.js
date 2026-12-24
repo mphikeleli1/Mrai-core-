@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createGreenApiMediaIntakeService} from "../src/providers/green-api-media-intake.js";
 
-const purposeHash="sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
+const purposeHash="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const pdf=new TextEncoder().encode("%PDF-1.7\nfile");
 function harness({grant=true,fetchImpl}={}){
  const calls=[];
@@ -14,7 +14,7 @@ function harness({grant=true,fetchImpl}={}){
  });
  return{service,calls};
 }
-const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
+const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,consentId:"consent-1",nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
 
 test("checks exact task consent before downloading and stores through shared Vault",async()=>{
  const h=harness();const result=await h.service.ingest(input);
@@ -45,6 +45,7 @@ test("fails closed on download errors and invalid request metadata",async()=>{
  assert.equal((await offline.service.ingest(input)).code,"MEDIA_DOWNLOAD_UNAVAILABLE");
  const h=harness();assert.equal((await h.service.ingest({...input,scope:"vault:write"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
  assert.equal((await h.service.ingest({...input,purposeHash:"sha256:"+"a".repeat(64)})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ const mismatchedGrant=harness({grant:true});mismatchedGrant.service= createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"different-consent"};}},vaultService:{async upload(){throw new Error("must not upload");}},nsfasCaseService:{async addEvidenceReference(){throw new Error("must not link");}},fetchImpl:async()=>{throw new Error("must not download");}});assert.equal((await mismatchedGrant.service.ingest(input)).code,"MEDIA_EXACT_TASK_CONSENT_REQUIRED");
  assert.equal((await h.service.ingest({...input,nsfasEvidence:{...input.nsfasEvidence,ownerConfirmed:false}})).code,"MEDIA_INTAKE_REQUEST_INVALID");
  const failedLink=createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"consent-1"};}},vaultService:{async upload(){return{ok:true,itemRef:"vault:1"};}},nsfasCaseService:{async addEvidenceReference(){return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};}},fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}})});
  const pending=await failedLink.ingest(input);assert.equal(pending.code,"MEDIA_EVIDENCE_LINK_PENDING");assert.equal(pending.itemRef,"vault:1");
