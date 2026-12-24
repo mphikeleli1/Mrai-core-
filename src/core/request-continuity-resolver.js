@@ -15,7 +15,7 @@ export function createRequestContinuityResolver(){
     resolve({actorId,proposal,candidates}){
       if(!validId(actorId)||!proposal||typeof proposal!=="object"||Array.isArray(proposal)||!Array.isArray(candidates))return clarify("REQUEST_CONTEXT_INVALID");
       const safeCandidates=candidates.slice(0,MAX_CANDIDATES);
-      if(safeCandidates.some(task=>!task||task.ownerActorId!==actorId||!validId(task.taskId)||!RESUMABLE_STATUSES.has(task.status)))return clarify("REQUEST_CONTEXT_UNTRUSTED");
+      if(safeCandidates.some(task=>!task||task.ownerActorId!==actorId||!validId(task.taskId)||!validId(task.threadId)||!RESUMABLE_STATUSES.has(task.status)))return clarify("REQUEST_CONTEXT_UNTRUSTED");
       if(proposal.requestDisposition==="new")return Object.freeze({outcome:"new_request",task:null,sideEffects:false});
       if(proposal.requestDisposition==="continue"){
         if(!validId(proposal.taskId))return clarify("REQUEST_CONTINUATION_UNSPECIFIED");
