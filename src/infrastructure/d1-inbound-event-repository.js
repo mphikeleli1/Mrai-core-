@@ -103,7 +103,7 @@ export function createD1InboundEventRepository(db) {
         seen.add(response.idempotencyKey);
         statements.push(statement(db,
           "INSERT INTO outbound_messages (message_id,inbound_event_id,response_index,channel,recipient_identity_id,payload_ciphertext,payload_hash,idempotency_key,status,created_at,updated_at) " +
-          "SELECT ?,?,?,?,?,?,?,?,'READY',?,? FROM inbound_events WHERE event_id=? AND status='RESPONSE_PENDING' " +
+          "SELECT ?,?,?,?,?,?,?,?,'READY',?,? FROM inbound_events WHERE event_id=? AND status='RESPONSE_PENDING' AND channel=? AND identity_id=? " +
           "ON CONFLICT(inbound_event_id,response_index) DO NOTHING",
           [response.messageId, eventId, i, channel, recipientIdentityId, response.payloadCiphertext,
             response.payloadHash, response.idempotencyKey, createdAt, createdAt, eventId]
@@ -124,13 +124,15 @@ export function createD1InboundEventRepository(db) {
         }
         const response = responses[i];
         const stored = await statement(db,
-          "SELECT o.message_id,o.idempotency_key,o.payload_hash,e.status AS event_status " +
+          "SELECT o.message_id,o.channel,o.recipient_identity_id,o.idempotency_key,o.payload_hash,e.status AS event_status " +
           "FROM outbound_messages o JOIN inbound_events e ON e.event_id=o.inbound_event_id " +
           "WHERE o.inbound_event_id=? AND o.response_index=?",
           [eventId, i]
         ).first();
         if (!stored || stored.event_status !== "RESPONSE_PENDING" ||
             stored.message_id !== response.messageId ||
+            stored.channel !== channel ||
+            stored.recipient_identity_id !== recipientIdentityId ||
             stored.idempotency_key !== response.idempotencyKey ||
             stored.payload_hash !== response.payloadHash) return false;
       }
