@@ -17,12 +17,6 @@ export function createD1TaskRepository(db){
       if(!row)return null;
       return {taskId:row.task_id,ownerActorId:row.owner_actor_id,capabilityRef:row.capability_ref,correlationId:row.correlation_id,status:row.status,version:row.version,createdAt:row.created_at,updatedAt:row.updated_at};
     },
-    async listResumableTasks({ownerActorId,limit=10}){
-      if(typeof ownerActorId!=="string"||!ownerActorId.trim()||!Number.isSafeInteger(limit)||limit<1||limit>10)throw new TypeError("Invalid owner-scoped task query");
-      const result=await db.prepare("SELECT task_id,owner_actor_id,capability_ref,correlation_id,status,version,created_at,updated_at FROM tasks WHERE owner_actor_id=? AND status IN ('NEEDS_INPUT','UNDERSTANDING','PREPARING') ORDER BY updated_at DESC,task_id LIMIT ?").bind(ownerActorId,limit).all();
-      if(result?.success===false||!Array.isArray(result?.results))throw new Error("D1 resumable task query failed or was ambiguous");
-      return result.results.map(row=>({taskId:row.task_id,ownerActorId:row.owner_actor_id,capabilityRef:row.capability_ref,correlationId:row.correlation_id,status:row.status,version:row.version,createdAt:row.created_at,updatedAt:row.updated_at}));
-    },
     async createTask(task,event){
       const results=await db.batch([
         statement(db,"INSERT INTO tasks (task_id,owner_actor_id,capability_ref,correlation_id,status,version,created_at,updated_at,last_event_id) VALUES (?,?,?,?,?,?,?,?,?)",[task.taskId,task.ownerActorId,task.capabilityRef,task.correlationId,task.status,task.version,task.createdAt,task.updatedAt,event.eventId]),
