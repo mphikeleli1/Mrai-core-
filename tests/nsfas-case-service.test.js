@@ -40,7 +40,9 @@ test("appeal draft requires case-linked evidence and remains an unsubmitted draf
  const h=setup();await h.service.saveCase(caseInput);
  await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review of the academic result recorded in my funding outcome.",requestedOutcome:"Please reassess my eligibility using the attached official academic record.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
- assert.deepEqual(result,{ok:true,version:1});
+ assert.equal(result.ok,true);
+ assert.equal(result.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
+ assert.equal(result.submissionStatus,"NOT_SUBMITTED");
  const list=await h.service.listCases({actorId:"student-1"});
  const draft=list.records.find(x=>x.recordType==="nsfas-appeal-draft").record;
  assert.equal(draft.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
@@ -91,7 +93,10 @@ test("evidence checker reports required documents and does not claim a Vault fil
 test("draft can be prepared with a visible missing-evidence checklist without claiming readiness",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-missing",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
- assert.deepEqual(result,{ok:true,version:1});
+ assert.equal(result.ok,true);
+ assert.equal(result.status,"DRAFT_NEEDS_EVIDENCE");
+ assert.deepEqual(result.missingEvidence,["official-institutional-academic-record"]);
+ assert.equal(result.submissionStatus,"NOT_SUBMITTED");
  const draft=(await h.service.listCases({actorId:"student-1"})).records.find(x=>x.recordId==="draft-missing").record;
  assert.equal(draft.status,"DRAFT_NEEDS_EVIDENCE");
  assert.deepEqual(draft.missingEvidence,["official-institutional-academic-record"]);
