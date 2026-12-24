@@ -119,3 +119,17 @@ Trades OS roles:
 - Quality — inspections, completion evidence and customer acceptance.
 
 The first implementation is deliberately read-only: agents inspect owner-scoped records, cite record/version references, and return findings and next steps. Research requires an explicit jurisdiction and only uses the shared knowledge service's verified results. Missing integrations or information must be reported as missing; an agent must not fabricate prices, suppliers, availability, dates, compliance rules or completion. Draft creation, external communication, scheduling, ordering, invoicing and other mutations remain behind existing Core permissions, exact approvals and execution controls. Every agent run is attributable to the owner and reports whether it had side effects.
+
+
+### First working preparation abilities
+
+The specialist-agent service now supports:
+- Professional reporting: prepare an evidence-linked practice report and save it as a draft only after explicit owner confirmation.
+- Professional coordination: prepare scoped work-item drafts with owners, acceptance criteria and dependencies; persist only after owner confirmation and shared workflow validation.
+- Trade estimating: calculate quote previews deterministically; save owner-confirmed quotes as drafts for review, never issue them automatically.
+- Trade BOQ: validate and prepare itemised quantities; save only after owner confirmation.
+- Procurement: prepare a material request from a job-linked BOQ; supplier, live price and availability remain explicitly unknown until verified. Saving a request never places an order.
+- Scheduling: prepare and save a proposed work order for an approved job; calendar availability and customer confirmation remain unchecked. Saving a proposal never books a slot or notifies anyone.
+- Invoicing: prepare an invoice draft from an exact approved quote; it remains unissued and requires owner review and a separate issue approval.
+
+These are preparation capabilities, not connected external execution. Calendar, supplier catalogue, purchase-order, customer messaging and accounting-provider integrations must be independently configured and verified before any agent can claim those operations are available. Every draft write passes through the existing owner-scoped encrypted record service and requires explicit owner confirmation. External actions remain under Core consent, exact approval, provider readiness and outcome verification.
