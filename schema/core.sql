@@ -116,14 +116,16 @@ CREATE TABLE tasks (
   capability_ref TEXT NOT NULL,
   correlation_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN (
-    'RECEIVED','UNDERSTANDING','NEEDS_INPUT','PREPARING',
+    'RECEIVED','UNDERSTANDING','NEEDS_INPUT','PREPARING','PAUSED',
     'AWAITING_APPROVAL','APPROVED','EXECUTING','VERIFYING',
     'SUCCEEDED','CANCELLED','REJECTED','FAILED','UNKNOWN'
   )),
   version INTEGER NOT NULL CHECK (version >= 0),
+  paused_from_status TEXT CHECK (paused_from_status IS NULL OR paused_from_status IN ('NEEDS_INPUT','UNDERSTANDING','PREPARING')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   last_event_id TEXT NOT NULL,
+  CHECK ((status = 'PAUSED' AND paused_from_status IS NOT NULL) OR (status <> 'PAUSED' AND paused_from_status IS NULL)),
   FOREIGN KEY (thread_id, owner_actor_id) REFERENCES request_threads(thread_id, owner_actor_id)
 );
 
