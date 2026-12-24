@@ -23,6 +23,19 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   }
   return Object.freeze(tasks);
  }
+ async function contextForTask(actorId,taskId){
+  if(!validText(actorId)||!validText(taskId))return null;
+  const row=await contextRepository.getByTask({ownerActorId:actorId,taskId});
+  if(!row)return null;
+  if(row.ownerActorId!==actorId||!validText(row.threadId))throw new Error("Request task ownership or identity mismatch");
+  let goalSummary=null,entities=[],domainRef=null;
+  if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
+   const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1:"+row.contextVersion});
+   if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
+   goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=opened.domainRef==="nsfas.student-funding-support"?opened.domainRef:null;
+  }
+  return Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,entities:Object.freeze(entities)});
+ }
  async function createIntakeTask(actorId,eventId,needsInput){
   const created=await taskService.create({actorId,capabilityRef:CORE_INTAKE_CAPABILITY_REF,correlationId:eventId});
   if(!created||!["created","existing"].includes(created.outcome)||!created.task||!validText(created.task.threadId))return Object.freeze({outcome:"rejected",code:created?.code??"INTAKE_TASK_UNAVAILABLE"});
@@ -33,6 +46,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
  }
  return Object.freeze({
   contextFor,
+  contextForTask,
   async coordinate({actorId,eventId,outcome,requestDisposition,taskId,pauseTaskId}){
    const candidates=await contextFor(actorId);
    if(pauseTaskId&&requestDisposition!=="new")return Object.freeze({outcome:"rejected",code:"INVALID_COMPOUND_TASK_SWITCH"});
