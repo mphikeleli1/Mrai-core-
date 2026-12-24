@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createOutboundDispatcher } from "../src/core/outbound-dispatcher.js";
 
 function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, sendResult = {
-  outcome: "accepted", providerMessageId: "provider-msg-1"
+  outcome: "accepted", providerMessageId: "provider-msg-1", providerAccountId: "instance-1"
 }, sendError = false } = {}) {
   const calls = { ready: 0, claims: [], sent: [], failed: [], unknown: [], released: [], sends: [], opened: [], completed: [] };
   const inboundEvents = {
