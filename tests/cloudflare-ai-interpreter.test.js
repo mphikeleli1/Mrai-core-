@@ -7,3 +7,12 @@ test("accepts JSON fenced model output but strips invalid entity data",async()=>
 test("rejects malformed, invented-confidence and unsupported output",async()=>{const {interpreter}=harness("I think you need a visa");await assert.rejects(()=>interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"}));});
 test("rejects invalid channel and modality before model invocation",async()=>{const {interpreter,calls}=harness("{}");await assert.rejects(()=>interpreter.interpret({content:"hello",modality:"audio",channel:"whatsapp"}));assert.equal(calls.length,0);});
 test("requires an explicit model and AI binding",()=>{assert.throws(()=>createCloudflareAiInterpreter({ai:null,model:"model"}));assert.throws(()=>createCloudflareAiInterpreter({ai:{run(){}},model:""}));});
+
+test("supplies only the bounded decrypted owner task summaries to the model",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Continue the visa application",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"continue",taskId:"task-1"}));
+ await interpreter.interpret({content:"Here is my passport number",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-1",status:"NEEDS_INPUT",goalSummary:"Prepare my visa application",entities:[]}]});
+ const prompt=calls[0].input.messages[0].content;
+ assert.match(prompt,/Prepare my visa application/);
+ assert.match(prompt,/decrypted goalSummary/);
+ assert.doesNotMatch(prompt,/passport number/);
+});
