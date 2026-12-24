@@ -10,7 +10,7 @@ function harness({active=true,snapshotOverrides={},adapterResult={outcome:"verif
  const consentRepository={async getActiveGrant(v){calls.push(["consent",v]);return active?{consentId:"consent-1",version:2}:null;}};
  const artifactSealer={async open(v,context){calls.push(["open",context]);return snapshot;}};
  const adapters=adapterPresent?{"official.portal":{async execute(v){calls.push(["execute",v]);if(adapterResult instanceof Error)throw adapterResult;return adapterResult;}}}:{};
- const service=createExecutionService({repository,consentRepository,artifactSealer,adapters,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:({kind})=>kind+":"+(++id)}});
+ const service=createExecutionService({repository,consentRepository,artifactSealer,capabilityRegistry:{isExecutableAction:()=>true},adapters,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:({kind})=>kind+":"+(++id)}});
  return{service,calls};
 }
 test("does not claim an action when its provider adapter is not configured",async()=>{const{service,calls}=harness({adapterPresent:false});const r=await service.dispatchBatch({workerId:"worker-1"});assert.equal(r.notConfigured,1);assert.equal(calls.some(x=>x[0]==="claim"),false);});
