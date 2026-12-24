@@ -1,6 +1,6 @@
 # Independent Core persistence schema and D1 task adapter
 
-`schema/core.sql` defines a new, independent Core schema. It does not reuse production table names or legacy migration numbering.
+`schema/core.sql` defines the Core persistence schema using opaque identifiers and explicit ownership boundaries.
 
 ## Data boundaries
 
