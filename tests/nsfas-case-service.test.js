@@ -16,7 +16,7 @@ function setup(grants=["nsfas:case:read","nsfas:case:write"]){
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
 }
-const caseInput={actorId:"student-1",eventId:"event-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,ownerConfirmed:true};
+const caseInput={actorId:"student-1",eventId:"event-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:"2026-12-20T10:00:00.000Z",outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,ownerConfirmed:true};
 
 test("NSFAS case is encrypted, consent-gated and owner-confirmed",async()=>{
  const h=setup();
@@ -51,4 +51,12 @@ test("appeal draft rejects evidence references not linked to the student's case"
  const h=setup();await h.service.saveCase(caseInput);
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["missing-evidence"],ownerConfirmed:true});
  assert.equal(result.code,"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED");
+});
+
+test("appeal draft does not treat an unconfirmed notice date as the received date",async()=>{
+ const h=setup();const {outcomeReceivedAt,...withoutReceivedDate}=caseInput;await h.service.saveCase(withoutReceivedDate);
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true});
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:["evidence-1"],ownerConfirmed:true});
+ assert.equal(result.code,"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED");
+ assert.equal(result.assessment.route,"CONFIRM_OUTCOME_DATE");
 });
