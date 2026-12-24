@@ -46,7 +46,9 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    }
    const resolved=continuityResolver.resolve({actorId,proposal:{requestDisposition,taskId},candidates});
    if(resolved.outcome==="pause_request"){
-    const task=resolved.task,r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PAUSED"});
+    const task=resolved.task;
+    if(task.status==="PAUSED")return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"pause"});
+    const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PAUSED"});
     if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_PAUSE_FAILED"});
     return Object.freeze({outcome:"recorded",taskId:r.task.taskId,threadId:r.task.threadId,taskStatus:r.task.status,requestDisposition:"pause"});
    }
