@@ -416,7 +416,7 @@ export function createCore({
                 if (draft?.ok) {
                   const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
                   const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
-                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\\n\\nPlease check that every detail is accurate before using it."];
+                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
                 } else {
                   directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
                 }
