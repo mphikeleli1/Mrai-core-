@@ -51,7 +51,7 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
    const expectedSha256=await digest(bytes);
    let scan;try{scan=await malwareScanner.scan({bytes:bytes.slice(),contentType,fileName});}catch{return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};}
    if(scan?.outcome==="infected")return{ok:false,code:"VAULT_MALWARE_DETECTED"};
-   if(!scan||scan.outcome!=="clean"||!valid(scan.engine)||!valid(scan.signatureVersion)||!valid(scan.scannedAt)||Number.isNaN(Date.parse(scan.scannedAt))||scan.sha256!==expectedSha256)return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};
+   if(!scan||scan.outcome!=="clean"||!valid(scan.engine)||!valid(scan.signatureVersion)||!valid(scan.scannedAt)||Number.isNaN(Date.parse(scan.scannedAt))||!valid(scan.signatureUpdatedAt)||Number.isNaN(Date.parse(scan.signatureUpdatedAt))||Date.parse(clock())-Date.parse(scan.signatureUpdatedAt)<-5*60*1000||Date.parse(clock())-Date.parse(scan.signatureUpdatedAt)>48*60*60*1000||scan.sha256!==expectedSha256)return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};
    const safeFileName=fileName.replace(/[\/\\\\\x00-\x1F]/g,"_");
    const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:expectedSha256};
    const fingerprint=new TextEncoder().encode(JSON.stringify(metadata));
