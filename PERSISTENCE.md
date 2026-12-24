@@ -24,11 +24,11 @@
 2. Claim the provider event using the unique channel/provider-event key. A duplicate returns its durable state; it does not trigger a second interpretation.
 3. Acquire or renew processing only with a lease and a strictly newer fencing token after expiry. Every finalisation checks the current owner and token.
 4. Persist the encrypted interpretation result before preparing a reply. This prevents replay from invoking the interpreter again.
-5. Insert every outbound response into the outbox before dispatch. Unique event/response-index and idempotency constraints prevent duplicate response records.
+5. Insert every outbound response into the outbox before dispatch. Unique event/response-index and idempotency constraints prevent duplicate response records. Response IDs and idempotency keys must be deterministic from the inbound event ID and response index; replay must reproduce the same payload hash. The artifact-sealing port must use authenticated encryption and bind ciphertext to its owner, event/message ID and purpose.
 6. Mark a response SENT only with authoritative provider acknowledgement. Timeout, crash or ambiguous acknowledgement becomes UNKNOWN and must be reconciled before any retry.
 7. Mark the inbound event COMPLETED only after its required response records reach a terminal, verified state. A crash at any intermediate point leaves recoverable durable work.
 
-The schema and D1 adapter now define provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence, batched outbox insertion, fenced dispatch claims, SENT/UNKNOWN recording, expiry of abandoned dispatch leases into UNKNOWN, and completion only after all outbox messages are SENT. These methods are not wired into Core ingress or a provider dispatcher. An UNKNOWN send still requires an authoritative provider reconciliation service before any retry. Do not treat repository methods as operational end-to-end recovery.
+The schema, D1 adapter and Core ingress now use provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence and batched outbox insertion. The repository also provides fenced dispatch claims, SENT/UNKNOWN recording, expiry of abandoned dispatch leases into UNKNOWN, bounded READY/UNKNOWN queues and completion only after all outbox messages are SENT. Core does not send provider messages. An UNKNOWN send still requires an authoritative provider reconciliation service before any retry. Do not treat the inbox/outbox flow as operational end-to-end delivery.
 
 ## D1 task repository
 
