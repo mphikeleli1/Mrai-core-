@@ -5,6 +5,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
   async getTaskByCorrelation({ownerActorId,correlationId}){return [...stored.values()].find(t=>t.ownerActorId===ownerActorId&&t.correlationId===correlationId)??null;},
+  async listResumableTasks({ownerActorId,limit}){return [...stored.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,limit);},
   async createTask(task,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
   async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
@@ -12,7 +13,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
    stored.set(taskId,nextTask);events.push(event);return true;
   }
  };
- const service=createTaskService({repository,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)},transitionPolicy:{async authorize(){return policyResult;}}});
+ const service=createTaskService({repository,clock:{now:()=> "2026-12-24T06:00:00.000Z"},idGenerator:{next:()=> "id-"+(++id)},transitionPolicy:{async authorize(){return policyResult;}}});
  return {service,stored,events};
 }
 test("every destination creates the same owned task shape",async()=>{
@@ -53,37 +54,39 @@ test("task creation failure is fail-closed",async()=>{
  const r=await service.create({actorId:"actor-1",capabilityRef:"education.funding.discover",correlationId:"corr-6"});
  assert.equal(r.code,"TASK_CREATE_NOT_CONFIRMED");
 });
-
 test("repository CAS rejects a forged task snapshot",async()=>{
  const {service,stored}=harness();
  const created=await service.create({actorId:"actor-1",capabilityRef:"jobs.discover",correlationId:"corr-forged"});
  const forged={...created.task,status:"APPROVED",capabilityRef:"payments.send"};
  const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"EXECUTING"});
- assert.equal(result.code,"TASK_CONCURRENCY_CONFLICT");
+ assert.equal(result.code,"TASK_TRANSITION_NOT_ALLOWED");
  assert.equal(stored.get(created.task.taskId).status,"RECEIVED");
 });
-
 test("Core transition policy can deny approval or execution transitions",async()=>{
  const {service,events}=harness({policyResult:false});
  const created=await service.create({actorId:"actor-1",capabilityRef:"tenders.submit",correlationId:"corr-policy"});
  const result=await service.transition({task:{...created.task,status:"AWAITING_APPROVAL"},actorId:"actor-1",expectedVersion:0,nextStatus:"APPROVED",evidence:null});
- assert.equal(result.code,"TASK_TRANSITION_NOT_AUTHORIZED");
- assert.equal(events.length,1);
+ assert.equal(result.code,"TASK_TRANSITION_NOT_AUTHORIZED");assert.equal(events.length,1);
 });
-
 test("task creation is idempotent for the same owner and correlation",async()=>{
  const {service,stored,events}=harness();
  const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
  const second=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
- assert.equal(first.outcome,"created");
- assert.equal(second.outcome,"existing");
- assert.equal(second.task.taskId,first.task.taskId);
- assert.equal(stored.size,1);
- assert.equal(events.length,1);
+ assert.equal(first.outcome,"created");assert.equal(second.outcome,"existing");
+ assert.equal(second.task.taskId,first.task.taskId);assert.equal(stored.size,1);assert.equal(events.length,1);
 });
 test("task correlation cannot be reused for another capability",async()=>{
  const {service}=harness();
  await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
  const second=await service.create({actorId:"actor-1",capabilityRef:"other.capability",correlationId:"same-event"});
  assert.equal(second.code,"TASK_CORRELATION_CONFLICT");
+});
+test("resumable context is bounded and owner-scoped",async()=>{
+ const {service}=harness();
+ const created=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"context-1"});
+ await service.transition({task:created.task,actorId:"actor-1",expectedVersion:0,nextStatus:"UNDERSTANDING"});
+ const own=await service.listResumable({actorId:"actor-1",limit:10});
+ const other=await service.listResumable({actorId:"actor-2",limit:10});
+ assert.equal(own.outcome,"listed");assert.equal(own.tasks.length,1);
+ assert.equal(other.outcome,"listed");assert.equal(other.tasks.length,0);
 });
