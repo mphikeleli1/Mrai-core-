@@ -28,8 +28,8 @@ export function createExecutionService({repository,consentRepository,artifactSea
     if(!item||!valid(item.intent_id)||!valid(item.provider_ref))continue;
     const adapter=adapterMap.get(item.provider_ref);
     if(!adapter){counts.notConfigured++;continue;}
-    const now=clock.now();let eventId,resultEventId,evidenceId,lease;
-    try{eventId=idGenerator.next({kind:"execution_claim",intentId:item.intent_id});resultEventId=idGenerator.next({kind:"execution_result",intentId:item.intent_id});evidenceId=idGenerator.next({kind:"provider_evidence",intentId:item.intent_id});}catch{continue;}
+    const now=clock.now();let eventId,resultEventId,completionEventId,evidenceId,lease;
+    try{eventId=idGenerator.next({kind:"execution_claim",intentId:item.intent_id});resultEventId=idGenerator.next({kind:"execution_result",intentId:item.intent_id});completionEventId=idGenerator.next({kind:"execution_success",intentId:item.intent_id});evidenceId=idGenerator.next({kind:"provider_evidence",intentId:item.intent_id});}catch{continue;}
     try{lease=await repository.claim({intentId:item.intent_id,workerId,now,leaseExpiresAt:new Date(Date.parse(now)+30000).toISOString(),eventId});}catch{continue;}
     if(!lease)continue;
     counts.claimed++;
@@ -50,7 +50,7 @@ export function createExecutionService({repository,consentRepository,artifactSea
      outcome="VERIFIED";evidence={evidenceId,evidenceType:result.evidenceType,evidenceHash:result.evidenceHash,evidenceRef:result.evidenceRef};
     }else if(result?.outcome==="failed"&&result.definitive===true){outcome="FAILED";}
     let saved=false;
-    try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome,now:clock.now(),eventId:resultEventId,evidence});}catch{}
+    try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome,now:clock.now(),eventId:resultEventId,completionEventId,evidence});}catch{}
     if(!saved){counts.leaseLost++;continue;}
     if(outcome==="VERIFIED")counts.verified++;else if(outcome==="FAILED")counts.failed++;else counts.unknown++;
    }
