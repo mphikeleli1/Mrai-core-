@@ -18,7 +18,9 @@ export function createWhatsAppStatusWebhookHandler({
   verifySignature,
   deliveryEvidence,
   clock,
-  hash = sha256
+  hash = sha256,
+  expectedWabaId,
+  expectedPhoneNumberId
 }) {
   if (!verifySignature || typeof verifySignature.verify !== "function") {
     throw new TypeError("verifySignature.verify is required");
@@ -27,6 +29,9 @@ export function createWhatsAppStatusWebhookHandler({
     throw new TypeError("deliveryEvidence.record is required");
   }
   if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
+  if (!valid(expectedWabaId) || !valid(expectedPhoneNumberId)) {
+    throw new TypeError("Expected WhatsApp Business Account and phone number IDs are required");
+  }
   if (typeof hash !== "function") throw new TypeError("hash function is required");
 
   return Object.freeze({
@@ -58,7 +63,10 @@ export function createWhatsAppStatusWebhookHandler({
       for (const entry of payload.entry) {
         if (!Array.isArray(entry?.changes)) continue;
         for (const change of entry.changes) {
-          if (change?.field !== "messages" || !Array.isArray(change?.value?.statuses)) continue;
+          if (entry.id !== expectedWabaId ||
+              change?.field !== "messages" ||
+              change?.value?.metadata?.phone_number_id !== expectedPhoneNumberId ||
+              !Array.isArray(change?.value?.statuses)) continue;
           statuses.push(...change.value.statuses);
         }
       }
@@ -97,6 +105,7 @@ export function createWhatsAppStatusWebhookHandler({
           result = await deliveryEvidence.record({
             evidenceId,
             idempotencyKey,
+            providerAccountId: expectedPhoneNumberId,
             providerMessageId,
             status: state,
             providerTimestamp,
