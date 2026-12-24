@@ -42,6 +42,7 @@ import {createNsfasCaseService} from "./nsfas-case-service.js";
 import {createVaultService} from "./vault-service.js";
 import {createD1VaultRepository} from "../infrastructure/d1-vault-repository.js";
 import {createExecutionService} from "./execution-service.js";
+import {createGreenApiMediaIntakeService} from "../providers/green-api-media-intake.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -88,6 +89,7 @@ export function createGreenApiCoreComposition({
  const workRecordService=createEncryptedWorkRecordService({repository:workRecordRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,clock});
  const consentRepository=createD1ConsentRepository(db);
  const consentService=createConsentService({repository:consentRepository,clock,idGenerator:{next:(context={})=>(context.kind??"consent")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
+ const mediaIntakeService=vaultService?createGreenApiMediaIntakeService({consentService,vaultService,fetchImpl}):null;
  const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
@@ -123,5 +125,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
