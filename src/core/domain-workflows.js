@@ -1,3 +1,4 @@
+import {calculateTradeQuote} from "./trades-os.js";
 const validText=(v,max=240)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const id=v=>validText(v,100)&&/^[A-Za-z0-9_-]+$/.test(v);
 const list=(v,max=100)=>Array.isArray(v)&&v.length<=max;
@@ -124,6 +125,26 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!materials.length)return{ok:false,code:"PROCUREMENT_MATERIALS_NOT_FOUND"};
     const record={schema:"trade-procurement:v1",jobRef,boqRef,materials,supplier:"NOT_SELECTED",currentSupplierPricing:"NOT_SOURCED",availability:"NOT_CHECKED",purchaseApproval:"NOT_REQUESTED",status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED"};
     return save(actorId,eventId,"trades","trade-procurement",procurementId,expectedVersion,record);
+   },
+   async prepareVariationDraft({actorId,eventId,variationId,jobRef,quoteRef,quoteInput,reason,assumptions=[],exclusions=[],expectedVersion=0,ownerConfirmed}){
+    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+    if(!id(variationId)||!id(jobRef)||!id(quoteRef)||!validText(reason,1000)||!list(assumptions,50)||!list(exclusions,50))return{ok:false,code:"TRADE_VARIATION_INVALID"};
+    const job=await get(actorId,"trades","trade-job",jobRef);if(!job.ok)return job;
+    const quote=await get(actorId,"trades","trade-quote",quoteRef);if(!quote.ok)return quote;
+    if(quote.record.status!=="APPROVED"||quote.record.jobRef!==jobRef||job.record.approvedQuoteRef!==quoteRef)return{ok:false,code:"APPROVED_BASE_QUOTE_REQUIRED"};
+    const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
+    if(calculated.quote.currency!==quote.record.quote.currency)return{ok:false,code:"VARIATION_CURRENCY_MISMATCH"};
+    const record={schema:"trade-variation:v1",jobRef,baseQuoteRef:quoteRef,reason:reason.trim(),assumptions,exclusions,quote:calculated.quote,status:"DRAFT",approvalRef:null,ownerReview:"REQUIRED",createdAt:clock()};
+    return save(actorId,eventId,"trades","trade-variation",variationId,expectedVersion,record);
+   },
+   async approveExactVariation({actorId,eventId,variationId,variationVersion,approvalRef,payloadHash}){
+    if(!id(variationId)||!validText(approvalRef,200)||!validText(payloadHash,200)||!Number.isSafeInteger(variationVersion)||variationVersion<1)return{ok:false,code:"EXACT_VARIATION_APPROVAL_REQUIRED"};
+    if(!coreApprovalAuthority||typeof coreApprovalAuthority.verifyExactApproval!=="function")return{ok:false,code:"CORE_APPROVAL_AUTHORITY_NOT_CONFIGURED"};
+    const variation=await get(actorId,"trades","trade-variation",variationId);if(!variation.ok)return variation;
+    if(variation.version!==variationVersion||variation.record.status!=="DRAFT")return{ok:false,code:"VARIATION_VERSION_OR_STATE_MISMATCH"};
+    const verified=await coreApprovalAuthority.verifyExactApproval({actorId,approvalRef,action:"trades.variation.approve",targetRef:variationId,payloadHash,recordVersion:variationVersion});
+    if(!verified?.valid)return{ok:false,code:"EXACT_VARIATION_APPROVAL_INVALID"};
+    return save(actorId,eventId,"trades","trade-variation",variationId,variationVersion,{...variation.record,status:"APPROVED",approvalRef,approvedPayloadHash:payloadHash,approvedAt:clock()});
    },
    async saveScheduleProposal({actorId,eventId,workOrderId,expectedVersion=0,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false,ownerConfirmed}){
     if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
