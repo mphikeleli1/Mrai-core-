@@ -2,18 +2,26 @@ function valid(v,max=200){return typeof v==="string"&&v.trim().length>0&&v.lengt
 function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
 async function sha256(value){return "sha256:"+hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))));}
 function randomToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
+function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 
-/** Exact one-use approvals. The returned selection token is opaque and must be sent only in the matching interactive message. */
-export function createApprovalService({repository,clock,idGenerator}){
+/** Exact one-use approvals bind encrypted immutable action data to one live consent grant. */
+export function createApprovalService({repository,consentRepository,artifactSealer,clock,idGenerator}){
  if(!repository||typeof repository.issue!=="function"||typeof repository.bindStanza!=="function"||typeof repository.consumeAndApprove!=="function")throw new TypeError("Approval repository is required");
+ if(!consentRepository||typeof consentRepository.getActiveGrant!=="function")throw new TypeError("Exact consent repository is required");
+ if(!artifactSealer||typeof artifactSealer.seal!=="function")throw new TypeError("Action snapshot sealer is required");
  if(!clock||typeof clock.now!=="function"||!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("Approval clock and ID generator are required");
  return Object.freeze({
-  async issue({task,identity,actionRef,providerRef,targetRef,payloadHash,selectionKind="button",expiresAt}){
+  async issue({task,identity,actionRef,providerRef,targetRef,actionPayload,consent,selectionKind="button",expiresAt}){
    const now=clock.now();
-   if(!task||task.status!=="AWAITING_APPROVAL"||!Number.isSafeInteger(task.version)||!valid(task.taskId)||!valid(task.ownerActorId)||!valid(task.capabilityRef)||!identity||identity.actorId!==task.ownerActorId||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(actionRef)||!valid(providerRef)||!valid(targetRef)||!/^sha256:[a-f0-9]{64}$/i.test(payloadHash||"")||!["button","list"].includes(selectionKind)||!valid(now)||!valid(expiresAt)||Date.parse(expiresAt)<=Date.parse(now)||Date.parse(expiresAt)-Date.parse(now)>15*60*1000)return Object.freeze({outcome:"rejected",code:"INVALID_APPROVAL_REQUEST",sideEffects:false});
+   if(!task||task.status!=="AWAITING_APPROVAL"||!Number.isSafeInteger(task.version)||!valid(task.taskId)||!valid(task.ownerActorId)||!valid(task.capabilityRef)||!identity||identity.actorId!==task.ownerActorId||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(actionRef)||!valid(providerRef)||!valid(targetRef)||!record(actionPayload)||!consent||!valid(consent.consentId)||!valid(consent.scope)||!/^sha256:[a-f0-9]{64}$/i.test(consent.purposeHash||"")||!["button","list"].includes(selectionKind)||!valid(now)||Number.isNaN(Date.parse(now))||!valid(expiresAt)||Number.isNaN(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.parse(now)||Date.parse(expiresAt)-Date.parse(now)>15*60*1000)return Object.freeze({outcome:"rejected",code:"INVALID_APPROVAL_REQUEST",sideEffects:false});
    let approvalId;try{approvalId=idGenerator.next({kind:"approval",taskId:task.taskId});}catch{return Object.freeze({outcome:"rejected",code:"APPROVAL_ID_UNAVAILABLE",sideEffects:false});}
+   let activeConsent;try{activeConsent=await consentRepository.getActiveGrant({actorId:task.ownerActorId,consentId:consent.consentId,scope:consent.scope,purposeHash:consent.purposeHash,now});}catch{return Object.freeze({outcome:"rejected",code:"CONSENT_UNAVAILABLE",sideEffects:false});}
+   if(!activeConsent||!Number.isSafeInteger(activeConsent.version)||activeConsent.version<1)return Object.freeze({outcome:"rejected",code:"CONSENT_REQUIRED",sideEffects:false});
+   const snapshot={taskId:task.taskId,taskVersion:task.version,actorId:task.ownerActorId,capabilityRef:task.capabilityRef,actionRef,providerRef,targetRef,payload:actionPayload,consent:{consentId:activeConsent.consentId,scope:activeConsent.scope,purposeHash:activeConsent.purposeHash,version:activeConsent.version}};
+   let sealed;try{sealed=await artifactSealer.seal(snapshot,{ownerId:task.ownerActorId,eventId:approvalId,purpose:"approved_action_snapshot"});}catch{return Object.freeze({outcome:"rejected",code:"ACTION_SNAPSHOT_SEAL_FAILED",sideEffects:false});}
+   if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||sealed.ciphertext.length===0||!/^sha256:[a-f0-9]{64}$/i.test(sealed.hash||""))return Object.freeze({outcome:"rejected",code:"ACTION_SNAPSHOT_INVALID",sideEffects:false});
    const selectionId=randomToken(),nonceHash=await sha256(selectionId);
-   const grant={approvalId,actorId:identity.actorId,identityId:identity.identityId,taskId:task.taskId,taskVersion:task.version,capabilityRef:task.capabilityRef,actionRef,providerRef,targetRef,payloadHash,nonceHash,selectionKind,stanzaId:null,issuedAt:now,expiresAt};
+   const grant={approvalId,actorId:identity.actorId,identityId:identity.identityId,taskId:task.taskId,taskVersion:task.version,capabilityRef:task.capabilityRef,actionRef,providerRef,targetRef,payloadHash:sealed.hash,actionSnapshotCiphertext:sealed.ciphertext,snapshotHash:sealed.hash,consentId:activeConsent.consentId,consentScope:activeConsent.scope,consentPurposeHash:activeConsent.purposeHash,consentVersion:activeConsent.version,nonceHash,selectionKind,stanzaId:null,issuedAt:now,expiresAt};
    let saved;try{saved=await repository.issue(grant);}catch{return Object.freeze({outcome:"rejected",code:"APPROVAL_PERSISTENCE_UNAVAILABLE",sideEffects:false});}
    if(saved!==true)return Object.freeze({outcome:"rejected",code:"APPROVAL_NOT_ISSUED",sideEffects:false});
    return Object.freeze({outcome:"issued",approvalId,selectionId,selectionKind,expiresAt,sideEffects:false});
