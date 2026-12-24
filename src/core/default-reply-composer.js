@@ -43,6 +43,7 @@ function nsfasQuestion(result){
  const questions=status==="REJECTED"?[...NSFAS_BASE_QUESTIONS,...NSFAS_APPEAL_QUESTIONS]:NSFAS_BASE_QUESTIONS;
  const next=questions.find(([type])=>!known.has(type));
  if(next)return next[1];
+ if(result?.outcome==="clarification_required")return "I have the details, but I want to make sure I understood correctly. What exact status does your myNSFAS account show?";
  return "I have the main details. May I save them in a private NSFAS case so I can help with the next steps? Nothing has been saved yet.";
 }
 /** User-facing replies use everyday language and never grant consent or imply execution. */
