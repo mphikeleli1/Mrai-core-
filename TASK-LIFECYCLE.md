@@ -25,7 +25,7 @@ The repository must return literal `true` only after the complete atomic operati
 - Task state transitions update the task, append its thread-linked task event, and advance the owning thread version in one D1 batch. Inbound events persist both task and thread IDs under a composite foreign key.
 - Only `OPEN` threads are supplied to the AI Front Door. Thread archive/close commands and paginated thread history are not yet implemented.
 - The AI Front Door receives at most ten active resumable task summaries, each carrying its request-thread ID, belonging to the authenticated actor. It may propose `new`, `continue` with one exact candidate task ID, or `ambiguous`; it cannot invent an executable reference.
-- A deterministic continuity resolver checks the proposed task ID against that bounded owner-scoped candidate set. Only `NEEDS_INPUT`, `UNDERSTANDING` and `PREPARING` tasks are resumable.
+- A deterministic continuity resolver checks the proposed task ID against that bounded owner-scoped candidate set. Ordinary continuation accepts `NEEDS_INPUT`, `UNDERSTANDING` and `PREPARING`; explicit resume accepts only `PAUSED` tasks and restores their recorded prior state.
 - A validated follow-up can resume the exact selected task in its existing request thread instead of creating a second task or mixing another goal's context. Candidate goal summaries are decrypted only for the authenticated owner and are supplied in a bounded context list. An unclear or invalid match is isolated into a new `NEEDS_INPUT` task rather than silently attached to another request.
 - The inbound event stores explicit request-thread and task foreign keys alongside its encrypted interpretation, making event-to-thread-to-task association durable.
 - User-goal summaries and extracted entities are stored separately in `task_contexts`, encrypted with task-owner and context-version-bound associated data; task rows remain metadata-only.
@@ -39,6 +39,7 @@ The repository must return literal `true` only after the complete atomic operati
 ## Still required before a complete request journey is operational
 
 - Request threads are now durable owner-bound records and every task belongs to exactly one thread. Explicit archive/close controls, thread listing/pagination, and richer multi-task-per-thread evolution remain to be implemented; AI cannot switch threads except by selecting one exact authenticated-owner candidate validated by Core.
+- Safe interruption is universal: `NEEDS_INPUT`, `UNDERSTANDING`, and `PREPARING` tasks can transition to `PAUSED`, with the exact previous state persisted. An explicit resume proposal must select that exact owner-bound task; Core restores the prior state. Approval, execution, verification, and unknown provider outcomes cannot be paused through this mechanism.
 - The Compiler Card and domain diagnosis pipeline: validated destination, jurisdiction, Rule Book, authoritative sources, memory references, required tools and completion condition.
 - Populated, versioned domain capability packs and deterministic validation of the AI's untrusted destination/capability proposal.
 - Consent, authority, evidence and exact approval services connected to transition policy.
