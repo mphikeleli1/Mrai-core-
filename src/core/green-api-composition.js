@@ -27,6 +27,8 @@ import {createGreenApiWhatsAppDeliveryPort} from "../providers/green-api-whatsap
 import {createGreenApiReadinessPort} from "../providers/green-api-readiness-port.js";
 import {createOutboundDispatcher} from "./outbound-dispatcher.js";
 import {createOutboxReconciler} from "./outbox-reconciler.js";
+import {createD1ExecutionRepository} from "../infrastructure/d1-execution-repository.js";
+import {createExecutionService} from "./execution-service.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -34,7 +36,7 @@ import {createOutboxReconciler} from "./outbox-reconciler.js";
  * and reply composition remain owned by their shared Core ports.
  */
 export function createGreenApiCoreComposition({
- db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,
+ db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},
  secureInteractionVerifier,pinHasher,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
@@ -47,6 +49,7 @@ export function createGreenApiCoreComposition({
  const taskRepository=createD1TaskRepository(db);
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
+ const executionRepository=createD1ExecutionRepository(db);
  const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  const taskService=createTaskService({
   repository:taskRepository,
@@ -66,6 +69,7 @@ export function createGreenApiCoreComposition({
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const consentRepository=createD1ConsentRepository(db);
  const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
+ const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
@@ -92,5 +96,5 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,approvalRepository,approvalService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,consentRepository,professionalWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,consentRepository,professionalWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
