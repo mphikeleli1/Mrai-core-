@@ -22,6 +22,8 @@ The Worker expects these runtime-only bindings/secrets:
 | `MRAI_SUBJECT_HASH_KEY` | Independent secret used to derive pseudonymous WhatsApp subject hashes |
 | `MRAI_PROOF_SIGNING_KEY` | Separate secret used to sign event-bound identity proofs |
 | `MRAI_ARTIFACT_KEY_HEX` | 32-byte AES-GCM artifact key encoded as 64 hexadecimal characters |
+| `MRAI_VAULT_BUCKET` | Private Cloudflare R2 bucket binding for encrypted Vault objects (optional; Vault stays disabled without it) |
+| `MRAI_VAULT_KEY_HEX` | Separate 32-byte AES-GCM Vault key encoded as 64 hexadecimal characters (optional; never reuse the artifact key) |
 
 No values or credentials belong in source control. Do not copy credentials into chat, issues, commits or logs. The three cryptographic/provider secrets have separate purposes and must be independently generated and rotated.
 
@@ -52,3 +54,12 @@ A Cloudflare Cron Trigger still needs to be configured to invoke the scheduled h
 - All tests are authored but have not been executed in a full Node/D1/Cloudflare runtime.
 
 Do not activate this route for live users until schema validation, recipient-route protection, outbound dispatch/reconciliation, identity onboarding, complete end-to-end tests and an explicit production approval are complete.
+
+
+## Encrypted Vault foundation
+
+The Core now includes an owner-scoped Vault service and D1 metadata repository. When both optional Vault bindings are supplied to the composition, uploaded PDF, JPEG and PNG bytes (maximum 10 MiB) are encrypted with AES-GCM before being written to the private R2 bucket. File metadata is encrypted separately in D1. The service checks the owner's active `vault:write`, `vault:read` or `vault:delete` grant at the point of use, verifies file signatures against the declared type, and verifies the content hash after decryption. NSFAS evidence references can be checked against the exact owner-bound Vault row.
+
+This is a storage service foundation, not a finished WhatsApp document-intake journey. There is not yet a media webhook/download adapter, authenticated upload endpoint, malware scanning service, or student-facing Vault consent grant journey. The current Green API webhook still accepts text only. Do not enable or describe document uploads as available until those paths and end-to-end tests are implemented. A matching file signature and hash prove format consistency and integrity, not that a document is authentic or safe; evidence remains `CONTENT_HASHED_NOT_REVIEWED` / `NOT_VERIFIED` until a separate review process completes.
+
+Vault configuration is optional and does not change Worker ingress readiness. If the bucket or Vault key is absent, NSFAS evidence linking remains fail-closed because no verifier is composed. No bucket, key, D1 migration or production binding is created by this code.
