@@ -19,20 +19,20 @@ async function walk(path) {
   for (const entry of entries) {
     const full = join(path, entry.name);
     if (entry.isDirectory()) await walk(full);
-    else if (/\\.(js|mjs|cjs)$/.test(entry.name)) files.push(full);
+    else if (/\.(js|mjs|cjs)$/.test(entry.name)) files.push(full);
   }
 }
 
 for (const root of sourceRoots) await walk(root);
 const violations = [];
 for (const file of files) {
-  const content = await readFile(file, "utf8");
+  const source = await readFile(file, "utf8");
   for (const pattern of forbidden) {
-    if (pattern.test(content)) violations.push({ file, pattern: String(pattern) });
+    if (pattern.test(source)) violations.push({ file, pattern: String(pattern) });
   }
 }
 if (violations.length) {
-  process.stderr.write(JSON.stringify(violations, null, 2) + "\\n");
+  process.stderr.write(JSON.stringify(violations, null, 2) + "\n");
   process.exit(1);
 }
-process.stdout.write(`Architecture scan passed for ${files.length} source files.\\n`);
+process.stdout.write(`Architecture scan passed for ${files.length} source files.\n`);
