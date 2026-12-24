@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createTaskService} from "../src/core/task-service.js";
-function harness({createResult=true,casResult=true}={}){
+function harness({createResult=true,casResult=true,policyResult=true}={}){
  const stored=new Map(),events=[];let id=0;
  const repository={
   async createTask(task,event){if(!createResult||stored.has(task.taskId))return false;stored.set(task.taskId,task);events.push(event);return true;},
@@ -11,7 +11,7 @@ function harness({createResult=true,casResult=true}={}){
    stored.set(taskId,nextTask);events.push(event);return true;
   }
  };
- const service=createTaskService({repository,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)}});
+ const service=createTaskService({repository,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)},transitionPolicy:{async authorize(){return policyResult;}}});
  return {service,stored,events};
 }
 test("every destination creates the same owned task shape",async()=>{
@@ -60,4 +60,12 @@ test("repository CAS rejects a forged task snapshot",async()=>{
  const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"EXECUTING"});
  assert.equal(result.code,"TASK_CONCURRENCY_CONFLICT");
  assert.equal(stored.get(created.task.taskId).status,"RECEIVED");
+});
+
+test("Core transition policy can deny approval or execution transitions",async()=>{
+ const {service,events}=harness({policyResult:false});
+ const created=await service.create({actorId:"actor-1",capabilityRef:"tenders.submit",correlationId:"corr-policy"});
+ const result=await service.transition({task:{...created.task,status:"AWAITING_APPROVAL"},actorId:"actor-1",expectedVersion:0,nextStatus:"APPROVED",evidence:null});
+ assert.equal(result.code,"TASK_TRANSITION_NOT_AUTHORIZED");
+ assert.equal(events.length,1);
 });
