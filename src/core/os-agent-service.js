@@ -139,6 +139,12 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
    const start=Date.parse(proposedStartAt),end=Date.parse(proposedEndAt);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return{ok:false,code:"SCHEDULE_PROPOSAL_TIME_INVALID"};
    return{ok:true,proposal:{jobRef,proposedStartAt:new Date(start).toISOString(),proposedEndAt:new Date(end).toISOString(),assignedWorkerRef,assignedTeamRef,siteAccessConfirmed:siteAccessConfirmed===true,materialsReady:materialsReady===true,calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED",status:"PROPOSAL_ONLY"},saved:false,externalAction:false,limitations:["No live calendar is connected; conflicts and availability have not been checked.","This proposal does not book a worker or confirm a visit with the customer."]};
   },
+  async saveTradeScheduleDraft({actorId,eventId,workOrderId,expectedVersion=0,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false,ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!domainWorkflows?.trades?.saveScheduleProposal)return{ok:false,code:"SCHEDULE_DRAFT_SERVICE_NOT_CONFIGURED"};
+   const result=await domainWorkflows.trades.saveScheduleProposal({actorId,eventId,workOrderId,expectedVersion,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef,assignedTeamRef,siteAccessConfirmed,materialsReady,ownerConfirmed:true});
+   return result.ok?{...result,saved:true,externalAction:false,status:"DRAFT",calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED"}:result;
+  },
   prepareTradeBoq({actorId,jobRef,lines,sourceRefs=[]}){
    if(!valid(actorId)||!valid(jobRef)||!Array.isArray(lines)||!lines.length||lines.length>500||!Array.isArray(sourceRefs))return{ok:false,code:"TRADE_BOQ_PREPARATION_INVALID"};
    if(lines.some(x=>!x||!valid(x.description)||!valid(x.unit)||!Number.isSafeInteger(x.quantityMilli)||x.quantityMilli<=0||!Number.isSafeInteger(x.unitPriceMinor)||x.unitPriceMinor<0||!["material","labour","equipment","subcontractor","other"].includes(x.category)))return{ok:false,code:"TRADE_BOQ_LINE_INVALID"};
