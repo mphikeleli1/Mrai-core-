@@ -109,6 +109,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!id(jobId)||!id(customerRef)||!id(siteRef)||!validText(scope,4000)||![inclusions,exclusions,assumptions].every(x=>list(x,100)&&x.every(v=>validText(v,500)))||!["LOW","NORMAL","URGENT","EMERGENCY"].includes(urgency))return{ok:false,code:"TRADE_JOB_INVALID"};
     const old=expectedVersion?await get(actorId,"trades","trade-job",jobId):null;
     if(expectedVersion&&(!old?.ok||old.version!==expectedVersion))return old?.ok?{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"}:old;
+    if(old?.ok&&["COMPLETED","CANCELLED","DISPUTED"].includes(old.record.status))return{ok:false,code:"TRADE_JOB_SCOPE_LOCKED"};
     return save(actorId,eventId,"trades","trade-job",jobId,expectedVersion,{schema:"trade-job:v1",customerRef,siteRef,scope,inclusions,exclusions,assumptions,urgency,status:old?.record.status||"ENQUIRY",createdAt:old?.record.createdAt||clock(),updatedAt:clock()});
    },
    async saveBoq({actorId,eventId,boqId,expectedVersion=0,jobRef,lines,sourceRefs=[]}){
@@ -129,6 +130,9 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
    async prepareVariationDraft({actorId,eventId,variationId,jobRef,quoteRef,quoteInput,reason,assumptions=[],exclusions=[],expectedVersion=0,ownerConfirmed}){
     if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
     if(!id(variationId)||!id(jobRef)||!id(quoteRef)||!validText(reason,1000)||!list(assumptions,50)||!list(exclusions,50))return{ok:false,code:"TRADE_VARIATION_INVALID"};
+    const previous=expectedVersion?await get(actorId,"trades","trade-variation",variationId):null;
+    if(expectedVersion&&(!previous?.ok||previous.version!==expectedVersion))return previous?.ok?{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"}:previous;
+    if(previous?.ok&&previous.record.status!=="DRAFT")return{ok:false,code:"APPROVED_VARIATION_LOCKED"};
     const job=await get(actorId,"trades","trade-job",jobRef);if(!job.ok)return job;
     const quote=await get(actorId,"trades","trade-quote",quoteRef);if(!quote.ok)return quote;
     if(!["APPROVED","SCHEDULED","IN_PROGRESS","AWAITING_INSPECTION","AWAITING_ACCEPTANCE"].includes(job.record.status))return{ok:false,code:"JOB_NOT_OPEN_FOR_VARIATION"};
