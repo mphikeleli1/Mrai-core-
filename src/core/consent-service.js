@@ -9,13 +9,20 @@ export function createConsentService({repository,clock,idGenerator,ttlMs=10*60*1
  return Object.freeze({
   async request({actorId,identityId,taskId,scope,purposeHash,eventId}){
    const now=clock.now();if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!SCOPE.test(scope||"")||!hash(purposeHash)||!valid(eventId)||!time(now))return {outcome:"rejected",code:"CONSENT_REQUEST_INVALID"};
-   const requestId=idGenerator.next({kind:"consent_request"}),expiresAt=new Date(Date.parse(now)+ttlMs).toISOString();
-   if(!valid(requestId))return {outcome:"unavailable",code:"CONSENT_ID_UNAVAILABLE"};
-   try{const created=await repository.createRequest({requestId,actorId,identityId,taskId,scope,purposeHash,createdAt:now,expiresAt,eventId});return created===true?{outcome:"pending",requestId,expiresAt}:{outcome:"unavailable",code:"CONSENT_REQUEST_NOT_RECORDED"};}catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
+   try{
+    if(typeof repository.getPendingRequest==="function"){
+     const existing=await repository.getPendingRequest({actorId,identityId,taskId,scope,purposeHash,now});
+     if(existing?.requestId&&time(existing.expiresAt))return {outcome:"pending",requestId:existing.requestId,expiresAt:existing.expiresAt,reused:true};
+    }
+    const requestId=idGenerator.next({kind:"consent_request"}),expiresAt=new Date(Date.parse(now)+ttlMs).toISOString();
+    if(!valid(requestId))return {outcome:"unavailable",code:"CONSENT_ID_UNAVAILABLE"};
+    const created=await repository.createRequest({requestId,actorId,identityId,taskId,scope,purposeHash,createdAt:now,expiresAt,eventId});
+    return created===true?{outcome:"pending",requestId,expiresAt,reused:false}:{outcome:"unavailable",code:"CONSENT_REQUEST_NOT_RECORDED"};
+   }catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
   },
   async decide({requestId,actorId,identityId,selectionId,eventId}){
    const now=clock.now();if(!valid(requestId)||!valid(actorId)||!valid(identityId)||!["consent:grant","consent:deny"].includes(selectionId)||!valid(eventId)||!time(now))return {outcome:"rejected",code:"CONSENT_DECISION_INVALID"};
-   try{const result=await repository.consumeRequest({requestId,actorId,identityId,decision:selectionId==="consent:grant"?"GRANTED":"DENIED",eventId,decidedAt:now});return result?.outcome==="granted"?{outcome:"granted",consentId:result.consentId,scope:result.scope,purposeHash:result.purposeHash}:result?.outcome==="denied"?{outcome:"denied"}:{outcome:"rejected",code:result?.code??"CONSENT_REQUEST_NOT_ACTIVE"};}catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
+   try{const result=await repository.consumeRequest({requestId,actorId,identityId,decision:selectionId==="consent:grant"?"GRANTED":"DENIED",eventId,decidedAt:now});return result?.outcome==="granted"?{outcome:"granted",consentId:result.consentId,taskId:result.taskId,scope:result.scope,purposeHash:result.purposeHash}:result?.outcome==="denied"?{outcome:"denied",taskId:result.taskId}:{outcome:result?.outcome==="unavailable"?"unavailable":"rejected",code:result?.code??"CONSENT_REQUEST_NOT_ACTIVE"};}catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
   }
  });
 }
