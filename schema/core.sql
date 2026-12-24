@@ -205,3 +205,17 @@ CREATE TABLE vault_items (
 );
 
 CREATE INDEX vault_owner_items ON vault_items(owner_actor_id, deleted_at, created_at);
+
+
+CREATE TABLE audit_events (
+  audit_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  identity_id TEXT REFERENCES channel_identities(identity_id),
+  event_type TEXT,
+  kind TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  UNIQUE(event_id, kind)
+);
+
+CREATE INDEX audit_events_actor_time ON audit_events(actor_id, occurred_at);
