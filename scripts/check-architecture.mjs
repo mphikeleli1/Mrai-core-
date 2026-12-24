@@ -19,6 +19,9 @@ async function walk(directory) {
 }
 
 await walk(sourceRoot);
+const failures = [];
+const normalized = (file) => relative(".", file).split(sep).join("/");
+const fail = (message) => failures.push(message);
 const schema = await readFile("schema/core.sql", "utf8");
 const requiredThreadContracts = [
   "CREATE TABLE request_threads",
@@ -32,10 +35,6 @@ for (const contract of requiredThreadContracts) {
 }
 
 const source = new Map(await Promise.all(files.map(async (file) => [file, await readFile(file, "utf8")])));
-const failures = [];
-const normalized = (file) => relative(".", file).split(sep).join("/");
-const fail = (message) => failures.push(message);
-
 const workerEntrypoints = files.filter((file) => normalized(file) === "src/worker.js");
 if (workerEntrypoints.length !== 1) fail(`Expected exactly one Worker entrypoint at src/worker.js; found ${workerEntrypoints.length}.`);
 
