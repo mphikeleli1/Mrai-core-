@@ -38,7 +38,7 @@ test("ambiguous disposition never attaches the message to an existing task",()=>
 });
 
 test("refuses continuation when encrypted goal context is missing",()=>{
- const candidate={taskId:"task-a",ownerActorId:"actor-1",status:"NEEDS_INPUT"};
+ const candidate={taskId:"task-a",threadId:"thread-a",ownerActorId:"actor-1",status:"NEEDS_INPUT"};
  const result=createRequestContinuityResolver().resolve({actorId:"actor-1",proposal:{requestDisposition:"continue",taskId:"task-a"},candidates:[candidate]});
  assert.equal(result.outcome,"clarification_required");
  assert.equal(result.code,"REQUEST_CONTEXT_SUMMARY_UNAVAILABLE");
