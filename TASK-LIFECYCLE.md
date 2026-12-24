@@ -43,7 +43,7 @@ The repository must return literal `true` only after the complete atomic operati
 - Verified structured protocol handlers for exact approvals; ordinary free text must never approve.
 - End-to-end tests against a real D1 test database proving crash recovery, duplicate delivery, ownership isolation and no side effects before approval.
 
-The current integration creates an intake task only. It does not claim to resolve a destination, prepare a user deliverable, call a provider or execute a request.
+The current integration creates and resumes shared intake tasks only. It does not claim to resolve a destination, prepare a user deliverable, call a provider or execute a request.
 
 ## Required integration behavior
 
