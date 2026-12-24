@@ -131,6 +131,7 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!id(variationId)||!id(jobRef)||!id(quoteRef)||!validText(reason,1000)||!list(assumptions,50)||!list(exclusions,50))return{ok:false,code:"TRADE_VARIATION_INVALID"};
     const job=await get(actorId,"trades","trade-job",jobRef);if(!job.ok)return job;
     const quote=await get(actorId,"trades","trade-quote",quoteRef);if(!quote.ok)return quote;
+    if(!["APPROVED","SCHEDULED","IN_PROGRESS","AWAITING_INSPECTION","AWAITING_ACCEPTANCE"].includes(job.record.status))return{ok:false,code:"JOB_NOT_OPEN_FOR_VARIATION"};
     if(quote.record.status!=="APPROVED"||quote.record.jobRef!==jobRef||job.record.approvedQuoteRef!==quoteRef)return{ok:false,code:"APPROVED_BASE_QUOTE_REQUIRED"};
     const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
     if(calculated.quote.currency!==quote.record.quote.currency)return{ok:false,code:"VARIATION_CURRENCY_MISMATCH"};
@@ -142,6 +143,9 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!coreApprovalAuthority||typeof coreApprovalAuthority.verifyExactApproval!=="function")return{ok:false,code:"CORE_APPROVAL_AUTHORITY_NOT_CONFIGURED"};
     const variation=await get(actorId,"trades","trade-variation",variationId);if(!variation.ok)return variation;
     if(variation.version!==variationVersion||variation.record.status!=="DRAFT")return{ok:false,code:"VARIATION_VERSION_OR_STATE_MISMATCH"};
+    const job=await get(actorId,"trades","trade-job",variation.record.jobRef);if(!job.ok)return job;
+    const quote=await get(actorId,"trades","trade-quote",variation.record.baseQuoteRef);if(!quote.ok)return quote;
+    if(!["APPROVED","SCHEDULED","IN_PROGRESS","AWAITING_INSPECTION","AWAITING_ACCEPTANCE"].includes(job.record.status)||quote.record.status!=="APPROVED"||job.record.approvedQuoteRef!==variation.record.baseQuoteRef)return{ok:false,code:"VARIATION_BASE_JOB_NO_LONGER_ACTIVE"};
     const verified=await coreApprovalAuthority.verifyExactApproval({actorId,approvalRef,action:"trades.variation.approve",targetRef:variationId,payloadHash,recordVersion:variationVersion});
     if(!verified?.valid)return{ok:false,code:"EXACT_VARIATION_APPROVAL_INVALID"};
     return save(actorId,eventId,"trades","trade-variation",variationId,variationVersion,{...variation.record,status:"APPROVED",approvalRef,approvedPayloadHash:payloadHash,approvedAt:clock()});
@@ -154,6 +158,15 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!["APPROVED","SCHEDULED"].includes(job.record.status))return{ok:false,code:"APPROVED_JOB_REQUIRED"};
     const record={schema:"trade-work-order:v1",jobRef,proposedStartAt:new Date(start).toISOString(),proposedEndAt:new Date(end).toISOString(),assignedWorkerRef,assignedTeamRef,siteAccessConfirmed:siteAccessConfirmed===true,materialsReady:materialsReady===true,calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED",status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED"};
     return save(actorId,eventId,"trades","trade-work-order",workOrderId,expectedVersion,record);
+   },
+   async completeJob({actorId,eventId,jobId,expectedVersion,evidenceRefs=[]}){
+    if(!id(jobId)||!list(evidenceRefs,100)||evidenceRefs.length===0||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_COMPLETION_EVIDENCE_REQUIRED"};
+    const job=await get(actorId,"trades","trade-job",jobId);if(!job.ok)return job;
+    if(job.version!==expectedVersion||job.record.status!=="AWAITING_ACCEPTANCE")return{ok:false,code:"TRADE_JOB_NOT_READY_FOR_COMPLETION"};
+    if(!reviewAuthority||typeof reviewAuthority.assertTradeCompletion!=="function")return{ok:false,code:"TRADE_COMPLETION_AUTHORITY_NOT_CONFIGURED"};
+    const check=await reviewAuthority.assertTradeCompletion({ownerActorId:actorId,jobId,evidenceRefs:[...evidenceRefs],customerRef:job.record.customerRef,siteRef:job.record.siteRef});
+    if(!check?.inspectionPassed||!check?.customerAccepted||!check?.evidenceUnchanged)return{ok:false,code:"INSPECTION_AND_CUSTOMER_ACCEPTANCE_REQUIRED"};
+    return save(actorId,eventId,"trades","trade-job",jobId,expectedVersion,{...job.record,status:"COMPLETED",completionEvidence:[...evidenceRefs],inspectionRef:check.inspectionRef,customerAcceptanceRef:check.customerAcceptanceRef,completedAt:clock(),updatedAt:clock()});
    },
    async transitionJob({actorId,eventId,jobId,expectedVersion,nextStatus,evidenceRefs=[]}){
     if(!list(evidenceRefs,100)||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_JOB_EVIDENCE_INVALID"};
