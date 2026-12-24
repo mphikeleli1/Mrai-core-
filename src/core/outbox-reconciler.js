@@ -16,7 +16,8 @@ export function createOutboxReconciler({ inboundEvents, deliveryPort, clock }) {
       typeof inboundEvents.claimReconciliation !== "function" ||
       typeof inboundEvents.markReconciledSent !== "function" ||
       typeof inboundEvents.markReconciledNotSent !== "function" ||
-      typeof inboundEvents.markReconciliationInconclusive !== "function") {
+      typeof inboundEvents.markReconciliationInconclusive !== "function" ||
+      typeof inboundEvents.markCompleted !== "function") {
     throw new TypeError("Complete outbox reconciliation repository port is required");
   }
   if (!deliveryPort || typeof deliveryPort.readiness !== "function" ||
@@ -42,7 +43,7 @@ export function createOutboxReconciler({ inboundEvents, deliveryPort, clock }) {
       try { messages = await inboundEvents.listUnknownForReconciliation({ limit }); }
       catch { return Object.freeze({ outcome: "outbox_unavailable", checked: 0 }); }
 
-      const counts = { checked: 0, confirmedSent: 0, confirmedNotSent: 0, inconclusive: 0, claimErrors: 0, leaseLost: 0 };
+      const counts = { checked: 0, confirmedSent: 0, confirmedNotSent: 0, inconclusive: 0, claimErrors: 0, leaseLost: 0, finaliseErrors: 0 };
       for (const message of messages) {
         const now = clock.now();
         if (!validTime(now)) break;
@@ -84,8 +85,18 @@ export function createOutboxReconciler({ inboundEvents, deliveryPort, clock }) {
             providerMessageId: result.providerMessageId,
             reconciledAt
           });
-          if (saved) counts.confirmedSent += 1;
-          else counts.leaseLost += 1;
+          if (saved) {
+            counts.confirmedSent += 1;
+            try {
+              await inboundEvents.markCompleted({
+                eventId: lease.inbound_event_id,
+                outcomeCode: "REPLY_DELIVERED",
+                completedAt: clock.now()
+              });
+            } catch {
+              counts.finaliseErrors += 1;
+            }
+          } else counts.leaseLost += 1;
           continue;
         }
 
