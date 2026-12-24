@@ -242,7 +242,9 @@ export function createCore({
       if (FREE_FORM_TYPES.has(envelope.eventType)) {
         let result;
         try {
+          const requestContext = await requestIntakeCoordinator.contextFor(identity.actorId);
           const proposal = await interpreter.interpret({
+            requestContext,
             actorId: identity.actorId,
             identityId: identity.identityId,
             channel: identity.channel,
@@ -273,7 +275,9 @@ export function createCore({
           intake = await requestIntakeCoordinator.coordinate({
             actorId: identity.actorId,
             eventId,
-            outcome: result.outcome
+            outcome: result.outcome,
+            requestDisposition: proposal?.requestDisposition ?? "ambiguous",
+            taskId: proposal?.taskId ?? null
           });
         } catch {
           return reject("REQUEST_TASK_UNAVAILABLE");
@@ -293,6 +297,7 @@ export function createCore({
             eventId,
             workerId,
             fencingToken,
+            taskId: intake.taskId,
             resultCiphertext: sealed.ciphertext,
             resultHash: sealed.hash
           });
