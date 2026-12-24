@@ -43,6 +43,10 @@ export function createTaskService({repository,clock,idGenerator,transitionPolicy
       if(!Number.isSafeInteger(expectedVersion)||expectedVersion<0||task.version!==expectedVersion)return reject("TASK_VERSION_MISMATCH");
       if(!STATES.includes(nextStatus))return reject("UNKNOWN_TASK_STATUS");
       if(TERMINAL.has(task.status)||!TRANSITIONS[task.status]?.has(nextStatus))return reject("TASK_TRANSITION_NOT_ALLOWED");
+      let permitted;
+      try{permitted=await transitionPolicy.authorize({task,actorId,expectedVersion,nextStatus,evidence});}
+      catch{return reject("TASK_TRANSITION_POLICY_UNAVAILABLE");}
+      if(permitted!==true)return reject("TASK_TRANSITION_NOT_AUTHORIZED");
       let now,eventId;
       try{now=clock.now();eventId=idGenerator.next();}
       catch{return reject("CORE_RUNTIME_UNAVAILABLE");}
