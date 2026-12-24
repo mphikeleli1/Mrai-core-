@@ -28,9 +28,9 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
    return{ok:true,records};
   },
-  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
+  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record,consentAuthorization=null}){
    if(!valid(actorId)||!valid(eventId)||!TYPES[domain]?.has(recordType)||!valid(recordId)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!safeRecord(record))return{ok:false,code:"WORK_RECORD_REQUEST_INVALID"};
-   if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
+   if(domain==="nsfas") {\n    if(!consentAuthorization||typeof consentAuthorization.consentId!=="string"||typeof consentAuthorization.purposeHash!=="string"||typeof consentRepository.getActiveGrant!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:scope(domain,"write")};\n    const grant=await consentRepository.getActiveGrant({actorId,consentId:consentAuthorization.consentId,scope:scope(domain,"write"),purposeHash:consentAuthorization.purposeHash,now:clock()});\n    if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:scope(domain,"write")};\n   } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
    const purpose="work-record:"+domain+":"+recordType+":"+recordId;
    const sealed=await artifactSealer.seal(record,{ownerId:actorId,eventId,purpose});
