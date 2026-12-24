@@ -54,7 +54,8 @@ export function createCore({
   replyComposer,
   responseIdFactory,
   audit,
-  clock
+  clock,
+  requestIntakeCoordinator
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -72,6 +73,7 @@ export function createCore({
   if (!responseIdFactory || typeof responseIdFactory.create !== "function") throw new TypeError("responseIdFactory.create is required");
   if (!audit || typeof audit.record !== "function") throw new TypeError("audit.record is required");
   if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
+  if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function") throw new TypeError("requestIntakeCoordinator.coordinate is required");
 
   async function queueReplies({ eventId, identity, result }) {
     const replies = await replyComposer.compose({
@@ -265,6 +267,21 @@ export function createCore({
         } catch {
           result = { outcome: "clarification_required", code: "INTERPRETATION_UNAVAILABLE", sideEffects: false };
         }
+
+        let intake;
+        try {
+          intake = await requestIntakeCoordinator.coordinate({
+            actorId: identity.actorId,
+            eventId,
+            outcome: result.outcome
+          });
+        } catch {
+          return reject("REQUEST_TASK_UNAVAILABLE");
+        }
+        if (intake?.outcome !== "recorded" || !validText(intake.taskId)) {
+          return reject(intake?.code ?? "REQUEST_TASK_UNAVAILABLE");
+        }
+        result = { ...result, taskId: intake.taskId };
 
         let sealed;
         try { sealed = await artifactSealer.seal(result, {ownerId:identity.identityId,eventId,purpose:"interpretation_result"}); }
