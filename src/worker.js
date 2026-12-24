@@ -1,5 +1,5 @@
 import { createD1WhatsAppDeliveryEvidenceRepository } from "./infrastructure/d1-whatsapp-delivery-evidence-repository.js";
-import { createGreenApiWebhookHandler } from "./providers/whatsapp-status-webhook.js";
+import { createGreenApiWebhookHandler } from "./providers/green-api-webhook-handler.js";
 import { createGreenApiWebhookRouter } from "./transport/whatsapp-webhook-router.js";
 
 /**
