@@ -422,6 +422,7 @@ export function createCore({
 
       let verified = false;
       let structuredOutcome = null;
+      let consentDecision = null;
       try {
         if (["button", "list"].includes(envelope.eventType) &&
             typeof envelope.payload.selectionId === "string" &&
@@ -435,6 +436,7 @@ export function createCore({
               selectionId: match[1] === "grant" ? "consent:grant" : "consent:deny",
               eventId
             });
+            consentDecision = decision;
             if (decision?.outcome === "unavailable") return reject("CONSENT_PERSISTENCE_UNAVAILABLE");
             if (decision?.outcome === "granted") {
               verified = true;
@@ -475,6 +477,34 @@ export function createCore({
         await audit.record({ kind: structuredOutcome ?? "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
       } catch {
         return reject("AUDIT_UNAVAILABLE");
+      }
+      if (consentDecision?.outcome === "denied") {
+        try {
+          const queued = await queueReplies({eventId,identity,result:{outcome:"consent_denied"},repliesOverride:["I haven't saved anything. If you still want help, you can ask me to continue."]});
+          return Object.freeze({outcome:"consent_denied",replyQueued:queued>0,sideEffects:false});
+        } catch { return reject("OUTBOUND_QUEUE_UNAVAILABLE"); }
+      }
+      if (consentDecision?.outcome === "granted") {
+        let saved = false;
+        try {
+          const tasks = await requestIntakeCoordinator.contextFor(identity.actorId);
+          const task = tasks.find(item => item.taskId === consentDecision.taskId && item.domainRef === "nsfas.student-funding-support");
+          const details = task ? nsfasDetails(task.entities) : null;
+          if (details && nsfasCaseService && typeof nsfasCaseService.saveCase === "function") {
+            const result = await nsfasCaseService.saveCase({
+              actorId:identity.actorId,eventId,caseId:"nsfas:"+consentDecision.taskId,
+              ...details,ownerConfirmed:true,consentId:consentDecision.consentId,purposeHash:NSFAS_PURPOSE_HASH
+            });
+            saved = result?.ok === true;
+          }
+        } catch {}
+        try {
+          const message = saved
+            ? "Your NSFAS details have been saved in your private case. I haven't submitted an appeal. We can now check the correct next step."
+            : "I couldn't safely save your NSFAS case. Nothing was changed. Please try again or send the details again.";
+          const queued = await queueReplies({eventId,identity,result:{outcome:saved?"nsfas_case_saved":"nsfas_case_not_saved"},repliesOverride:[message]});
+          return Object.freeze({outcome:saved?"nsfas_case_saved":"nsfas_case_not_saved",replyQueued:queued>0,sideEffects:false});
+        } catch { return reject("OUTBOUND_QUEUE_UNAVAILABLE"); }
       }
       let completed = false;
       try {
