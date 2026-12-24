@@ -17,6 +17,8 @@ The Worker expects these runtime-only bindings/secrets:
 | `MRAI_INTERPRETER_MODEL` | Explicit model identifier |
 | `GREEN_API_WEBHOOK_TOKEN` | Exact bearer token configured for this webhook |
 | `GREEN_API_INSTANCE_ID` | Green API instance identifier |
+| `GREEN_API_URL` | Green API HTTPS API base URL |
+| `GREEN_API_TOKEN` | Green API instance API token used for readiness and sending |
 | `MRAI_SUBJECT_HASH_KEY` | Independent secret used to derive pseudonymous WhatsApp subject hashes |
 | `MRAI_PROOF_SIGNING_KEY` | Separate secret used to sign event-bound identity proofs |
 | `MRAI_ARTIFACT_KEY_HEX` | 32-byte AES-GCM artifact key encoded as 64 hexadecimal characters |
@@ -30,6 +32,14 @@ A direct personal WhatsApp text message is normalized and passed to the shared C
 Only after the inbox claim, interpretation persistence and durable reply outbox composition succeed does the webhook return HTTP 200. Missing runtime configuration, identity, persistence, or Core acceptance remains retryable. Group chats and unsupported media are not treated as accepted text.
 
 The interpreter extracts intent only. It cannot execute tools, approve actions or perform side effects. The deterministic Core remains responsible for state, permissions, approvals and execution.
+
+## Encrypted recipient routes and outbound delivery
+
+WhatsApp destinations are stored in `channel_routes` as AES-GCM ciphertext, scoped to the exact active channel identity and Green API instance. The internal route provisioner recomputes the WhatsApp subject HMAC, confirms the existing active identity and actor match, then writes the encrypted route. Revocation is supported by the repository. No public route-provisioning endpoint exists; identity enrollment must call this internal port only after its own verified proof and consent checks. The route table is source schema only and has not been applied.
+
+The scheduled Worker handler first reconciles UNKNOWN outbox sends and then dispatches READY replies. Dispatch is enabled only when Green API `getStateInstance` explicitly reports `authorized`; every other state or a failed probe blocks sending. Green API documents `authorized` as the working state and recommends checking instance state before sending. See <https://green-api.com/en/docs/api/account/GetStateInstance/> and <https://green-api.com/en/docs/api/recommendations/instance-status-tracking/>.
+
+A Cloudflare Cron Trigger still needs to be configured to invoke the scheduled handler (one-minute cadence is the provider recommendation). The Worker does not create or change that dashboard setting. A recipient route must also have been provisioned by a verified identity-enrolment flow; that flow is not yet implemented, so an identity without an encrypted route cannot receive a reply.
 
 ## Current operational limits
 
