@@ -401,6 +401,7 @@ CREATE TABLE knowledge_entries (
   status TEXT NOT NULL CHECK (status IN ('PRIVATE','PENDING_REVIEW','VERIFIED','REJECTED','RETIRED')),
   reviewed_by TEXT,
   reviewed_at TEXT,
+  review_event_id TEXT,
   version INTEGER NOT NULL CHECK (version > 0),
   last_event_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
