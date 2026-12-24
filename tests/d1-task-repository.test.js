@@ -28,7 +28,7 @@ test("CAS update is owner, version, status and immutable identity bound",async()
  const transitionEvent={eventId:"event-2",taskId:"task-1",threadId:"thread-1",actorId:"actor-1",type:"TASK_STATUS_CHANGED",fromStatus:"RECEIVED",toStatus:"UNDERSTANDING",fromVersion:0,toVersion:1,occurredAt:next.updatedAt};
  const result=await repository.compareAndSetTask({
   taskId:task.taskId,threadId:task.threadId,ownerActorId:task.ownerActorId,expectedVersion:0,expectedStatus:task.status,
-  expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,
+  expectedPausedFromStatus:task.pausedFromStatus??null,expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,
   expectedCreatedAt:task.createdAt,nextTask:next,event:transitionEvent
  });
  assert.equal(result,true);
@@ -36,6 +36,14 @@ test("CAS update is owner, version, status and immutable identity bound",async()
  assert.match(batches[0][0].sql,/version=\?/);
  assert.match(batches[0][0].sql,/capability_ref=\?/);
  assert.match(batches[0][1].sql,/last_event_id=\?/);assert.match(batches[0][2].sql,/UPDATE request_threads/);
+});
+test("pause CAS binds the exact saved origin state",async()=>{
+ const {repository,batches}=harness();
+ const next={...task,status:"PAUSED",pausedFromStatus:"PREPARING",version:3};
+ const pauseEvent={...event,eventId:"event-pause",type:"TASK_STATUS_CHANGED",fromStatus:"PREPARING",toStatus:"PAUSED",fromVersion:2,toVersion:3};
+ await repository.compareAndSetTask({taskId:task.taskId,threadId:task.threadId,ownerActorId:task.ownerActorId,expectedVersion:2,expectedStatus:"PREPARING",expectedPausedFromStatus:null,expectedCapabilityRef:task.capabilityRef,expectedCorrelationId:task.correlationId,expectedCreatedAt:task.createdAt,nextTask:next,event:pauseEvent});
+ assert.match(batches[0][0].sql,/paused_from_status IS \?/);
+ assert.equal(batches[0][0].values[10],null);
 });
 test("does not report success when the task CAS updates zero rows",async()=>{
  const {repository}=harness({changes:[0,0]});
