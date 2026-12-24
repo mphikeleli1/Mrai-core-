@@ -1,0 +1,58 @@
+const MAX_BYTES=10*1024*1024;
+const ALLOWED_TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
+const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=500;
+
+function trustedDownloadUrl(value){
+ if(typeof value!=="string"||value.length>2048)return false;
+ let url;try{url=new URL(value);}catch{return false;}
+ if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")return false;
+ const host=url.hostname.toLowerCase();
+ return host==="api.greenapi.com"||host.endsWith(".api.greenapi.com")||host.endsWith(".storage.greenapi.net");
+}
+
+async function boundedBody(response,maxBytes){
+ const declared=Number(response.headers.get("content-length"));
+ if(Number.isFinite(declared)&&declared>maxBytes)throw new Error("MEDIA_TOO_LARGE");
+ if(!response.body||typeof response.body.getReader!=="function")throw new Error("MEDIA_BODY_UNAVAILABLE");
+ const reader=response.body.getReader(),parts=[];let size=0;
+ try{
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   if(!(value instanceof Uint8Array))throw new Error("MEDIA_BODY_INVALID");
+   size+=value.length;if(size>maxBytes)throw new Error("MEDIA_TOO_LARGE");
+   parts.push(value);
+  }
+ }finally{reader.releaseLock();}
+ if(size<1)throw new Error("MEDIA_EMPTY");
+ const bytes=new Uint8Array(size);let offset=0;
+ for(const part of parts){bytes.set(part,offset);offset+=part.length;}
+ return bytes;
+}
+
+/**
+ * Consent-gated Green API media intake. It never follows redirects, never
+ * downloads before checking the exact active task grant, and delegates all
+ * encryption and malware checks to the shared Vault service.
+ */
+export function createGreenApiMediaIntakeService({consentService,vaultService,fetchImpl=fetch}={}){
+ if(!consentService||typeof consentService.activeGrantForTask!=="function"||!vaultService||typeof vaultService.upload!=="function"||typeof fetchImpl!=="function")throw new TypeError("Consent, Vault and download ports are required");
+ return Object.freeze({
+  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash}={}){
+   if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||!/^sha256:[a-f0-9]{64}$/i.test(purposeHash||"")||!trustedDownloadUrl(downloadUrl))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
+   let grant;
+   try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
+   if(!grant||grant.actorId!==actorId||grant.taskId!==taskId||grant.scope!==scope||grant.purposeHash!==purposeHash||!valid(grant.consentId))return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
+   let response;
+   try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType}});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
+   if(response.status>=300&&response.status<400)return{ok:false,code:"MEDIA_REDIRECT_REJECTED"};
+   if(!response.ok)return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};
+   const responseType=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+   if(responseType!==contentType)return{ok:false,code:"MEDIA_CONTENT_TYPE_MISMATCH"};
+   let bytes;try{bytes=await boundedBody(response,MAX_BYTES);}catch(error){return{ok:false,code:error?.message==="MEDIA_TOO_LARGE"?"MEDIA_TOO_LARGE":"MEDIA_BODY_INVALID"};}
+   let stored;
+   try{stored=await vaultService.upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization:{actorId,taskId,consentId:grant.consentId,scope,purposeHash}});}catch{return{ok:false,code:"MEDIA_VAULT_UNAVAILABLE"};}
+   if(!stored?.ok)return{ok:false,code:stored?.code??"MEDIA_VAULT_UNAVAILABLE"};
+   return{ok:true,itemRef:stored.itemRef,metadata:stored.metadata,verificationStatus:stored.verificationStatus};
+  }
+ });
+}
