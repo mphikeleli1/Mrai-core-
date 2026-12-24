@@ -284,13 +284,13 @@ export function createCore({
         } catch {
           return reject("REQUEST_TASK_UNAVAILABLE");
         }
-        if (intake?.outcome !== "recorded" || !validText(intake.taskId)) {
+        if (intake?.outcome !== "recorded" || !validText(intake.taskId) || !validText(intake.threadId)) {
           return reject(intake?.code ?? "REQUEST_TASK_UNAVAILABLE");
         }
         if (intake.taskStatus === "NEEDS_INPUT" && result.outcome !== "clarification_required") {
           result = { ...result, outcome: "clarification_required", code: "REQUEST_CONTINUATION_AMBIGUOUS" };
         }
-        result = { ...result, taskId: intake.taskId };
+        result = { ...result, taskId: intake.taskId, threadId: intake.threadId };
 
         let contextSaved;
         try {
