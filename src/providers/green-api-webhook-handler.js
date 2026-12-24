@@ -85,7 +85,7 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
   let evidenceHash;try{evidenceHash=await hash(canonical);}catch{return {outcome:"unavailable",code:"EVIDENCE_HASH_UNAVAILABLE"};}
   try{
    const result=await deliveryEvidence.record({evidenceId:"greenapi-status:"+evidenceHash.slice(7),providerAccountId:expectedInstanceId,providerMessageId:payload.idMessage,status:payload.status,providerTimestamp,receivedAt,evidenceHash});
-   if(["recorded","duplicate"].includes(result?.outcome))return {outcome:"accepted",...result};
+   if(["recorded","duplicate"].includes(result?.outcome))return {...result,outcome:"accepted",evidenceOutcome:result.outcome};
    // Keep the callback retryable until the send receipt has linked idMessage to an outbox row.
    return {outcome:"unavailable",code:result?.outcome==="unmatched"?"STATUS_RECEIPT_NOT_YET_LINKED":result?.code||"EVIDENCE_REJECTED"};
   }catch{return {outcome:"unavailable",code:"EVIDENCE_PERSISTENCE_UNAVAILABLE"};}

@@ -73,7 +73,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    const context={goalSummary:proposal.summary.trim(),entities:Array.isArray(proposal.entities)?proposal.entities.slice(0,30):[],clarificationRequired:proposal.clarificationRequired===true};
    const nextContextVersion=current.contextVersion+1,sealed=await artifactSealer.seal(context,{ownerId:actorId,eventId:taskId,purpose:"task_context:v1:"+nextContextVersion});
    if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||sealed.ciphertext.byteLength===0||!validText(sealed.hash,256))return false;
-   return contextRepository.save({ownerActorId:actorId,taskId,expectedContextVersion:current.contextVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock.now()})===true;
+   return await contextRepository.save({ownerActorId:actorId,taskId,expectedContextVersion:current.contextVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock.now()})===true;
   }
  });
 }

@@ -11,6 +11,8 @@ function harness({ changes = 1, success = true, returned = null } = {}) {
         bind(...values) {
           const call = { sql, values };
           return {
+            sql,
+            values,
             async run() {
               calls.push(call);
               return { success, meta: { changes } };

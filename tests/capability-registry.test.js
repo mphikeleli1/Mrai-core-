@@ -21,7 +21,7 @@ test("many destination packs compose the same shared capabilities",()=>{
   pack("trades",["shared.discover","shared.prepare","shared.track"]),
   pack("professional-work",["shared.discover","shared.prepare","shared.track"])
  ]});
- assert.deepEqual(registry.listDomainIds(),["professional-work","procurement.tenders","public-services.home-affairs","trades"]);
+ assert.deepEqual(registry.listDomainIds(),["procurement.tenders","professional-work","public-services.home-affairs","trades"]);
  assert.equal(registry.capabilitiesForDomain("trades")[1].ref,"shared.prepare");
  assert.equal(registry.capabilitiesForDomain("professional-work")[1].ref,"shared.prepare");
 });
