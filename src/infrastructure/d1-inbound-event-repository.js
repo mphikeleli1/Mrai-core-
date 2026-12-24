@@ -169,7 +169,7 @@ export function createD1InboundEventRepository(db) {
         "UPDATE outbound_messages SET status='DISPATCHING',dispatch_owner=?,fencing_token=fencing_token+1," +
         "lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? " +
         "WHERE message_id=? AND status='READY' " +
-        "RETURNING message_id,channel,recipient_identity_id,payload_ciphertext,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
+        "RETURNING message_id,inbound_event_id,channel,recipient_identity_id,payload_ciphertext,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
         [workerId, leaseExpiresAt, now, messageId]
       ).first() ?? null;
     },
