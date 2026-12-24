@@ -2,30 +2,37 @@ function valid(v,max=1200){return typeof v==="string"&&v.trim().length>0&&v.leng
 function list(values){return Array.isArray(values)&&values.length?values.join(", "):"not provided";}
 function profileReply(profile,question){
  const lines=[
-  "I have drafted this professional-work profile from what you explicitly told me:",
-  "Profession: "+profile.profession,
-  "Specialisation: "+(profile.specialisation??"not yet specified"),
-  "Practice areas: "+list(profile.practiceAreas),
-  "Responsibilities: "+list(profile.responsibilities),
-  "Tools: "+list(profile.tools),
-  "Standards: "+list(profile.standards),
-  "Experience: "+profile.experienceLevel,
-  "Work mode: "+profile.workMode,
-  "Jurisdiction: "+(profile.jurisdiction??"not yet specified")
+  "Here is a first draft of your work profile, based only on what you told me:",
+  "Your profession: "+profile.profession,
+  "Your area of work: "+(profile.specialisation??"not yet specified"),
+  "The work you do: "+list(profile.practiceAreas),
+  "Your responsibilities: "+list(profile.responsibilities),
+  "Tools you use: "+list(profile.tools),
+  "Standards you follow: "+list(profile.standards),
+  "Your experience: "+profile.experienceLevel,
+  "How you work: "+profile.workMode,
+  "Where you work: "+(profile.jurisdiction??"not yet specified")
  ];
  if(question)lines.push(question);
- else lines.push("Please tell me what to correct or add.");
- lines.push("This is only a draft. Nothing has been saved and no workspace or work item has been created. Saving will require your review, an exact approval and the required separate consent.");
+ else lines.push("What would you like me to correct or add?");
+ lines.push("This is only a draft for you to check. I have not saved it or started any work. I will only save it after you ask me to, and any separate permission needed will be explained clearly.");
  return lines.join("\n");
 }
-/** Deterministic, non-approving replies. This component never treats a reply as consent. */
+function clarificationReply(result){
+ const question=result?.proposal?.clarificationQuestion;
+ const summary=result?.proposal?.summary;
+ if(valid(question,500))return question;
+ if(valid(summary))return "I think you want: "+summary+". What would you like me to know before I take the next step?";
+ return "I’m not quite sure what you need yet. Could you explain what you want me to do? Nothing has been started or changed.";
+}
+/** User-facing replies use everyday language and never grant consent or imply execution. */
 export function createDefaultReplyComposer(){
  return Object.freeze({async compose({result}){
   const profile=result?.proposal?.professionalProfile;
   if(profile)return [profileReply(profile,result.proposal.profileQuestion)];
-  if(result?.outcome==="clarification_required")return ["I couldn't identify your request reliably. Please describe what you need in a little more detail. Nothing has been started or changed."];
+  if(result?.outcome==="clarification_required")return [clarificationReply(result)];
   const summary=result?.proposal?.summary;
-  if(result?.outcome==="proposal_ready"&&valid(summary))return ["I understand you're asking: "+summary+". Nothing has been started or changed. Add any details I've missed so I can prepare the right next step."];
-  return ["I couldn't safely interpret that request. Please explain what you need in a little more detail. Nothing has been started or changed."];
+  if(result?.outcome==="proposal_ready"&&valid(summary))return ["I understand. You want me to: "+summary+". I haven’t started anything. Is there anything important I should know before I prepare this for you?"];
+  return ["I’m not sure I understood that. Could you explain what you need in a little more detail? Nothing has been started or changed."];
  }});
 }
