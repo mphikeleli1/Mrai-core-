@@ -59,7 +59,7 @@ test("repository CAS rejects a forged task snapshot",async()=>{
  const created=await service.create({actorId:"actor-1",capabilityRef:"jobs.discover",correlationId:"corr-forged"});
  const forged={...created.task,status:"APPROVED",capabilityRef:"payments.send"};
  const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"EXECUTING"});
- assert.equal(result.code,"TASK_TRANSITION_NOT_ALLOWED");
+ assert.equal(result.code,"TASK_CONCURRENCY_CONFLICT");
  assert.equal(stored.get(created.task.taskId).status,"RECEIVED");
 });
 test("Core transition policy can deny approval or execution transitions",async()=>{
