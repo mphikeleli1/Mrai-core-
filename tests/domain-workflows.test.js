@@ -10,7 +10,7 @@ function setup({reviewAllowed=true,approvalValid=true}={}){
   seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
   async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
- const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async assertEvidenceSnapshot(){return{unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
+ const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
 }
 test("professional work item requires scope, owner and acceptance criteria",async()=>{const{workflows}=setup();const bad=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1"});assert.equal(bad.code,"PROFESSIONAL_WORK_ITEM_INVALID");const ok=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed calculation"]});assert.equal(ok.ok,true);});
@@ -18,3 +18,30 @@ test("professional completion cannot bypass independent review and evidence snap
 test("professional self-review and unauthorized reviewers fail closed",async()=>{const h=setup({reviewAllowed:false});await h.workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed"]});await h.workflows.professional.advanceWorkItem({actorId:"a1",eventId:"e2",workItemId:"w1",expectedVersion:1,nextStatus:"IN_PROGRESS"});assert.equal((await h.workflows.professional.requestIndependentReview({actorId:"a1",eventId:"e3",workItemId:"w1",expectedVersion:2,reviewerActorId:"a1",evidenceRefs:["ev1"]})).code,"INDEPENDENT_REVIEW_INVALID");assert.equal((await h.workflows.professional.requestIndependentReview({actorId:"a1",eventId:"e4",workItemId:"w1",expectedVersion:2,reviewerActorId:"a2",evidenceRefs:["ev1"]})).code,"INDEPENDENT_REVIEWER_NOT_AUTHORIZED");});
 test("trade quote approval requires exact Core approval bound to version and payload",async()=>{const h=setup({approvalValid:false});h.workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-quote",recordId:"q1",record:{status:"DRAFT",customerRef:"c1",jobRef:"j1",quote:{totalMinor:1000}}});const get=h.workflows.trades;assert.equal(typeof get.approveExactQuote,"function");assert.equal((await get.approveExactQuote({actorId:"a1",eventId:"e1",quoteId:"q1",quoteVersion:1,approvalRef:"ap1",payloadHash:"hash"})).code,"EXACT_QUOTE_APPROVAL_INVALID");});
 test("trade jobs enforce explicit state transitions and completion evidence",async()=>{const{workflows}=setup();await workflows.trades.saveJob({actorId:"a1",eventId:"e1",jobId:"j1",customerRef:"c1",siteRef:"s1",scope:"Repair"});assert.equal((await workflows.trades.transitionJob({actorId:"a1",eventId:"e2",jobId:"j1",expectedVersion:1,nextStatus:"COMPLETED",evidenceRefs:["photo1"]})).code,"WORKFLOW_TRANSITION_NOT_ALLOWED");const r=await workflows.trades.transitionJob({actorId:"a1",eventId:"e3",jobId:"j1",expectedVersion:1,nextStatus:"SCOPING"});assert.equal(r.ok,true);});
+
+test("professional work items reject missing dependencies and dependency cycles",async()=>{
+ const{workflows}=setup();
+ const create=(workItemId,dependencyRefs=[],expectedVersion=0)=>workflows.professional.saveWorkItem({actorId:"a1",eventId:"e-"+workItemId+"-"+expectedVersion,workItemId,expectedVersion,title:workItemId,scope:"Scope",ownerRef:"a1",acceptanceCriteria:["Reviewed"],dependencyRefs});
+ assert.equal((await create("a1",["missing"])).code,"WORK_ITEM_DEPENDENCY_NOT_FOUND");
+ assert.equal((await create("a1")).ok,true);
+ assert.equal((await create("b1",["a1"])).ok,true);
+ assert.equal((await create("a1",["b1"],1)).code,"WORK_ITEM_DEPENDENCY_CYCLE");
+});
+test("professional work cannot start while its dependencies remain incomplete",async()=>{
+ const{workflows}=setup();
+ await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"dep",title:"Dependency",scope:"Scope",ownerRef:"a1",acceptanceCriteria:["Done"]});
+ await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e2",workItemId:"main",title:"Main",scope:"Scope",ownerRef:"a1",acceptanceCriteria:["Done"],dependencyRefs:["dep"]});
+ const result=await workflows.professional.advanceWorkItem({actorId:"a1",eventId:"e3",workItemId:"main",expectedVersion:1,nextStatus:"IN_PROGRESS"});
+ assert.equal(result.code,"WORK_ITEM_DEPENDENCIES_INCOMPLETE");
+});
+test("review acceptance is bound to captured evidence and records reviewer identity",async()=>{
+ const{workflows,workRecordService}=setup();
+ await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Independent review"]});
+ await workflows.professional.advanceWorkItem({actorId:"a1",eventId:"e2",workItemId:"w1",expectedVersion:1,nextStatus:"IN_PROGRESS"});
+ await workflows.professional.requestIndependentReview({actorId:"a1",eventId:"e3",workItemId:"w1",expectedVersion:2,reviewerActorId:"a2",evidenceRefs:["ev1"]});
+ const result=await workflows.professional.decideIndependentReview({actorId:"a2",ownerActorId:"a1",eventId:"e4",workItemId:"w1",expectedVersion:3,decision:"ACCEPT"});
+ assert.equal(result.ok,true);
+ const stored=await workRecordService.get({actorId:"a1",domain:"professional-work",recordType:"work-item",recordId:"w1"});
+ assert.equal(stored.record.review.decidedBy,"a2");
+ assert.equal(stored.record.review.snapshotRef,"snapshot-1");
+});
