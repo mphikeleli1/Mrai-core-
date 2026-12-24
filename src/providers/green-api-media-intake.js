@@ -34,11 +34,11 @@ async function boundedBody(response,maxBytes){
  * downloads before checking the exact active task grant, and delegates all
  * encryption and malware checks to the shared Vault service.
  */
-export function createGreenApiMediaIntakeService({consentService,vaultService,fetchImpl=fetch}={}){
- if(!consentService||typeof consentService.activeGrantForTask!=="function"||!vaultService||typeof vaultService.upload!=="function"||typeof fetchImpl!=="function")throw new TypeError("Consent, Vault and download ports are required");
+export function createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl=fetch}={}){
+ if(!consentService||typeof consentService.activeGrantForTask!=="function"||!vaultService||typeof vaultService.upload!=="function"||!nsfasCaseService||typeof nsfasCaseService.addEvidenceReference!=="function"||typeof fetchImpl!=="function")throw new TypeError("Consent, Vault and download ports are required");
  return Object.freeze({
-  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash}={}){
-   if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||!/^sha256:[a-f0-9]{64}$/i.test(purposeHash||"")||!trustedDownloadUrl(downloadUrl))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
+  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash,nsfasEvidence}={}){
+   if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||!/^sha256:[a-f0-9]{64}$/i.test(purposeHash||"")||!trustedDownloadUrl(downloadUrl)||!nsfasEvidence||!valid(nsfasEvidence.caseId)||!valid(nsfasEvidence.evidenceId)||!valid(nsfasEvidence.evidenceType)||!valid(nsfasEvidence.description)||nsfasEvidence.ownerConfirmed!==true||!valid(nsfasEvidence.evidenceEventId))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
    let grant;
    try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
    if(!grant||grant.actorId!==actorId||grant.taskId!==taskId||grant.scope!==scope||grant.purposeHash!==purposeHash||!valid(grant.consentId))return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
