@@ -160,6 +160,7 @@ test("sent acknowledgement requires the exact dispatch fence", async () => {
     workerId: "sender-1",
     fencingToken: 3,
     providerMessageId: "provider-message-9",
+    providerAccountId: "green-instance-1",
     sentAt: "2026-12-24T06:00:02Z"
   }), true);
   assert.match(calls[0].sql, /dispatch_owner=\?/);
@@ -254,7 +255,7 @@ test("authoritative delivered lookup records SENT under reconciliation fence", a
   const { repository, calls } = harness();
   assert.equal(await repository.markReconciledSent({
     messageId: "message-1", workerId: "reconciler-1", fencingToken: 8,
-    providerMessageId: "provider-msg-4", reconciledAt: "2026-12-24T06:01:00Z"
+    providerMessageId: "provider-msg-4", providerAccountId: "green-instance-1", reconciledAt: "2026-12-24T06:01:00Z"
   }), true);
   assert.match(calls[0].sql, /status='SENT'/);
   assert.match(calls[0].sql, /status='RECONCILING'/);
@@ -289,3 +290,5 @@ test("expired reconciliation lease returns to UNKNOWN instead of READY", async (
   assert.match(calls[0].sql, /SET status='UNKNOWN'/);
   assert.doesNotMatch(calls[0].sql, /SET status='READY'/);
 });
+
+test("temporary pre-send failure releases the dispatch lease back to READY",async()=>{const {repository,calls}=harness();assert.equal(await repository.releaseDispatch({messageId:"message-1",workerId:"sender-1",fencingToken:3,updatedAt:"2026-12-24T06:00:03Z"}),true);assert.match(calls[0].sql,/status='READY'/);assert.match(calls[0].sql,/dispatch_owner=NULL/);assert.match(calls[0].sql,/fencing_token=\?/);});
