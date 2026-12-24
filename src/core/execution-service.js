@@ -7,7 +7,7 @@ function reject(code){return Object.freeze({outcome:"rejected",code,attempted:0}
  * authority, only persisted READY intents created by exact approval.
  */
 export function createExecutionService({repository,consentRepository,artifactSealer,capabilityRegistry,adapters={},clock,idGenerator}){
- if(!repository||typeof repository.listReady!=="function"||typeof repository.claim!=="function"||typeof repository.finish!=="function")throw new TypeError("Execution repository ports are required");
+ if(!repository||typeof repository.listReady!=="function"||typeof repository.claim!=="function"||typeof repository.finish!=="function"||typeof repository.listExpiredDispatching!=="function"||typeof repository.recoverExpired!=="function")throw new TypeError("Execution repository ports are required");
  if(!consentRepository||typeof consentRepository.getActiveGrant!=="function")throw new TypeError("Exact consent repository is required");
  if(!artifactSealer||typeof artifactSealer.open!=="function")throw new TypeError("Artifact opener is required");
  if(!capabilityRegistry||typeof capabilityRegistry.isExecutableAction!=="function")throw new TypeError("Verified capability provider registry is required");
@@ -19,6 +19,14 @@ export function createExecutionService({repository,consentRepository,artifactSea
  }
  return Object.freeze({
   configuredProviders(){return Object.freeze([...adapterMap.keys()].sort());},
+  async recoverExpiredBatch({limit=25}={}){
+   if(!Number.isSafeInteger(limit)||limit<1||limit>100)return reject("INVALID_EXECUTION_RECOVERY_BATCH");
+   const now=clock.now();let expired;try{expired=await repository.listExpiredDispatching({now,limit});}catch{return reject("EXECUTION_RECOVERY_QUEUE_UNAVAILABLE");}
+   if(!Array.isArray(expired))return reject("EXECUTION_RECOVERY_QUEUE_INVALID");
+   const counts={checked:0,recovered:0,leaseLost:0};
+   for(const item of expired){if(!item||!valid(item.intent_id))continue;let eventId;try{eventId=idGenerator.next({kind:"execution_lease_expired",intentId:item.intent_id});}catch{continue;}counts.checked++;let saved=false;try{saved=await repository.recoverExpired({intentId:item.intent_id,now:clock.now(),eventId});}catch{}if(saved)counts.recovered++;else counts.leaseLost++;}
+   return Object.freeze({outcome:"processed",...counts});
+  },
   async dispatchBatch({workerId,limit=25}){
    if(!valid(workerId)||!Number.isSafeInteger(limit)||limit<1||limit>100)return reject("INVALID_EXECUTION_BATCH");
    let ready;try{ready=await repository.listReady({limit});}catch{return reject("EXECUTION_QUEUE_UNAVAILABLE");}
