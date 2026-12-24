@@ -5,6 +5,7 @@ const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
 const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
+const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date"];
 const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
@@ -430,6 +431,20 @@ export function createCore({
                       const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
                       const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
                       directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
+                      if(missingEvidence.length&&consentService&&typeof consentService.request==="function"){
+                        const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
+                        if(storageRequest.outcome==="pending"){
+                          directReplies.push({
+                            body:"May I store the supporting documents you choose to send and link them to this NSFAS appeal case? This is separate from permission to prepare the draft. I will ask you to confirm each exact document before downloading or saving it. Nothing has been stored.",
+                            buttons:[
+                              {type:"reply",buttonId:"consent:grant:"+storageRequest.requestId,buttonText:"Allow"},
+                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"No"}
+                            ]
+                          });
+                        }else{
+                          directReplies.push("I couldn't request permission to store supporting documents. You can still review the draft; no documents have been downloaded or saved.");
+                        }
+                      }
                     } else {
                       directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
                     }
@@ -581,7 +596,16 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.outcome === "denied" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+        if (consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+            consentDecision.purposeHash === NSFAS_MEDIA_STORAGE_PURPOSE_HASH) {
+          if(consentDecision.outcome==="granted"){
+            outcome="nsfas_document_storage_allowed";
+            message="You allowed me to store supporting documents for this NSFAS appeal and link them to your existing case. When you send a document, I will ask you to confirm that exact file before downloading or saving it. No document has been received or stored yet.";
+          }else{
+            outcome="nsfas_document_storage_declined";
+            message="I won't store or link supporting documents for this NSFAS appeal. Your existing case and draft remain unchanged. Nothing has been downloaded or saved.";
+          }
+        } else if (consentDecision.outcome === "denied" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
             consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
           outcome = "nsfas_appeal_preparation_declined";
           message = "Your NSFAS case remains saved privately. I won't prepare an appeal draft. Nothing has been submitted.";
