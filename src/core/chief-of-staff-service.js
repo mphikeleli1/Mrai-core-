@@ -6,7 +6,7 @@ function titleOf(record,id){return record.title??record.name??record.description
 function item(record,recordType,recordId,version,code,severity,reason,nextStep,dueAt=null){
  return{ref:{recordType,recordId,version},title:String(titleOf(record,recordId)).slice(0,180),code,severity,reason,nextStep,dueAt};
 }
-export function createChiefOfStaffService({workRecordService,clock=()=>new Date().toISOString()}){
+export function createChiefOfStaffService({workRecordService,agentService=null,clock=()=>new Date().toISOString()}){
  if(!workRecordService||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
  function build(domain,records,now){
   const attention=[];
@@ -54,6 +54,7 @@ export function createChiefOfStaffService({workRecordService,clock=()=>new Date(
  }
  return Object.freeze({
   getBrief,
+  async getAgentBrief({actorId,domain,jurisdiction}){if(!agentService||typeof agentService.getAllForDomain!=="function")return{ok:false,code:"SPECIALIST_AGENTS_NOT_CONFIGURED"};return agentService.getAllForDomain({actorId,domain,jurisdiction});},
   async getCombinedBrief({actorId}){
    if(!valid(actorId))return{ok:false,code:"CHIEF_OF_STAFF_ACTOR_REQUIRED"};
    const domains={};
