@@ -38,19 +38,20 @@ The shared Core now has an identity-account service contract and D1 persistence 
 - PIN setup using an injected Argon2id hashing adapter (only the hash is persisted);
 - PIN verification with five-failure / fifteen-minute lockout;
 - PIN recovery only after a separately verified recovery interaction;
-- event-ID replay protection and atomic credential/audit writes.
+- matching PIN confirmation at setup and recovery;
+- unique challenge IDs, event-ID replay protection and atomic credential/audit writes.
 
-This is a foundation, not a live onboarding flow. The single composition root can expose the service only when both a verified secure-interaction adapter and a production Argon2id runtime adapter are injected. The Worker does not supply either adapter, so the deployed request path does not expose or invoke these operations. The current Green API text webhook must not be used to collect a PIN. The service deliberately rejects ordinary text envelopes. Until those adapters and a verified structured interaction path exist, new identity enrolment, PIN setup, PIN verification and recovery remain unavailable and must not be represented as active.
+This is a foundation, not a live onboarding flow. The single composition root can expose the service only when both a verified secure-interaction adapter and a production Argon2id runtime adapter are injected. The Worker does not supply either adapter, so the deployed request path does not expose or invoke these operations. The current Green API text webhook must not be used to collect a PIN. The service deliberately rejects ordinary text envelopes. PIN verification currently returns a verification result only; it does not yet issue a short-lived authenticated session or bind that session to later Core requests. Until the secure interaction adapter, Argon2id runtime adapter, session issuance and request-time session verification exist, new identity enrolment, PIN setup, PIN verification and recovery remain unavailable and must not be represented as active.
 
 ## Explicitly not implemented yet
 
-- New actor/channel onboarding and account recovery. Current identity verification resolves only identities that already exist in D1; no public or implicit identity creation path exists.
-- Secure PIN setup, PIN verification, throttling and recovery.
+- Live Worker onboarding and recovery routing. Current identity verification resolves only identities that already exist in D1; the new account service is not exposed through the inbound webhook.
+- Production secure challenge issuance/expiry, Argon2id runtime implementation, authenticated-session issuance and request-time session enforcement.
 - Runtime provisioning, rotation and operational validation for the three independent Green API/identity secrets.
 - Voice, image, document and audio media ingestion through the Vault.
 - A production-ready structured callback verifier and typed approval interaction.
 
-A PIN must never be requested through ordinary free-form chat, sent to the language model, or stored in plaintext. A future PIN setup path must use a specifically authenticated secure interaction, a memory-hard password hashing adapter, rate limiting, and a recovery process. Until that exists, no PIN authentication is claimed.
+A PIN must never be requested through ordinary free-form chat, sent to the language model, or stored in plaintext. The service contract requires an authenticated structured interaction, an issued/unexpired challenge, an Argon2id adapter, rate limiting and a separately verified recovery process. Those runtime components and session enforcement are not yet implemented; no PIN authentication is claimed.
 
 ## Verification status
 
