@@ -85,7 +85,7 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority,clock});
- const osAgentService=createOsAgentService({workRecordService,knowledgeBaseService,clock});
+ const osAgentService=createOsAgentService({workRecordService,knowledgeBaseService,tradesWorkService,domainWorkflows,clock});
  const chiefOfStaffService=createChiefOfStaffService({workRecordService,agentService:osAgentService,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
