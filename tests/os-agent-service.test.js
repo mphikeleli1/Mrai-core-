@@ -79,3 +79,43 @@ test("domain batch runs only agents belonging to the requested OS",async()=>{
  const r=await service.getAllForDomain({actorId:"a1",domain:"trades"});
  assert.equal(r.ok,true);assert.equal(r.results.length,6);assert.ok(r.results.every(x=>x.report.agent.domain==="trades"));
 });
+
+test("trade estimating agent prepares a deterministic quote without saving or issuing it",()=>{
+ const quoteInput={lines:[{description:"Copper pipe",unit:"m",category:"material",quantityMilli:2000,unitPriceMinor:1000}],markupBps:1000,vatBps:1500};
+ const{service}=setup({});
+ const result=service.prepareTradeQuote({actorId:"a1",quoteInput,assumptions:["Site measurements confirmed"],exclusions:["Painting"],validUntil:"2027-01-15"});
+ assert.equal(result.ok,true);assert.equal(result.saved,false);assert.equal(result.externalAction,false);
+ assert.equal(result.draft.status,"DRAFT");assert.equal(result.draft.quote.totalMinor,2530);
+});
+test("trade quote draft persistence requires explicit owner confirmation and uses shared Trades service",async()=>{
+ let saved;
+ const tradesWorkService={async saveQuote(args){saved=args;return{ok:true,version:1};}};
+ const{service}=setup({});
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService:{async list(){return{ok:true,records:[]};}},tradesWorkService,clock:()=>"2026-12-24T12:00:00Z"});
+ const args={actorId:"a1",eventId:"e1",quoteId:"q1",customerRef:"c1",jobRef:"j1",quoteInput:{lines:[{description:"Pipe",unit:"m",category:"material",quantityMilli:1000,unitPriceMinor:1000}]},assumptions:[],exclusions:[],validUntil:"2027-01-15"};
+ assert.equal((await configured.saveTradeQuoteDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await configured.saveTradeQuoteDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(result.externalAction,false);assert.equal(saved.ownerConfirmed,true);
+});
+test("professional work item draft is only persisted after explicit owner confirmation",async()=>{
+ let saved;
+ const domainWorkflows={professional:{async saveWorkItem(args){saved=args;return{ok:true,version:1};}}};
+ const{service}=setup({});
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService:{async list(){return{ok:true,records:[]};}},domainWorkflows});
+ const args={actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design review",scope:"Review design against approved requirements",ownerRef:"owner-1",acceptanceCriteria:["All requirements checked"],dependencyRefs:[]};
+ const preview=configured.prepareProfessionalWorkItem(args);assert.equal(preview.ok,true);assert.equal(preview.saved,false);
+ assert.equal((await configured.saveProfessionalWorkItemDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await configured.saveProfessionalWorkItemDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(result.externalAction,false);assert.equal(saved.title,"Design review");
+});
+test("trade BOQ draft checks line completeness and requires owner confirmation to save",async()=>{
+ let saved;
+ const domainWorkflows={trades:{async saveBoq(args){saved=args;return{ok:true,version:1};}}};
+ const{service}=setup({});
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService:{async list(){return{ok:true,records:[]};}},domainWorkflows});
+ const args={actorId:"a1",eventId:"e1",boqId:"b1",jobRef:"j1",lines:[{description:"Cable",unit:"m",category:"material",quantityMilli:5000,unitPriceMinor:300}],sourceRefs:["site-measurement-1"]};
+ assert.equal(configured.prepareTradeBoq({...args,actorId:"a1"}).ok,true);
+ assert.equal((await configured.saveTradeBoqDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await configured.saveTradeBoqDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(result.externalAction,false);assert.equal(saved.jobRef,"j1");
+});
