@@ -14,7 +14,7 @@
 - Task events are append-only lifecycle evidence; raw message content and personal documents do not belong in these rows.
 - Consent and exact approval grants are separate records.
 - Execution intents use provider-scoped idempotency keys and explicit UNKNOWN state.
-- Provider evidence stores hashes and opaque evidence references, not raw provider payloads.
+- Provider evidence stores hashes and opaque evidence references, not raw provider payloads. WhatsApp status callbacks are signature-verified and correlated to the outbox through the opaque callback key; only minimal status evidence is retained.
 - Recovery leases carry monotonically increasing fencing tokens.
 - Vault records point to encrypted objects and encrypted metadata only.
 
@@ -28,7 +28,7 @@
 6. Mark a response SENT only with authoritative provider acknowledgement. Timeout, crash or ambiguous acknowledgement becomes UNKNOWN and must be reconciled before any retry.
 7. Mark the inbound event COMPLETED only after its required response records reach a terminal, verified state. A crash at any intermediate point leaves recoverable durable work.
 
-The schema, D1 adapter and Core ingress now use provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence and batched outbox insertion. The repository also provides bounded READY/UNKNOWN queues, fenced dispatch and reconciliation claims, SENT/FAILED/UNKNOWN/RECONCILING recording, expiry of abandoned leases back to UNKNOWN and completion only after all outbox messages are SENT. The provider-neutral dispatcher sends only durable encrypted replies when the delivery adapter reports VERIFIED readiness. The separate reconciler performs lookup only: it marks SENT on authoritative delivery evidence, returns a message to READY only on authoritative final proof of non-delivery, and otherwise preserves UNKNOWN. Neither service interprets requests or executes business actions. Provider-specific lookup semantics, real D1 validation and end-to-end delivery remain to be verified.
+The schema, D1 adapter and Core ingress now use provider-event claiming, duplicate-state lookup, fenced processing leases, encrypted-result persistence and batched outbox insertion. The repository also provides bounded READY/UNKNOWN queues, fenced dispatch and reconciliation claims, SENT/FAILED/UNKNOWN/RECONCILING recording, expiry of abandoned leases back to UNKNOWN and completion only after all outbox messages are SENT. The provider-neutral dispatcher sends only durable encrypted replies when the delivery adapter reports VERIFIED readiness. The WhatsApp Cloud API adapter attaches the stable outbox key as opaque callback data; the signed status-webhook handler persists minimal status evidence, and the reconciler uses that evidence to resolve UNKNOWN. Missing status evidence remains UNKNOWN because historical webhook events cannot be fetched. Neither service interprets requests or executes business actions. Worker route composition, real D1 validation and end-to-end delivery remain to be verified.
 
 ## D1 task repository
 
