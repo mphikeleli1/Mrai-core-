@@ -35,10 +35,24 @@ export function createNsfasCaseService({workRecordService,clock=()=>new Date().t
    if(!assessment.ok||!["PREPARE_APPEAL_FOR_STUDENT_REVIEW","CONTACT_NSFAS_IMMEDIATELY_ABOUT_LATE_APPEAL","VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE"].includes(assessment.route))return{ok:false,code:"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED",assessment};
    const existing=await workRecordService.list({actorId,domain:"nsfas"});
    if(!existing.ok)return existing;
-   const linkedEvidence=existing.records.filter(x=>x.recordType==="nsfas-evidence"&&x.record.caseRef===caseId).map(x=>x.recordId);
-   if(evidenceRefs.some(ref=>!linkedEvidence.includes(ref)))return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED"};
-   const record={schema:"nsfas-appeal-draft:v1",caseRef:caseId,appealGround,studentStatement:studentStatement.trim(),requestedOutcome:requestedOutcome.trim(),evidenceRefs,deadline:assessment.deadline??null,deadlineVerificationRequired:assessment.route==="VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE",assessmentRoute:assessment.route,status:"DRAFT",submissionStatus:"NOT_SUBMITTED",requiresStudentReview:true,confirmed:true,createdAt:clock()};
+   const linked=existing.records.filter(x=>x.recordType==="nsfas-evidence"&&x.record.caseRef===caseId);
+   const linkedIds=linked.map(x=>x.recordId);
+   if(evidenceRefs.some(ref=>!linkedIds.includes(ref)))return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED"};
+   const suppliedTypes=linked.filter(x=>evidenceRefs.includes(x.recordId)).map(x=>x.record.evidenceType);
+   const checked=assessNsfasFundingCase({...parent.record,appealGround,appealButtonVisible:parent.record.appealButtonVisible,outcomeReceivedAt:parent.record.outcomeReceivedAt,checkedAt:clock(),evidenceRefs,evidenceTypes:suppliedTypes});
+   const record={schema:"nsfas-appeal-draft:v1",caseRef:caseId,appealGround,studentStatement:studentStatement.trim(),requestedOutcome:requestedOutcome.trim(),evidenceRefs,deadline:assessment.deadline??null,deadlineVerificationRequired:assessment.deadline===undefined,requiredEvidence:checked.evidenceRequired??[],missingEvidence:checked.missingEvidence??[],evidenceComplete:checked.evidenceComplete===true,evidenceReviewRequired:true,assessmentRoute:assessment.route,status:checked.evidenceComplete===true?"DRAFT_EVIDENCE_REVIEW_REQUIRED":"DRAFT_NEEDS_EVIDENCE",submissionStatus:"NOT_SUBMITTED",requiresStudentReview:true,confirmed:true,createdAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-appeal-draft",recordId:draftId,expectedVersion,record,consentAuthorization:{consentId,purposeHash}});
+  },
+  async checkEvidence({actorId,caseId,appealGround}){
+   if(!valid(actorId)||!valid(caseId)||!valid(appealGround))return{ok:false,code:"NSFAS_EVIDENCE_CHECK_INVALID"};
+   const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
+   if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
+   const all=await workRecordService.list({actorId,domain:"nsfas"});
+   if(!all.ok)return all;
+   const linked=all.records.filter(x=>x.recordType==="nsfas-evidence"&&x.record.caseRef===caseId);
+   const assessment=assessNsfasFundingCase({...parent.record,appealGround,checkedAt:clock(),evidenceRefs:linked.map(x=>x.recordId),evidenceTypes:linked.map(x=>x.record.evidenceType)});
+   if(!assessment.ok)return assessment;
+   return{ok:true,route:assessment.route,evidenceRequired:assessment.evidenceRequired??[],missingEvidence:assessment.missingEvidence??[],evidenceComplete:assessment.evidenceComplete===true,records:linked.map(x=>({evidenceId:x.recordId,evidenceType:x.record.evidenceType,verificationStatus:x.record.verificationStatus,description:x.record.description})),evidenceReviewRequired:true,sideEffects:false};
   },
   async getCase({actorId,caseId}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});},
   async listCases({actorId}){const result=await workRecordService.list({actorId,domain:"nsfas"});if(!result.ok)return result;return{ok:true,records:result.records.filter(x=>x.recordType==="nsfas-case"||x.recordType==="nsfas-appeal-draft"||x.recordType==="nsfas-evidence")};}
