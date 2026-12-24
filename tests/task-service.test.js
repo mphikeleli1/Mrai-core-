@@ -8,7 +8,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
   async createTask(task,thread,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
   async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
-   if(!casResult||!current||current.ownerActorId!==ownerActorId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef||current.correlationId!==expectedCorrelationId||current.createdAt!==expectedCreatedAt)return false;
+   if(!casResult||!current||current.ownerActorId!==ownerActorId||current.threadId!==threadId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef||current.correlationId!==expectedCorrelationId||current.createdAt!==expectedCreatedAt)return false;
    stored.set(taskId,nextTask);events.push(event);return true;
   }
  };
@@ -74,7 +74,7 @@ test("task creation is idempotent for the same owner and correlation",async()=>{
  assert.equal(first.outcome,"created");assert.equal(second.outcome,"existing");
  assert.equal(second.task.taskId,first.task.taskId);assert.equal(stored.size,1);assert.equal(events.length,1);
 });
-test("task correlation cannot be reused for another capability",async()=>{
+test("separate goals receive separate owner-bound request threads",async()=>{\n const {service}=harness();\n const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-one"});\n const second=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"goal-two"});\n assert.notEqual(first.task.threadId,second.task.threadId);\n assert.equal(first.task.ownerActorId,second.task.ownerActorId);\n});\ntest("task correlation cannot be reused for another capability",async()=>{
  const {service}=harness();
  await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
  const second=await service.create({actorId:"actor-1",capabilityRef:"other.capability",correlationId:"same-event"});
