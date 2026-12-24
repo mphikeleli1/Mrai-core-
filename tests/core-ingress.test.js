@@ -501,3 +501,45 @@ test("Core saves the NSFAS case only after an identity-bound grant and keeps the
  assert.equal(savedInput.appealGround,"INCORRECT_ACADEMIC_RESULTS");
  assert.equal(calls.audits.at(-1).kind,"CONSENT_GRANTED");
 });
+
+test("saving an NSFAS case immediately requests separate appeal-preparation permission",async()=>{
+ const hash="sha256:"+"a".repeat(64);let requested,saved;
+ const consentService={
+  async decide(){return{outcome:"granted",consentId:"consent:case-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};},
+  async request(input){requested=input;return{outcome:"pending",requestId:"appeal-request-1"};}
+ };
+ const nsfasCaseService={async saveCase(input){saved=input;return{ok:true,version:1};}};
+ const {core,calls}=harness({requestContext:nsfasContext,consentService,nsfasCaseService});
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:case-request",stanzaId:"case-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_case_saved");
+ assert.equal(saved.taskId,"task-evt-1");
+ assert.equal(requested.scope,"nsfas:appeal:prepare");
+ assert.equal(requested.taskId,"task-evt-1");
+ const reply=calls.sealed.at(-1);
+ assert.equal(reply.body,"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.");
+ assert.equal(reply.buttons[0].buttonId,"consent:grant:appeal-request-1");
+});
+test("appeal-preparation permission asks for the student's own account before drafting",async()=>{
+ const hash="sha256:"+"a".repeat(64);
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent:appeal-1",taskId:"task-evt-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const {core,calls}=harness({requestContext:nsfasContext,consentService});
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:appeal-request",stanzaId:"appeal-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_appeal_preparation_allowed");
+ assert.match(calls.sealed.at(-1),"In your own words, what happened");
+});
+test("Core creates an NSFAS draft only after exact task-bound appeal consent and both student-authored fields",async()=>{
+ const hash="sha256:"+"a".repeat(64);let draftInput;
+ const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My university results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}];
+ const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const consentService={async activeGrantForTask(input){assert.equal(input.taskId,"task-evt-1");assert.equal(input.scope,"nsfas:appeal:prepare");return{consentId:"consent:appeal-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const nsfasCaseService={async saveAppealDraft(input){draftInput=input;return{ok:true,version:1};}};
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ const result=await core.handle({...base,eventType:"text",content:"My statement and what I want NSFAS to do"});
+ assert.equal(result.outcome,"proposal_ready");
+ assert.equal(draftInput.taskId,"task-evt-1");
+ assert.equal(draftInput.studentStatement,"My university results were recorded incorrectly.");
+ assert.equal(draftInput.requestedOutcome,"Please correct the results and reassess my funding.");
+ assert.equal(draftInput.consentId,"consent:appeal-1");
+ assert.deepEqual(draftInput.evidenceRefs,[]);
+ assert.match(calls.sealed.at(-1)[0],"Nothing has been submitted");
+});
