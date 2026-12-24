@@ -45,16 +45,19 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     const record={...found.record,status:"IN_REVIEW",review:{reviewerActorId,evidenceRefs:[...evidenceRefs],requestedAt:clock(),decision:null}};
     return save(actorId,eventId,"professional-work","work-item",workItemId,expectedVersion,record);
    },
-   async decideIndependentReview({actorId,eventId,workItemId,expectedVersion,decision,findings=[]}){
+   async decideIndependentReview({actorId,ownerActorId,eventId,workItemId,expectedVersion,decision,findings=[]}){
     if(!["ACCEPT","RETURN"].includes(decision)||!list(findings,100))return{ok:false,code:"REVIEW_DECISION_INVALID"};
-    const found=await get(actorId,"professional-work","work-item",workItemId);if(!found.ok)return found;
+    if(!id(ownerActorId)||!reviewAuthority||typeof reviewAuthority.assertIndependentReviewer!=="function")return{ok:false,code:"REVIEW_DECISION_AUTHORITY_REQUIRED"};
+    const authority=await reviewAuthority.assertIndependentReviewer({ownerActorId,reviewerActorId:actorId,workItemId});
+    if(!authority?.allowed)return{ok:false,code:"REVIEW_DECISION_NOT_AUTHORIZED"};
+    const found=await get(ownerActorId,"professional-work","work-item",workItemId);if(!found.ok)return found;
     const review=found.record.review;
     if(found.version!==expectedVersion||found.record.status!=="IN_REVIEW"||!review||review.reviewerActorId!==actorId||review.decision)return{ok:false,code:"REVIEW_DECISION_NOT_AUTHORIZED"};
     if(!reviewAuthority||typeof reviewAuthority.assertEvidenceSnapshot!=="function")return{ok:false,code:"REVIEW_EVIDENCE_AUTHORITY_NOT_CONFIGURED"};
     const evidenceCheck=await reviewAuthority.assertEvidenceSnapshot({ownerActorId:found.record.ownerActorId??null,workItemId,evidenceRefs:review.evidenceRefs,reviewerActorId:actorId});
     if(!evidenceCheck?.unchanged)return{ok:false,code:"REVIEW_EVIDENCE_SNAPSHOT_MISMATCH"};
     const next={...found.record,status:decision==="ACCEPT"?"COMPLETED":"IN_PROGRESS",review:{...review,decision,findings,decidedAt:clock()}};
-    return save(actorId,eventId,"professional-work","work-item",workItemId,expectedVersion,next);
+    return save(ownerActorId,eventId,"professional-work","work-item",workItemId,expectedVersion,next);
    }
   }),
   trades:Object.freeze({
