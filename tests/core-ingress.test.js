@@ -350,3 +350,20 @@ test("Core rejects structured events whose provider proof does not bind the norm
  const {core}=harness();const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"token",stanzaId:"message-1"},payloadHash:"sha256:"+"a".repeat(64),providerProof:{payloadHash:"sha256:"+"b".repeat(64)}});
  assert.equal(result.outcome,"rejected");assert.equal(result.code,"INVALID_STRUCTURED_EVENT");
 });
+
+test("provider redelivery cannot change the payload bound to its original event", async () => {
+  const storedEvent = {
+    event_id: "evt-original", actor_id: "actor-1", identity_id: "identity-1",
+    payload_hash: "sha256:" + "a".repeat(64), status: "COMPLETED"
+  };
+  const { core, calls } = harness({ claimOutcome: "duplicate", storedEvent });
+  const result = await core.handle({
+    ...base, eventType: "button",
+    payload: { selectionKind: "button", selectionId: "token", stanzaId: "message-1" },
+    payloadHash: "sha256:" + "b".repeat(64),
+    providerProof: { payloadHash: "sha256:" + "b".repeat(64) }
+  });
+  assert.equal(result.code, "INBOUND_EVENT_PAYLOAD_MISMATCH");
+  assert.equal(calls.processingClaims.length, 0);
+  assert.equal(calls.verifications.length, 0);
+});

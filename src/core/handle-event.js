@@ -181,7 +181,8 @@ export function createCore({
           actorId: identity.actorId,
           identityId: identity.identityId,
           eventType: envelope.eventType,
-          receivedAt: envelope.receivedAt
+          receivedAt: envelope.receivedAt,
+          payloadHash: envelope.payloadHash ?? null
         });
       } catch {
         return reject("INBOUND_PERSISTENCE_UNAVAILABLE");
@@ -200,6 +201,9 @@ export function createCore({
         }
         if (!stored || stored.actor_id !== identity.actorId || stored.identity_id !== identity.identityId) {
           return reject("INBOUND_EVENT_OWNERSHIP_MISMATCH");
+        }
+        if ((stored.payload_hash ?? null) !== (envelope.payloadHash ?? null)) {
+          return reject("INBOUND_EVENT_PAYLOAD_MISMATCH");
         }
         if (stored.status === "COMPLETED") {
           return Object.freeze({ outcome: "already_completed", duplicate: true, sideEffects: false });

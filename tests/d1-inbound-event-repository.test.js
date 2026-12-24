@@ -47,6 +47,7 @@ const event = {
   actorId: "actor-1",
   identityId: "identity-1",
   eventType: "text",
+  payloadHash: "sha256:" + "c".repeat(64),
   receivedAt: "2026-12-24T06:00:00.000Z"
 };
 
@@ -56,6 +57,8 @@ test("claims a new provider event with a durable unique channel/event key", asyn
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /ON CONFLICT\(channel,provider_event_id\) DO NOTHING/);
   assert.equal(calls[0].values[2], event.providerEventId);
+  assert.equal(calls[0].values[6], event.payloadHash);
+  assert.match(calls[0].sql, /payload_hash/);
 });
 
 test("identifies provider redelivery without claiming it again", async () => {

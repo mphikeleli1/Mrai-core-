@@ -35,17 +35,17 @@ export function createD1InboundEventRepository(db) {
   }
 
   return Object.freeze({
-    async claim({ eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt }) {
+    async claim({ eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt, payloadHash = null }) {
       if (!valid(eventId) || !valid(channel, 80) || !valid(providerEventId) ||
           !valid(actorId) || !valid(identityId) || !valid(eventType, 80) ||
-          !validTime(receivedAt)) {
+          !validTime(receivedAt) || (payloadHash !== null && !/^sha256:[a-f0-9]{64}$/i.test(payloadHash))) {
         return Object.freeze({ outcome: "rejected", code: "INVALID_INBOUND_EVENT" });
       }
 
       const result = await statement(db,
-        "INSERT INTO inbound_events (event_id,channel,provider_event_id,actor_id,identity_id,event_type,received_at,status) " +
-        "VALUES (?,?,?,?,?,?,?,'RECEIVED') ON CONFLICT(channel,provider_event_id) DO NOTHING",
-        [eventId, channel, providerEventId, actorId, identityId, eventType, receivedAt]
+        "INSERT INTO inbound_events (event_id,channel,provider_event_id,actor_id,identity_id,event_type,payload_hash,received_at,status) " +
+        "VALUES (?,?,?,?,?,?,?,?,'RECEIVED') ON CONFLICT(channel,provider_event_id) DO NOTHING",
+        [eventId, channel, providerEventId, actorId, identityId, eventType, payloadHash, receivedAt]
       ).run();
 
       if (changedExactlyOnce(result)) return Object.freeze({ outcome: "claimed" });
@@ -57,7 +57,7 @@ export function createD1InboundEventRepository(db) {
     async getByProviderEvent({ channel, providerEventId }) {
       if (!valid(channel, 80) || !valid(providerEventId)) return null;
       return await statement(db,
-        "SELECT event_id,actor_id,identity_id,event_type,thread_id,task_id,status,outcome_code,result_ciphertext,result_hash,fencing_token,lease_expires_at " +
+        "SELECT event_id,actor_id,identity_id,event_type,payload_hash,thread_id,task_id,status,outcome_code,result_ciphertext,result_hash,fencing_token,lease_expires_at " +
         "FROM inbound_events WHERE channel=? AND provider_event_id=?",
         [channel, providerEventId]
       ).first() ?? null;

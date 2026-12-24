@@ -62,6 +62,7 @@ CREATE TABLE inbound_events (
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
+  payload_hash TEXT,
   thread_id TEXT REFERENCES request_threads(thread_id),
   task_id TEXT,
   received_at TEXT NOT NULL,
