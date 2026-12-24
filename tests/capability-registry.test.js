@@ -46,3 +46,12 @@ test("registry metadata is immutable and lookups do not expose mutable internals
 test("rejects duplicate capability references",()=>{
  assert.throws(()=>createCapabilityRegistry({capabilities:[...sharedCapabilities,sharedCapabilities[0]],domainPacks:[]}),/Duplicate capability/);
 });
+
+test("rejects non-HTTPS authoritative source locations",()=>{
+ const bad=pack("bad",["shared.discover"]);bad.authoritativeSources[0].url="http://example.gov.za";
+ assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[bad]}),/HTTPS URL/);
+});
+test("capability metadata cannot smuggle executable behavior",()=>{
+ const bad={...sharedCapabilities[0],execute:"provider call"};
+ assert.throws(()=>createCapabilityRegistry({capabilities:[bad],domainPacks:[]}),/cannot own Core behavior/);
+});
