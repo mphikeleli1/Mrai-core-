@@ -21,7 +21,8 @@ export function createD1WorkRecordRepository(db){
    if((current?.version??0)!==expectedVersion)return false;
    const result=await db.prepare("INSERT INTO work_records(owner_actor_id,domain,record_type,record_id,record_ciphertext,record_hash,record_version,last_event_id,updated_at) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM actors WHERE actor_id=?) ON CONFLICT(owner_actor_id,domain,record_type,record_id) DO UPDATE SET record_ciphertext=excluded.record_ciphertext,record_hash=excluded.record_hash,record_version=excluded.record_version,last_event_id=excluded.last_event_id,updated_at=excluded.updated_at WHERE work_records.record_version=? AND work_records.last_event_id<>excluded.last_event_id").bind(ownerActorId,domain,recordType,recordId,ciphertext,hash,expectedVersion+1,eventId,updatedAt,ownerActorId,expectedVersion).run();
    if(changed(result))return true;
-   return(await this.get({ownerActorId,domain,recordType,recordId}))?.lastEventId===eventId;
+   const latest=await this.get({ownerActorId,domain,recordType,recordId});
+   return latest?.lastEventId===eventId&&latest.hash===hash&&latest.version===expectedVersion+1;
   }
  });
 }
