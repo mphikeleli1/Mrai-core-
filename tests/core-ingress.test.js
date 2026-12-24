@@ -285,7 +285,7 @@ test("failed encrypted task context persistence blocks reply queueing",async()=>
 });
 
 test("Core binds a clear follow-up to the exact encrypted-context candidate",async()=>{
- const candidate={taskId:"task-existing",ownerActorId:"actor-1",status:"NEEDS_INPUT",version:2,capabilityRef:"core.request.intake",correlationId:"thread-1",createdAt:"2026-12-24T05:00:00Z",goalSummary:"Prepare my visa application",entities:[]};
+ const candidate={taskId:"task-existing",threadId:"thread-existing",ownerActorId:"actor-1",status:"NEEDS_INPUT",version:2,capabilityRef:"core.request.intake",correlationId:"thread-1",createdAt:"2026-12-24T05:00:00Z",goalSummary:"Prepare my visa application",entities:[]};
  const proposal={summary:"Prepare my visa application and include the new passport document",confidence:0.93,clarificationRequired:false,entities:[{type:"document",value:"passport"}],requestDisposition:"continue",taskId:"task-existing"};
  const{core,calls}=harness({proposal,requestContext:[candidate]});
  const result=await core.handle({...base,eventType:"text",content:"Here is the passport document"});
