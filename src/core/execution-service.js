@@ -40,7 +40,7 @@ export function createExecutionService({repository,consentRepository,artifactSea
     try{eventId=idGenerator.next({kind:"execution_reconciled",intentId:item.intent_id});completionEventId=idGenerator.next({kind:"execution_reconciliation_success",intentId:item.intent_id});evidenceId=idGenerator.next({kind:"execution_reconciliation_evidence",intentId:item.intent_id});}catch{continue;}
     let active;try{active=await consentRepository.getActiveGrant({actorId:item.actor_id,consentId:item.consent_id,scope:item.consent_scope,purposeHash:item.consent_purpose_hash,now:clock.now()});}catch{active=null;}
     if(!active||active.version!==item.consent_version){counts.consentBlocked++;continue;}
-    let result;try{result=await adapter.reconcile({actionRef:item.action_ref,targetRef:item.target_ref,idempotencyKey:item.idempotency_key,payloadHash:item.payload_hash,actorId:item.actor_id,taskId:item.task_id});}catch{result=null;}
+    let result;try{result=await adapter.reconcile({actionRef:item.action_ref,targetRef:item.target_ref,idempotencyKey:item.idempotency_key,payloadHash:item.payload_hash,actorId:item.actor_id,taskId:item.task_id,approvalRef:item.approval_id,intentRef:item.intent_id});}catch{result=null;}
     counts.checked++;
     let outcome=null,evidence;
     if(result?.outcome==="delivered"&&result.authoritative===true&&valid(result.evidenceType)&&/^sha256:[a-f0-9]{64}$/i.test(result.evidenceHash||"")&&valid(result.evidenceRef)){
@@ -79,7 +79,7 @@ export function createExecutionService({repository,consentRepository,artifactSea
     const matches=record(snapshot)&&snapshot.taskId===lease.task_id&&snapshot.actorId===lease.actor_id&&snapshot.capabilityRef===lease.capability_ref&&snapshot.actionRef===lease.action_ref&&snapshot.providerRef===lease.provider_ref&&snapshot.targetRef===lease.target_ref&&snapshot.taskVersion===lease.task_version-2&&record(snapshot.consent)&&snapshot.consent.consentId===lease.consent_id&&snapshot.consent.scope===lease.consent_scope&&snapshot.consent.purposeHash===lease.consent_purpose_hash&&snapshot.consent.version===lease.consent_version&&record(snapshot.payload);
     if(!matches){const resultEvent=resultEventId;let saved=false;try{saved=await repository.finish({intentId:lease.intent_id,workerId,fencingToken:lease.fencing_token,outcome:"FAILED",now:clock.now(),eventId:resultEvent});}catch{}if(saved)counts.failed++;else counts.leaseLost++;continue;}
     let result;
-    try{result=await adapter.execute({actionRef:lease.action_ref,targetRef:lease.target_ref,payload:snapshot.payload,idempotencyKey:lease.idempotency_key,actorId:lease.actor_id,taskId:lease.task_id});}catch{result=null;}
+    try{result=await adapter.execute({actionRef:lease.action_ref,targetRef:lease.target_ref,payload:snapshot.payload,idempotencyKey:lease.idempotency_key,actorId:lease.actor_id,taskId:lease.task_id,approvalRef:lease.approval_id,intentRef:lease.intent_id,fencingToken:lease.fencing_token});}catch{result=null;}
     let outcome="UNKNOWN",evidence;
     if(result?.outcome==="verified"&&result.authoritative===true&&valid(result.evidenceType)&&/^sha256:[a-f0-9]{64}$/i.test(result.evidenceHash||"")&&valid(result.evidenceRef)){
      outcome="VERIFIED";evidence={evidenceId,evidenceType:result.evidenceType,evidenceHash:result.evidenceHash,evidenceRef:result.evidenceRef};
