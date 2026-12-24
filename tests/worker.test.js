@@ -10,3 +10,9 @@ test("keeps user ingress closed until complete Core composition is configured",a
  const response=await worker.fetch(new Request("https://mrai.example/"),{});
  assert.equal(response.status,503);
 });
+
+test("scheduled delivery stays inactive until all runtime bindings are configured",()=>{
+ let scheduled=false;
+ worker.scheduled({cron:"* * * * *"},{},{waitUntil(){scheduled=true;}});
+ assert.equal(scheduled,false);
+});
