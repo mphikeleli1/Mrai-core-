@@ -6,8 +6,9 @@ import {createRequestIntakeCoordinator} from "../src/core/request-intake-coordin
 
 function harness(){
  const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),contexts=new Map(),transitions=[];
+ let failCreateFor=null;
  const taskService={
-  async create(input){if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,threadId:"thread-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
+  async create(input){if(input.correlationId===failCreateFor)return{outcome:"rejected",code:"TASK_CREATE_UNAVAILABLE"};if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,threadId:"thread-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
   async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,pausedFromStatus:nextStatus==="PAUSED"?task.status:(task.status==="PAUSED"?null:task.pausedFromStatus??null),version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
  };
  const contextRepository={
@@ -20,7 +21,7 @@ function harness(){
   async open(value){return JSON.parse(new TextDecoder().decode(value.ciphertext));}
  };
  const coordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry:registry,contextRepository,artifactSealer,clock:{now:()=>"2026-12-24T10:00:00Z"}});
- return{coordinator,tasks,contexts,transitions};
+ return{coordinator,tasks,contexts,transitions,setFailCreateFor(value){failCreateFor=value;}};
 }
 
 test("new requests use the one shared non-executing intake capability",async()=>{
@@ -71,6 +72,17 @@ test("a new request can pause the exact current task without mixing its context"
  const pausedCv=cvContext.find(t=>t.taskId===cv.taskId);
  assert.equal(pausedCv.goalSummary,"Prepare my CV");
 });
+test("failed new-task creation never pauses the existing request",async()=>{
+ const {coordinator,tasks,setFailCreateFor}=harness();
+ const existing=await coordinator.coordinate({actorId:"actor-1",eventId:"event-existing",outcome:"clarification_required",requestDisposition:"new"});
+ assert.equal(existing.taskStatus,"NEEDS_INPUT");
+ setFailCreateFor("event-new");
+ const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-new",outcome:"proposal_ready",requestDisposition:"new",pauseTaskId:existing.taskId});
+ assert.equal(result.outcome,"rejected");
+ assert.equal(tasks.size,1);
+ assert.equal(tasks.get("event-existing").status,"NEEDS_INPUT");
+});
+
 test("ambiguous continuation stays unassigned and does not create a duplicate task",async()=>{
  const{coordinator,tasks}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-5",outcome:"clarification_required",requestDisposition:"new"});

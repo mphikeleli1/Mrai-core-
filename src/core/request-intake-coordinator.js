@@ -36,14 +36,16 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   async coordinate({actorId,eventId,outcome,requestDisposition,taskId,pauseTaskId}){
    const candidates=await contextFor(actorId);
    if(pauseTaskId&&requestDisposition!=="new")return Object.freeze({outcome:"rejected",code:"INVALID_COMPOUND_TASK_SWITCH"});
+
+   // Validate both decisions before changing either task. Create the new task
+   // first: if creation fails, the existing request must remain untouched.
+   let pauseCandidate=null;
    if(pauseTaskId){
     const pause=continuityResolver.resolve({actorId,proposal:{requestDisposition:"pause",taskId:pauseTaskId},candidates});
     if(pause.outcome!=="pause_request")return Object.freeze({outcome:"rejected",code:pause.code??"REQUEST_PAUSE_NOT_SAFE"});
-    if(pause.task.status!=="PAUSED"){
-     const paused=await taskService.transition({task:pause.task,actorId,expectedVersion:pause.task.version,nextStatus:"PAUSED"});
-     if(paused?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:paused?.code??"REQUEST_PAUSE_FAILED"});
-    }
+    pauseCandidate=pause.task;
    }
+
    const resolved=continuityResolver.resolve({actorId,proposal:{requestDisposition,taskId},candidates});
    if(resolved.outcome==="pause_request"){
     const task=resolved.task;
@@ -66,7 +68,18 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    if(resolved.outcome!=="new_request"){
     return Object.freeze({outcome:"clarification_required",code:resolved.code??"REQUEST_CONTINUATION_AMBIGUOUS",taskId:null,threadId:null,taskStatus:null,requestDisposition:"ambiguous",sideEffects:false});
    }
-   return createIntakeTask(actorId,eventId,outcome==="clarification_required");
+
+   const created=await createIntakeTask(actorId,eventId,outcome==="clarification_required");
+   if(created.outcome!=="recorded")return created;
+
+   // If pausing the previous task loses a race or fails, the new task is
+   // durable and idempotently reusable on retry; the old task is never paused
+   // before the new task has been safely created.
+   if(pauseCandidate&&pauseCandidate.status!=="PAUSED"){
+    const paused=await taskService.transition({task:pauseCandidate,actorId,expectedVersion:pauseCandidate.version,nextStatus:"PAUSED"});
+    if(paused?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:paused?.code??"REQUEST_PAUSE_FAILED"});
+   }
+   return created;
   },
   async recordContext({actorId,taskId,eventId,proposal}){
    if(!isRecord(proposal)||!validText(proposal.summary))return true;
