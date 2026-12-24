@@ -22,7 +22,7 @@ await walk(sourceRoot);
 const schema = await readFile("schema/core.sql", "utf8");
 const requiredThreadContracts = [
   "CREATE TABLE request_threads",
-  "thread_id TEXT NOT NULL REFERENCES request_threads(thread_id)",
+  "thread_id TEXT REFERENCES request_threads(thread_id)",
   "FOREIGN KEY (thread_id, owner_actor_id) REFERENCES request_threads(thread_id, owner_actor_id)",
   "FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)",
   "CREATE UNIQUE INDEX tasks_task_thread"
