@@ -1,0 +1,13 @@
+{
+  "name": "mrai-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent mrAI Core foundation",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check": "npm run check:architecture && npm test"
+  }
+}
