@@ -5,7 +5,7 @@ import {createEncryptedWorkRecordService} from "../src/core/encrypted-work-recor
 import {createAesGcmArtifactSealer} from "../src/core/aes-gcm-artifact-sealer.js";
 
 const keyHex="0123456789abcdef".repeat(4),now="2026-12-24T10:00:00.000Z",purposeHash="sha256:"+"a".repeat(64),consentId="consent:request-1",appealPurposeHash="sha256:"+"b".repeat(64),appealConsentId="consent:appeal-1";
-function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepare"]){
+function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepare"],vaultReferenceVerifier=async({actorId,vaultItemRef})=>({ok:true,ownerActorId:actorId,vaultItemRef})){
  const rows=new Map();
  const repository={
   async get(k){return rows.get([k.ownerActorId,k.domain,k.recordType,k.recordId].join("|"))??null;},
@@ -14,7 +14,7 @@ function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepar
  };
  const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrantForTask({consentId:id,taskId,scope,purposeHash:hash}){const validCase=scope==="nsfas:case:write"&&id===consentId&&hash===purposeHash;const validAppeal=scope==="nsfas:appeal:prepare"&&id===appealConsentId&&hash===appealPurposeHash;return taskId==="task-1"&&grants.includes(scope)&&(validCase||validAppeal)?{consentId:id,scope,purposeHash:hash}:null;}};
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
- return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
+ return{service:createNsfasCaseService({workRecordService,vaultReferenceVerifier,clock:()=>now})};
 }
 const caseInput={actorId:"student-1",eventId:"event-1",taskId:"task-1",caseId:"case-1",academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20T10:00:00.000Z",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS",ownerConfirmed:true,consentId,purposeHash};
 
@@ -27,6 +27,16 @@ test("NSFAS case is encrypted, consent-gated and owner-confirmed",async()=>{
 test("NSFAS case cannot be read or written without dedicated consent",async()=>{
  const h=setup([]);
  assert.equal((await h.service.saveCase(caseInput)).code,"EXACT_CONSENT_REQUIRED");
+});
+test("NSFAS evidence fails closed when Vault ownership verification is not configured",async()=>{
+ const h=setup(undefined,null);await h.service.saveCase(caseInput);
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(result.code,"NSFAS_VAULT_REFERENCE_VERIFIER_NOT_CONFIGURED");
+});
+test("NSFAS evidence rejects a Vault reference owned by another student",async()=>{
+ const h=setup(undefined,async()=>({ok:true,ownerActorId:"another-student",vaultItemRef:"vault-item-1"}));await h.service.saveCase(caseInput);
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(result.code,"NSFAS_VAULT_REFERENCE_NOT_OWNED");
 });
 test("appeal evidence is linked to a case and stores a Vault reference, not raw document bytes",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
