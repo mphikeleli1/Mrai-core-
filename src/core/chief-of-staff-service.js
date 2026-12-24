@@ -46,18 +46,19 @@ export function createChiefOfStaffService({workRecordService,clock=()=>new Date(
   attention.sort((a,b)=>(rank[a.severity]??9)-(rank[b.severity]??9)||(dateValue(a.dueAt)??Infinity)-(dateValue(b.dueAt)??Infinity)||a.ref.recordId.localeCompare(b.ref.recordId));
   return{domain,generatedAt:new Date(now).toISOString(),metrics:{records:records.length,active,blocked,inReview,overdue,urgent,...(domain==="trades"?{openInvoices,ownerReportedPaymentsAwaitingVerification:reportedPayments}:{})},attention};
  }
- return Object.freeze({
-  async getBrief({actorId,domain}){
+ async function getBrief({actorId,domain}){
    if(!valid(actorId)||!DOMAINS.includes(domain))return{ok:false,code:"CHIEF_OF_STAFF_REQUEST_INVALID"};
    const result=await workRecordService.list({actorId,domain});if(!result.ok)return result;
    const now=dateValue(clock());if(now===null)return{ok:false,code:"CHIEF_OF_STAFF_CLOCK_INVALID"};
    return{ok:true,brief:build(domain,result.records,now),readOnly:true,sideEffects:false};
-  },
+ }
+ return Object.freeze({
+  getBrief,
   async getCombinedBrief({actorId}){
    if(!valid(actorId))return{ok:false,code:"CHIEF_OF_STAFF_ACTOR_REQUIRED"};
    const domains={};
    for(const domain of DOMAINS){
-    const result=await this.getBrief({actorId,domain});
+    const result=await getBrief({actorId,domain});
     domains[domain]=result.ok?{ok:true,brief:result.brief}:{ok:false,code:result.code};
    }
    const available=DOMAINS.filter(domain=>domains[domain].ok);
