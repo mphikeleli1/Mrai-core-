@@ -83,13 +83,14 @@ function inspect(agentId,records,knowledge,now){
 }
 export function createOsAgentService({workRecordService,knowledgeBaseService=null,clock=()=>new Date().toISOString()}){
  if(!workRecordService||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
- async function run({actorId,agentId}){
+ async function run({actorId,agentId,jurisdiction}){
   if(!valid(actorId)||!valid(agentId))return{ok:false,code:"AGENT_REQUEST_INVALID"};
   const agent=AGENTS.find(x=>x.id===agentId);if(!agent)return{ok:false,code:"AGENT_NOT_FOUND"};
+  if(agentId==="professional-research"&&!valid(jurisdiction))return{ok:false,code:"RESEARCH_JURISDICTION_REQUIRED"};
   const listed=await workRecordService.list({actorId,domain:agent.domain});if(!listed.ok)return listed;
   const now=time(clock());if(now===null)return{ok:false,code:"AGENT_CLOCK_INVALID"};
   let knowledge=[];
-  if(agentId==="professional-research"&&knowledgeBaseService){const result=await knowledgeBaseService.searchShared({domain:"professional-work",limit:50,now:new Date(now).toISOString()});if(!result.ok)return result;knowledge=result.entries;}
+  if(agentId==="professional-research"&&knowledgeBaseService){const result=await knowledgeBaseService.searchShared({domain:"professional-work",jurisdiction,limit:50,now:new Date(now).toISOString()});if(!result.ok)return result;knowledge=result.entries;}
   const findings=inspect(agentId,listed.records,knowledge,now);
   const severity={CRITICAL:0,HIGH:1,MEDIUM:2,INFO:3};
   findings.sort((a,b)=>(severity[a.severity]??9)-(severity[b.severity]??9)||a.code.localeCompare(b.code));
