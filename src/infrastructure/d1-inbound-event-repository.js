@@ -97,7 +97,7 @@ export function createD1InboundEventRepository(db) {
       const statements = [];
       for (let i = 0; i < responses.length; i += 1) {
         const response = responses[i];
-        if (!response || !valid(response.messageId) || !valid(response.idempotencyKey) ||
+        if (!response || !valid(response.messageId) || !valid(response.idempotencyKey, 512) ||
             !valid(response.payloadHash, 256) || !validCiphertext(response.payloadCiphertext) ||
             seen.has(response.idempotencyKey)) return false;
         seen.add(response.idempotencyKey);
