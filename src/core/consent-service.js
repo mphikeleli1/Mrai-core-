@@ -17,7 +17,12 @@ export function createConsentService({repository,clock,idGenerator,ttlMs=10*60*1
     const requestId=idGenerator.next({kind:"consent_request"}),expiresAt=new Date(Date.parse(now)+ttlMs).toISOString();
     if(!valid(requestId))return {outcome:"unavailable",code:"CONSENT_ID_UNAVAILABLE"};
     const created=await repository.createRequest({requestId,actorId,identityId,taskId,scope,purposeHash,createdAt:now,expiresAt,eventId});
-    return created===true?{outcome:"pending",requestId,expiresAt,reused:false}:{outcome:"unavailable",code:"CONSENT_REQUEST_NOT_RECORDED"};
+    if(created===true)return {outcome:"pending",requestId,expiresAt,reused:false};
+    if(typeof repository.getPendingRequest==="function"){
+     const raced=await repository.getPendingRequest({actorId,identityId,taskId,scope,purposeHash,now});
+     if(raced?.requestId&&time(raced.expiresAt))return {outcome:"pending",requestId:raced.requestId,expiresAt:raced.expiresAt,reused:true};
+    }
+    return {outcome:"unavailable",code:"CONSENT_REQUEST_NOT_RECORDED"};
    }catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
   },
   async decide({requestId,actorId,identityId,selectionId,eventId}){
