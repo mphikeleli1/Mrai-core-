@@ -109,7 +109,12 @@ test("interpretation persistence is fenced to the current processing owner", asy
 });
 
 test("outbox records are inserted as one batch before provider dispatch", async () => {
-  const { repository, calls } = harness();
+  const { repository, calls } = harness({ returned: {
+    message_id: "message-1",
+    idempotency_key: "event-1:response-0",
+    payload_hash: "sha256:payload",
+    event_status: "RESPONSE_PENDING"
+  } });
   assert.equal(await repository.enqueueResponses({
     eventId: event.eventId,
     channel: event.channel,
