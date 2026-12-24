@@ -35,6 +35,16 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   contextFor,
   async coordinate({actorId,eventId,outcome,requestDisposition,taskId}){
    const candidates=await contextFor(actorId),resolved=continuityResolver.resolve({actorId,proposal:{requestDisposition,taskId},candidates});
+   if(resolved.outcome==="pause_request"){
+    const task=resolved.task,r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PAUSED"});
+    if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_PAUSE_FAILED"});
+    return Object.freeze({outcome:"recorded",taskId:r.task.taskId,threadId:r.task.threadId,taskStatus:r.task.status,requestDisposition:"pause"});
+   }
+   if(resolved.outcome==="resume_request"){
+    const task=resolved.task,r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:task.pausedFromStatus});
+    if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});
+    return Object.freeze({outcome:"recorded",taskId:r.task.taskId,threadId:r.task.threadId,taskStatus:r.task.status,requestDisposition:"resume"});
+   }
    if(resolved.outcome==="continue_request"){
     let task=resolved.task;
     if(task.status==="NEEDS_INPUT"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"UNDERSTANDING"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});task=r.task;}
