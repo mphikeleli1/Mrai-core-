@@ -92,3 +92,24 @@ These provider facts do not authorize downloading or storing media. The current 
 Vault upload now requires an injected trusted `vaultMalwareScanner.scan({bytes, contentType, fileName})` port. The scanner must return `{ outcome: "clean", engine, signatureVersion, scannedAt }` with a valid timestamp. An infected result is rejected; missing, malformed, throwing or unavailable scanners fail closed. The scan happens after exact task-bound write consent is checked and before an upload reservation or object write is created. Therefore a blocked scan leaves no Vault row, upload reservation or stored object.
 
 The Green API Core composition accepts this scanner port as `vaultMalwareScanner` and reports Vault readiness as blocked when it is absent. No real antivirus engine or external scanning provider is currently configured or claimed. The tests use a clearly labelled fake scanner only to exercise the gate; they do not prove malware detection. Do not pass a fake scanner in any live environment. A real scanner must be selected, independently reviewed, configured and tested before any media retrieval or upload is enabled.
+
+
+## Preferred private malware scanner deployment
+
+The preferred deployment to evaluate is a privately operated ClamAV service, not a public file-scanning API. Run the official ClamAV container on a separately managed private host, keep its signature database persistent and updated, and expose only the scanner service to the Worker through a Cloudflare Tunnel plus a narrowly scoped Workers VPC service. Workers VPC is currently documented as beta and available on Free and Paid Workers plans. A private VPC TCP service can be reached with the Worker's socket connection API.
+
+Security constraints:
+- Never expose ClamAV's raw TCP port to the public Internet. ClamAV documents that its TCP socket does not authenticate callers.
+- Prefer a narrowly scoped private VPC service; if an HTTP wrapper is used, require strong service authentication and TLS, enforce request/file/time limits, and do not persist uploaded bytes or logs containing document content.
+- ClamAV's official Docker guidance recommends 4 GiB RAM; plan the host accordingly. This is an additional service and hosting cost, not a Cloudflare Workers-only feature.
+- The scanner response must bind its clean verdict to the exact SHA-256 of the submitted bytes. Vault now rejects a clean response unless the scanner returns that exact digest, as well as engine, signature version and scan timestamp.
+- Scanner unavailability, stale signatures, malformed responses, hash mismatch, timeout or any ambiguous result must fail closed.
+- A ClamAV clean result is not a guarantee that a document is harmless or authentic. Keep the existing `CONTENT_HASHED_NOT_REVIEWED` status and do not treat malware scanning as document verification.
+
+No scanner host, Tunnel, VPC service, credentials, container or production binding has been provisioned. No real scanner is connected. This section records the preferred architecture only; uploads remain disabled until a real service is provisioned and independently tested.
+
+Reference documentation:
+- ClamAV daemon and scanning: https://docs.clamav.net/manual/Usage.html
+- ClamAV Docker deployment and memory guidance: https://docs.clamav.net/manual/Installing/Docker.html
+- ClamAV TCP socket warning (no caller authentication): https://docs.clamav.net/manual/Usage/Scanning.html
+- Cloudflare Workers VPC services and private Tunnel routing: https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/
