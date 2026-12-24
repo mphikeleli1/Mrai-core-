@@ -78,6 +78,6 @@ test("rejects invalid status and malformed provider timestamps before SQL", asyn
 test("queries evidence by opaque outbox idempotency key", async () => {
   const rows = [{ provider_message_id: "wamid.123", status: "delivered" }];
   const { repository, calls } = harness({ rows });
-  assert.deepEqual(await repository.findByIdempotencyKey({ idempotencyKey: evidence.idempotencyKey }), rows);
+  assert.deepEqual(await repository.findByIdempotencyKey({ idempotencyKey: evidence.idempotencyKey, providerAccountId: evidence.providerAccountId }), rows);
   assert.match(calls[0].sql, /WHERE idempotency_key=\? AND provider_account_id=\?/);
 });
