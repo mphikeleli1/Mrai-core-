@@ -5,7 +5,7 @@ const TYPES=Object.freeze({
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 const safeRecord=v=>{try{return!!v&&typeof v==="object"&&!Array.isArray(v)&&JSON.stringify(v).length<=200000;}catch{return false;}};
 export function createEncryptedWorkRecordService({repository,consentRepository,artifactSealer,clock=()=>new Date().toISOString()}){
- if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function")throw new TypeError("Work-record repository is required");
+ if(!repository||typeof repository.get!=="function"||typeof repository.list!=="function"||typeof repository.put!=="function")throw new TypeError("Work-record repository is required");
  if(!consentRepository||typeof consentRepository.hasActiveGrant!=="function")throw new TypeError("Consent repository is required");
  if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Artifact sealer is required");
  const scope=(domain,mode)=>domain==="professional-work"?(mode==="read"?"professional-work:read":"professional-work:write"):(mode==="read"?"trades:read":"trades:write");
@@ -19,7 +19,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+recordType+":"+recordId});
    return{ok:true,record,version:row.version};
   },
-  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
+  async list({actorId,domain}){\n   if(!valid(actorId)||!TYPES[domain])return{ok:false,code:"WORK_RECORD_DOMAIN_INVALID"};\n   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};\n   const rows=await repository.list({ownerActorId:actorId,domain});\n   const records=[];\n   for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}\n   return{ok:true,records};\n  },\n  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
    if(!valid(actorId)||!valid(eventId)||!TYPES[domain]?.has(recordType)||!valid(recordId)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!safeRecord(record))return{ok:false,code:"WORK_RECORD_REQUEST_INVALID"};
    if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
