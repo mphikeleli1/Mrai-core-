@@ -531,7 +531,7 @@ test("Core creates an NSFAS draft only after exact task-bound appeal consent and
  const hash="sha256:"+"a".repeat(64);let draftInput;
  const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My university results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}];
  const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
- const consentService={async activeGrantForTask(input){assert.equal(input.taskId,"task-evt-1");assert.equal(input.scope,"nsfas:appeal:prepare");return{consentId:"consent:appeal-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const consentService={async activeGrantForTask(input){assert.equal(input.taskId,"task-evt-1");if(input.scope==="nsfas:case:write")return null;assert.equal(input.scope,"nsfas:appeal:prepare");return{consentId:"consent:appeal-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
  const nsfasCaseService={async saveAppealDraft(input){draftInput=input;return{ok:true,version:1};}};
  const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
  const result=await core.handle({...base,eventType:"text",content:"My statement and what I want NSFAS to do"});
@@ -582,4 +582,20 @@ test("NSFAS follow-up replies use the full saved case context, not only the late
  const result=await core.handle({...base,eventType:"text",content:"The reason says January funding stopped"});
  assert.equal(result.replyQueued,true);
  assert.deepEqual(replyProposal.entities,savedEntities);
+});
+
+test("after appeal permission, Core asks for the requested outcome instead of asking to save the case again",async()=>{
+ const hash="sha256:"+"a".repeat(64);
+ const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My academic results were recorded incorrectly."}];
+ const proposal={summary:"Continue my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const requests=[];
+ const consentService={
+  async activeGrantForTask(input){return input.scope==="nsfas:appeal:prepare"?{consentId:"consent:appeal-1",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"}:null;},
+  async request(input){requests.push(input);return{outcome:"pending",requestId:"should-not-create-case-consent"};}
+ };
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService});
+ const result=await core.handle({...base,eventType:"text",content:"My results were recorded incorrectly."});
+ assert.equal(result.replyQueued,true);
+ assert.match(calls.sealed.at(-1).body,/What would you like NSFAS to do after reviewing your case/);
+ assert.equal(requests.length,0);
 });
