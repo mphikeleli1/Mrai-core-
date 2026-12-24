@@ -1,0 +1,70 @@
+const MAX_BYTES=10*1024*1024;
+const TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
+const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=500;
+const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/i.test(v);
+const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+async function digest(bytes){return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));}
+function sniff(bytes,type){
+ if(type==="application/pdf")return bytes.length>=5&&new TextDecoder().decode(bytes.slice(0,5))==="%PDF-";
+ if(type==="image/png")return bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+ if(type==="image/jpeg")return bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ return false;
+}
+export function createVaultService({bucket,repository,consentRepository,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
+ if(!bucket||typeof bucket.put!=="function"||typeof bucket.get!=="function"||typeof bucket.delete!=="function")throw new TypeError("Private object storage binding is required");
+ if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function"||typeof repository.softDelete!=="function")throw new TypeError("Vault repository is required");
+ if(!consentRepository||typeof consentRepository.hasActiveGrant!=="function")throw new TypeError("Vault consent repository is required");
+ if(!hex(keyHex))throw new TypeError("Vault encryption key must be 32-byte hex");
+ const raw=Uint8Array.from(keyHex.match(/.{2}/g),x=>parseInt(x,16));
+ let keyPromise;
+ const key=()=>keyPromise??=(crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]));
+ async function encrypt(bytes,aad){const iv=crypto.getRandomValues(new Uint8Array(12));const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(aad)},await key(),bytes));const out=new Uint8Array(12+data.length);out.set(iv);out.set(data,12);return out;}
+ async function decrypt(bytes,aad){if(!(bytes instanceof Uint8Array)||bytes.length<28)throw new Error("Invalid encrypted Vault object");return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:new TextEncoder().encode(aad)},await key(),bytes.slice(12)));}
+ async function allowed(actorId,scope){return consentRepository.hasActiveGrant({actorId,scope,now:clock()});}
+ return Object.freeze({
+  readiness:"CONFIGURED",
+  async upload({actorId,eventId,fileName,contentType,bytes}){
+   if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
+   if(!await allowed(actorId,"vault:write"))return{ok:false,code:"VAULT_WRITE_CONSENT_REQUIRED"};
+   const itemId="vault:"+randomUUID(),objectKey="private/"+randomUUID(),purpose="mrai-vault:"+itemId;
+   const metadata={fileName:fileName.replace(/[\\/\0-\x1f]/g,"_"),contentType,size:bytes.length,sha256:await digest(bytes)};
+   const metadataBytes=new TextEncoder().encode(JSON.stringify(metadata));
+   const encryptedMetadata=await encrypt(metadataBytes,purpose+":metadata");
+   const encryptedObject=await encrypt(bytes,purpose+":content");
+   try{
+    await bucket.put(objectKey,encryptedObject,{httpMetadata:{contentType:"application/octet-stream"},customMetadata:{keyVersion}});
+    const saved=await repository.put({itemId,ownerActorId:actorId,ciphertextObjectKey:objectKey,encryptedMetadata,encryptionKeyVersion:keyVersion,createdAt:clock()});
+    if(!saved){await bucket.delete(objectKey);return{ok:false,code:"VAULT_RECORD_WRITE_FAILED"};}
+    return{ok:true,itemRef:itemId,metadata:{fileName:metadata.fileName,contentType,size:metadata.size,sha256:metadata.sha256},verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
+   }catch{try{await bucket.delete(objectKey);}catch{}return{ok:false,code:"VAULT_STORAGE_UNAVAILABLE"};}
+  },
+  async verifyReference({actorId,vaultItemRef}){
+   if(!valid(actorId)||!valid(vaultItemRef))return{ok:false};
+   const row=await repository.get({itemId:vaultItemRef,ownerActorId:actorId});
+   return row&&!row.deletedAt&&row.encryptionKeyVersion===keyVersion?{ok:true,ownerActorId:row.ownerActorId,vaultItemRef}: {ok:false};
+  },
+  async download({actorId,itemRef}){
+   if(!valid(actorId)||!valid(itemRef))return{ok:false,code:"VAULT_REFERENCE_INVALID"};
+   if(!await allowed(actorId,"vault:read"))return{ok:false,code:"VAULT_READ_CONSENT_REQUIRED"};
+   const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
+   if(!row||row.deletedAt||row.encryptionKeyVersion!==keyVersion)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};
+   try{
+    const object=await bucket.get(row.ciphertextObjectKey);if(!object)return{ok:false,code:"VAULT_OBJECT_NOT_FOUND"};
+    const metadata=JSON.parse(new TextDecoder().decode(await decrypt(row.encryptedMetadata,"mrai-vault:"+itemRef+":metadata")));
+    const bytes=await decrypt(new Uint8Array(await object.arrayBuffer()),"mrai-vault:"+itemRef+":content");
+    if(bytes.length!==metadata.size||await digest(bytes)!==metadata.sha256)return{ok:false,code:"VAULT_INTEGRITY_CHECK_FAILED"};
+    return{ok:true,metadata,bytes,verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
+   }catch{return{ok:false,code:"VAULT_DECRYPTION_FAILED"};}
+  },
+  async delete({actorId,itemRef,eventId}){
+   if(!valid(actorId)||!valid(itemRef)||!valid(eventId))return{ok:false,code:"VAULT_DELETE_REQUEST_INVALID"};
+   if(!await allowed(actorId,"vault:delete"))return{ok:false,code:"VAULT_DELETE_CONSENT_REQUIRED"};
+   const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
+   if(!row||row.deletedAt)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};
+   const removed=await repository.softDelete({itemId:itemRef,ownerActorId:actorId,deletedAt:clock(),eventId});
+   if(!removed)return{ok:false,code:"VAULT_DELETE_FAILED"};
+   try{await bucket.delete(row.ciphertextObjectKey);}catch{return{ok:false,code:"VAULT_DELETE_STORAGE_PENDING"};}
+   return{ok:true,deleted:true};
+  }
+ });
+}
