@@ -470,7 +470,7 @@ const nsfasEntities = [
  {type:"nsfas_appeal_option_visible",value:"yes"},
  {type:"nsfas_appeal_ground",value:"INCORRECT_ACADEMIC_RESULTS"}
 ];
-const nsfasContext = [{taskId:"task-evt-1",domainRef:"nsfas.student-funding-support",entities:nsfasEntities}];
+const nsfasContext = [{taskId:"task-evt-1",threadId:"thread-evt-1",domainRef:"nsfas.student-funding-support",entities:nsfasEntities}];
 
 test("Core asks exact private NSFAS case permission only after all details are present",async()=>{
  let request;
