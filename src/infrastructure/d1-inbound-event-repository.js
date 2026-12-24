@@ -215,7 +215,7 @@ export function createD1InboundEventRepository(db) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
           fencingToken < 1 || !validTime(reconciledAt)) return false;
       const result = await statement(db,
-        "UPDATE outbound_messages SET status='READY',provider_message_id=NULL,sent_at=NULL,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "UPDATE outbound_messages SET status='READY',provider_message_id=NULL,provider_account_id=NULL,sent_at=NULL,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
         "WHERE message_id=? AND status='RECONCILING' AND dispatch_owner=? AND fencing_token=?",
         [reconciledAt, messageId, workerId, fencingToken]
       ).run();
