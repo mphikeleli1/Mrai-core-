@@ -15,6 +15,18 @@ CREATE TABLE channel_identities (
   UNIQUE(channel, subject_hash)
 );
 
+CREATE TABLE request_threads (
+  thread_id TEXT PRIMARY KEY,
+  owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  status TEXT NOT NULL CHECK (status IN ('OPEN','ARCHIVED','CLOSED')),
+  version INTEGER NOT NULL CHECK (version >= 0),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  last_event_id TEXT NOT NULL
+);
+
+CREATE INDEX request_threads_owner_updated ON request_threads(owner_actor_id, status, updated_at);
+
 CREATE TABLE inbound_events (
   event_id TEXT PRIMARY KEY,
   channel TEXT NOT NULL,
@@ -22,7 +34,7 @@ CREATE TABLE inbound_events (
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
-  task_id TEXT REFERENCES tasks(task_id),
+  thread_id TEXT REFERENCES request_threads(thread_id),\n  task_id TEXT REFERENCES tasks(task_id),
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','RESPONSE_PENDING','COMPLETED','FAILED','UNKNOWN')),
   outcome_code TEXT,
