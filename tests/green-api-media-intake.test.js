@@ -46,6 +46,6 @@ test("fails closed on download errors and invalid request metadata",async()=>{
  assert.equal((await offline.service.ingest(input)).code,"MEDIA_DOWNLOAD_UNAVAILABLE");
  const h=harness();assert.equal((await h.service.ingest({...input,scope:"vault:write"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
  assert.equal((await h.service.ingest({...input,nsfasEvidence:{...input.nsfasEvidence,ownerConfirmed:false}})).code,"MEDIA_INTAKE_REQUEST_INVALID");
- const failedLink=harness();failedLink.service= createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"consent-1"};}},vaultService:{async upload(){return{ok:true,itemRef:"vault:1"};}},nsfasCaseService:{async addEvidenceReference(){return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};}},fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}})});
- const pending=await failedLink.service.ingest(input);assert.equal(pending.code,"MEDIA_EVIDENCE_LINK_PENDING");assert.equal(pending.itemRef,"vault:1");
+ const failedLink=createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"consent-1"};}},vaultService:{async upload(){return{ok:true,itemRef:"vault:1"};}},nsfasCaseService:{async addEvidenceReference(){return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};}},fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}})});
+ const pending=await failedLink.ingest(input);assert.equal(pending.code,"MEDIA_EVIDENCE_LINK_PENDING");assert.equal(pending.itemRef,"vault:1");
 });
