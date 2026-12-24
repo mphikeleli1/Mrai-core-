@@ -17,7 +17,7 @@ export function createNsfasMediaConfirmationService({repository,artifactSealer,c
   async prepare({actorId,identityId,taskId,eventId,providerEventId,downloadUrl,fileName,contentType}={}){
    if(![actorId,identityId,taskId,eventId,providerEventId,fileName,downloadUrl].every(valid)||fileName.length>180||!TYPES.has(contentType))return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
    let url;try{url=new URL(downloadUrl);}catch{return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};}
-   if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
+   const host=url.hostname.toLowerCase(),parts=url.pathname.split("/");const trusted=(host==="api.greenapi.com"&&parts.length===4&&/^waInstance[0-9]+$/.test(parts[1])&&parts[2]==="downloadFile"&&/^[A-Za-z0-9_-]+$/.test(parts[3]))||(host.endsWith(".storage.greenapi.net")&&host.length>".storage.greenapi.net".length&&parts.length>=2&&parts.slice(1,-1).every(part=>/^[A-Za-z0-9_-]+$/.test(part)));if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash||!trusted)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
    const confirmationId=idGenerator.next({kind:"media_confirmation",taskId});
    const selectionToken=token(),selectionHash=await digest(selectionToken),now=clock.now();
    if(!valid(confirmationId)||!valid(now)||Number.isNaN(Date.parse(now)))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_CLOCK_UNAVAILABLE"};
