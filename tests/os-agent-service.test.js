@@ -122,7 +122,8 @@ test("trade BOQ draft checks line completeness and requires owner confirmation t
 
 test("invoice preparation requires an approved exact quote and never issues an invoice",async()=>{
  const quote={ok:true,version:3,record:{status:"APPROVED",approvalRef:"approval-1",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[{description:"Pipe",amountMinor:1000}],subtotalMinor:1000,vatMinor:150,totalMinor:1150}}};
- const workRecordService={async list(){return{ok:true,records:[]};},async get(){return quote;}};
+ const job={ok:true,version:4,record:{status:"COMPLETED",approvedQuoteRef:"q1"}};
+ const workRecordService={async list(){return{ok:true,records:[]};},async get({recordType}){return recordType==="trade-quote"?quote:job;}};
  const{service}=setup({});
  const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService,domainWorkflows:{trades:{async prepareInvoiceDraftFromApprovedQuote(args){assert.equal(args.ownerConfirmed,true);return{ok:true,version:1};}}}});
  const preview=await configured.prepareTradeInvoiceDraft({actorId:"a1",quoteId:"q1",invoiceNumber:"INV-1",dueAt:"2027-01-15"});
