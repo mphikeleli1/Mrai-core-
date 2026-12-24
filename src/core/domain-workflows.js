@@ -114,6 +114,15 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!id(boqId)||!id(jobRef)||!list(lines,500)||!lines.length||lines.some(x=>!x||!validText(x.description,240)||!validText(x.unit,32)||!Number.isSafeInteger(x.quantityMilli)||x.quantityMilli<=0||!Number.isSafeInteger(x.unitPriceMinor)||x.unitPriceMinor<0)||!list(sourceRefs,100)||sourceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_BOQ_INVALID"};
     return save(actorId,eventId,"trades","trade-boq",boqId,expectedVersion,{schema:"trade-boq:v1",jobRef,lines:lines.map(x=>({...x})),sourceRefs,preparedAt:clock(),status:"DRAFT"});
    },
+   async saveScheduleProposal({actorId,eventId,workOrderId,expectedVersion=0,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false,ownerConfirmed}){
+    if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+    if(!id(workOrderId)||!id(jobRef)||(!id(assignedWorkerRef)&&!id(assignedTeamRef))||!validText(proposedStartAt,50)||!validText(proposedEndAt,50))return{ok:false,code:"SCHEDULE_PROPOSAL_INVALID"};
+    const start=Date.parse(proposedStartAt),end=Date.parse(proposedEndAt);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return{ok:false,code:"SCHEDULE_PROPOSAL_TIME_INVALID"};
+    const job=await get(actorId,"trades","trade-job",jobRef);if(!job.ok)return job;
+    if(!["APPROVED","SCHEDULED"].includes(job.record.status))return{ok:false,code:"APPROVED_JOB_REQUIRED"};
+    const record={schema:"trade-work-order:v1",jobRef,proposedStartAt:new Date(start).toISOString(),proposedEndAt:new Date(end).toISOString(),assignedWorkerRef,assignedTeamRef,siteAccessConfirmed:siteAccessConfirmed===true,materialsReady:materialsReady===true,calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED",status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED"};
+    return save(actorId,eventId,"trades","trade-work-order",workOrderId,expectedVersion,record);
+   },
    async transitionJob({actorId,eventId,jobId,expectedVersion,nextStatus,evidenceRefs=[]}){
     if(!list(evidenceRefs,100)||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_JOB_EVIDENCE_INVALID"};
     return transition({actorId,eventId,domain:"trades",recordType:"trade-job",recordId:jobId,expectedVersion,nextStatus,allowedStates:states.tradeJob,requiredEvidence:evidenceRefs});
