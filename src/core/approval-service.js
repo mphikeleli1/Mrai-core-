@@ -3,6 +3,7 @@ function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).j
 async function sha256(value){return "sha256:"+hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))));}
 function randomToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
 function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
+function stable(value){if(value===null||typeof value!=="object")return JSON.stringify(value);if(Array.isArray(value))return "["+value.map(stable).join(",")+"]";return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}";}
 
 /** Exact one-use approvals bind encrypted immutable action data to one live consent grant. */
 export function createApprovalService({repository,consentRepository,artifactSealer,capabilityRegistry,clock,idGenerator}){
@@ -29,6 +30,14 @@ export function createApprovalService({repository,consentRepository,artifactSeal
    let saved;try{saved=await repository.issue(grant);}catch{return Object.freeze({outcome:"rejected",code:"APPROVAL_PERSISTENCE_UNAVAILABLE",sideEffects:false});}
    if(saved!==true)return Object.freeze({outcome:"rejected",code:"APPROVAL_NOT_ISSUED",sideEffects:false});
    return Object.freeze({outcome:"issued",approvalId,selectionId,selectionKind,expiresAt,sideEffects:false});
+  },
+  async verifyExactApproval({actorId,approvalRef,action,targetRef,expectedPayload}){
+   if(!valid(actorId)||!valid(approvalRef)||!valid(action)||!valid(targetRef)||!record(expectedPayload)||typeof repository.getConsumedApproval!=="function")return Object.freeze({valid:false,code:"EXACT_APPROVAL_UNAVAILABLE"});
+   let grant;try{grant=await repository.getConsumedApproval({actorId,approvalId:approvalRef,now:clock.now()});}catch{return Object.freeze({valid:false,code:"EXACT_APPROVAL_LOOKUP_FAILED"});}
+   if(!grant||grant.actorId!==actorId||grant.approvalId!==approvalRef||grant.actionRef!==action||grant.targetRef!==targetRef||grant.taskStatus!=="APPROVED"||grant.executionStatus!=="READY"||grant.payloadHash!==grant.snapshotHash)return Object.freeze({valid:false,code:"EXACT_APPROVAL_NOT_CURRENT"});
+   let snapshot;try{snapshot=await artifactSealer.open({ciphertext:grant.actionSnapshotCiphertext,hash:grant.snapshotHash},{ownerId:actorId,eventId:approvalRef,purpose:"approved_action_snapshot"});}catch{return Object.freeze({valid:false,code:"EXACT_APPROVAL_SNAPSHOT_UNAVAILABLE"});}
+   if(!record(snapshot)||snapshot.taskId!==grant.taskId||snapshot.taskVersion!==grant.taskVersion||snapshot.actorId!==actorId||snapshot.actionRef!==action||snapshot.providerRef!==grant.providerRef||snapshot.targetRef!==targetRef||!record(snapshot.consent)||snapshot.consent.consentId!==grant.consentId||snapshot.consent.scope!==grant.consentScope||snapshot.consent.purposeHash!==grant.consentPurposeHash||snapshot.consent.version!==grant.consentVersion||!record(snapshot.payload)||stable(snapshot.payload)!==stable(expectedPayload))return Object.freeze({valid:false,code:"EXACT_APPROVAL_PAYLOAD_MISMATCH"});
+   return Object.freeze({valid:true,payloadHash:grant.snapshotHash,approvalRef:grant.approvalId,taskId:grant.taskId,taskVersion:grant.taskVersion});
   },
   async bindStanza({approvalId,identity,stanzaId}){
    if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(stanzaId))return false;
