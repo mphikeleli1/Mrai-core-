@@ -12,7 +12,7 @@ function harness(){
   async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
  };
  const contextRepository={
-  async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,ownerActorId:t.ownerActorId,status:t.status,taskVersion:t.version,capabilityRef:t.capabilityRef,updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
+  async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,ownerActorId:t.ownerActorId,status:t.status,taskVersion:t.version,capabilityRef:t.capabilityRef,correlationId:t.correlationId,createdAt:"2026-12-24T09:00:00Z",updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
   async getByTask({ownerActorId,taskId}){const t=[...tasks.values()].find(x=>x.taskId===taskId&&x.ownerActorId===ownerActorId);return t?{taskId,ownerActorId,status:t.status,contextVersion:contexts.get(taskId)?.contextVersion??0,lastEventId:contexts.get(taskId)?.lastEventId??null}:null;},
   async save(input){contexts.set(input.taskId,{contextCiphertext:input.ciphertext,contextHash:input.hash,contextVersion:(contexts.get(input.taskId)?.contextVersion??0)+1,lastEventId:input.eventId});return true;}
  };
