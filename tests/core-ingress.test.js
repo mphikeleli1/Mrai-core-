@@ -544,18 +544,27 @@ test("Core creates an NSFAS draft only after exact task-bound appeal consent and
  assert.match(calls.sealed.at(-1).body,/Nothing has been submitted/);
 });
 
-test("a stopped but non-rejected NSFAS case does not trigger appeal-preparation consent",async()=>{
- let requested=0;
- const entities=nsfasEntities.map(item=>item.type==="nsfas_portal_status"?{...item,value:"FUNDING_STOPPED"}:item);
+test("a stopped but non-rejected NSFAS case saves without appeal-only details or appeal permission",async()=>{
+ let requested=0,saved;
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"},
+  {type:"nsfas_rejection_reason",value:"January funding was stopped"},
+  {type:"nsfas_outcome_received_date",value:"2026-12-20"}
+ ];
  const consentService={
   async decide(){return{outcome:"granted",consentId:"consent:case-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};},
   async request(){requested++;return{outcome:"pending",requestId:"must-not-request"};}
  };
- const nsfasCaseService={async saveCase(){return{ok:true,version:1};}};
+ const nsfasCaseService={async saveCase(input){saved=input;return{ok:true,version:1};}};
  const {core,calls}=harness({requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
  const hash="sha256:"+"d".repeat(64);
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:case-request",stanzaId:"case-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"nsfas_case_saved");
+ assert.equal(saved.portalStatus,"FUNDING_STOPPED");
+ assert.equal(saved.appealButtonVisible,null);
+ assert.equal(saved.appealGround,null);
  assert.equal(requested,0);
  assert.match(calls.sealed.at(-1).body,/won't start an appeal/);
 });
