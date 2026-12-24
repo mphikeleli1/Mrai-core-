@@ -232,12 +232,15 @@ CREATE TABLE approval_grants (
   target_ref TEXT NOT NULL,
   payload_hash TEXT NOT NULL,
   nonce_hash TEXT NOT NULL UNIQUE,
+  selection_kind TEXT NOT NULL CHECK (selection_kind IN ('button','list')),
+  stanza_id TEXT,
   issued_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   consumed_at TEXT
 );
 
 CREATE INDEX approvals_task_pending ON approval_grants(task_id, task_version, consumed_at, expires_at);
+CREATE UNIQUE INDEX approvals_identity_stanza ON approval_grants(identity_id, stanza_id) WHERE stanza_id IS NOT NULL;
 
 CREATE TABLE execution_intents (
   intent_id TEXT PRIMARY KEY,

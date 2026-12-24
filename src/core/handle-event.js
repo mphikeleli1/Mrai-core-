@@ -56,7 +56,8 @@ export function createCore({
   responseIdFactory,
   audit,
   clock,
-  requestIntakeCoordinator
+  requestIntakeCoordinator,
+  approvalService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -360,7 +361,15 @@ export function createCore({
 
       let verified = false;
       try {
-        verified = await protocolVerifier.verify(envelope, identity);
+        if (["button", "list"].includes(envelope.eventType) && approvalService) {
+          verified = await approvalService.consumeSelection({
+            identity,
+            payload: envelope.payload,
+            eventId
+          });
+        } else {
+          verified = await protocolVerifier.verify(envelope, identity);
+        }
       } catch {
         verified = false;
       }
@@ -376,7 +385,7 @@ export function createCore({
       }
 
       try {
-        await audit.record({ kind: "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
+        await audit.record({ kind: ["button", "list"].includes(envelope.eventType) ? "APPROVAL_CONSUMED" : "STRUCTURED_EVENT_VERIFIED", eventId, actorId: identity.actorId, identityId: identity.identityId });
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
