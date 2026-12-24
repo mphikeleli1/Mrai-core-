@@ -15,7 +15,7 @@ function nsfasDetails(entities) {
   const academicYear = Number(values.get("nsfas_academic_year"));
   const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
   const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE","FUNDING_ELIGIBLE","FUNDING_STOPPED","REGISTRATION_RECEIVED","REGISTRATION_MISSING_OR_INCORRECT","UNKNOWN"]);
-  const portalStatus = statuses.has(statusRaw) ? statusRaw : null;
+  const portalStatus = statuses.has(statusRaw) ? (statusRaw === "ELIGIBLE" ? "FUNDING_ELIGIBLE" : statusRaw) : null;
   const reason = values.get("nsfas_rejection_reason");
   const receivedRaw = values.get("nsfas_outcome_received_date");
   const receivedDate = receivedRaw && !Number.isNaN(Date.parse(receivedRaw)) ? new Date(receivedRaw).toISOString() : null;
