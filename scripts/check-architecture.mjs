@@ -40,6 +40,9 @@ for (const [file, text] of source) {
         fail(`Core dependency boundary violated: ${name} imports ${specifier}.`);
       }
     }
+    if (/\bfetch\s*\(|\b(?:db|database)\s*\.\s*(?:prepare|batch)\s*\(/.test(text)) {
+      fail(`Core policy violation: ${name} performs direct network or database I/O instead of using an injected port.`);
+    }
   }
 }
 
@@ -49,6 +52,14 @@ for (const [file, text] of source) {
 }
 if (interpreterCalls.length !== 1 || interpreterCalls[0] !== "src/core/handle-event.js") {
   fail(`Free-form interpretation must have one call site in Core.handle: ${interpreterCalls.join(", ") || "none"}.`);
+}
+
+const aiRuntimeCalls = [];
+for (const [file, text] of source) {
+  if (/\bai\s*\.\s*run\s*\(/.test(text)) aiRuntimeCalls.push(normalized(file));
+}
+if (aiRuntimeCalls.some((file) => file !== "src/core/cloudflare-ai-interpreter.js")) {
+  fail(`AI runtime calls must remain inside the single interpretation adapter: ${aiRuntimeCalls.join(", ")}.`);
 }
 
 const compositionCalls = [];
@@ -80,4 +91,4 @@ if (failures.length) {
   process.stderr.write(failures.map((failure) => `FAIL: ${failure}`).join("\n") + "\n");
   process.exit(1);
 }
-process.stdout.write(`Architecture boundary scan passed: ${files.length} source files; one Worker; one composition root; one Core interpretation call site; no detected legacy orchestration references.\n`);
+process.stdout.write(`Architecture boundary scan passed: ${files.length} source files; one Worker; one composition root; one Core interpretation call site; AI runtime isolated to the interpretation adapter; Core has no direct network or database I/O; no detected legacy orchestration references.\n`);
