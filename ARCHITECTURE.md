@@ -35,7 +35,7 @@ Ingress order is mandatory:
 
 The interpreter receives only the actor binding returned by the verifier, never identity claims supplied by the message. The transport must derive the proof from authenticated provider evidence; it must not manufacture an actor binding from a WhatsApp phone number or request body alone.
 
-The ingress slice enforces the verifier port and ignores caller-supplied actor IDs. `src/core/identity-verifier.js` resolves verified claims to an active identity. The Green API transport issues event-bound HMAC proofs; the Worker composes the shared Core with Cloudflare AI intent interpretation, context-bound AES-GCM artifact sealing, D1 audit and deterministic replies when all required runtime bindings are present. Identity enrollment, secure PIN onboarding, recipient-route resolution and outbound dispatch remain unimplemented. See `IDENTITY-BOUNDARY.md` and `GREEN-API-RUNTIME.md`.
+The ingress slice enforces the verifier port and ignores caller-supplied actor IDs. `src/core/identity-verifier.js` resolves verified claims to an active identity. The Green API transport issues event-bound HMAC proofs; the Worker composes the shared Core with Cloudflare AI intent interpretation, context-bound AES-GCM artifact sealing, D1 audit and deterministic replies when all required runtime bindings are present. Identity enrollment and secure PIN onboarding remain unimplemented; encrypted recipient-route resolution, scheduled dispatch and reconciliation are composed but still require a verified enrollment caller and Cron Trigger. See `IDENTITY-BOUNDARY.md` and `GREEN-API-RUNTIME.md`.
 
 No regex/keyword/phrase routing, command parser, generic YES handler, menu fallback, or service-specific ingress path is permitted.
 
