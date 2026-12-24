@@ -26,9 +26,9 @@ export function createD1ChannelRouteRepository(db){
   },
   async findActiveRoute({identityId,channel,providerAccountId}){
    if(!valid(identityId)||channel!=="whatsapp"||!valid(providerAccountId))return null;
-   const result=await statement(db,"SELECT identity_id,channel,provider_account_id,route_ciphertext,route_hash,route_version FROM channel_routes WHERE identity_id=? AND channel=? AND provider_account_id=? AND revoked_at IS NULL LIMIT 1",[identityId,channel,providerAccountId]).first();
+   const result=await statement(db,"SELECT r.identity_id,r.channel,r.provider_account_id,r.route_ciphertext,r.route_hash,r.route_version FROM channel_routes r INNER JOIN channel_identities i ON i.identity_id=r.identity_id AND i.revoked_at IS NULL WHERE r.identity_id=? AND r.channel=? AND r.provider_account_id=? AND r.revoked_at IS NULL LIMIT 1",[identityId,channel,providerAccountId]).first();
    if(!result)return null;
-   if(!(result.route_ciphertext instanceof Uint8Array)||!valid(result.route_hash,128)||!Number.isSafeInteger(result.route_version))throw new Error("Stored recipient route is invalid");
+   if(result.identity_id!==identityId||result.channel!==channel||result.provider_account_id!==providerAccountId||!(result.route_ciphertext instanceof Uint8Array)||!valid(result.route_hash,128)||!Number.isSafeInteger(result.route_version))throw new Error("Stored recipient route is invalid");
    return result;
   }
  });
@@ -40,6 +40,7 @@ export function createEncryptedWhatsAppRecipientResolver({routeRepository,artifa
   if(channel!=="whatsapp"||!valid(identityId))return null;
   const row=await routeRepository.findActiveRoute({identityId,channel,providerAccountId});
   if(!row)return null;
+  if(row.identity_id!==identityId||row.channel!==channel||row.provider_account_id!==providerAccountId)throw new Error("Recipient route ownership mismatch");
   const opened=await artifactSealer.open({ciphertext:row.route_ciphertext,hash:row.route_hash},{ownerId:identityId,eventId:identityId,purpose:"channel_route"});
   const chatId=opened?.chatId;
   if(typeof chatId!=="string"||!/^\d{6,20}@c\.us$/.test(chatId))throw new Error("Decrypted WhatsApp route is invalid");
