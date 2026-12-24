@@ -287,7 +287,10 @@ export function createCore({
         if (intake?.outcome !== "recorded" || !validText(intake.taskId)) {
           return reject(intake?.code ?? "REQUEST_TASK_UNAVAILABLE");
         }
-        if (intake.taskStatus === "NEEDS_INPUT" && result.outcome !== "clarification_required") {\n          result = { ...result, outcome: "clarification_required", code: "REQUEST_CONTINUATION_AMBIGUOUS" };\n        }\n        result = { ...result, taskId: intake.taskId };
+        if (intake.taskStatus === "NEEDS_INPUT" && result.outcome !== "clarification_required") {
+          result = { ...result, outcome: "clarification_required", code: "REQUEST_CONTINUATION_AMBIGUOUS" };
+        }
+        result = { ...result, taskId: intake.taskId };
 
         let contextSaved;
         try {
