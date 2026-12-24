@@ -36,6 +36,7 @@ const requiredThreadContracts = [
   "CREATE TRIGGER execution_action_snapshot_immutable",
   "UNIQUE(approval_id)"
 ];
+requiredThreadContracts.push("lease_owner TEXT","fencing_token INTEGER NOT NULL DEFAULT 0","lease_expires_at TEXT","UNIQUE(approval_id)");
 for (const contract of requiredThreadContracts) {
   if (!schema.includes(contract)) fail(`Request-thread schema contract missing: ${contract}`);
 }
