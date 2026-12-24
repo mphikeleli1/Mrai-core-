@@ -363,10 +363,13 @@ export function createCore({
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           if (proposal?.domainRef === "nsfas.student-funding-support") {
-            let activeTasks;
-            try { activeTasks = await requestIntakeCoordinator.contextFor(identity.actorId); }
-            catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
-            const activeTask = activeTasks.find(task => task.taskId === intake.taskId && task.domainRef === "nsfas.student-funding-support");
+            let activeTask;
+            try {
+              activeTask = typeof requestIntakeCoordinator.contextForTask === "function"
+                ? await requestIntakeCoordinator.contextForTask(identity.actorId,intake.taskId)
+                : (await requestIntakeCoordinator.contextFor(identity.actorId)).find(task => task.taskId === intake.taskId);
+            } catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
+            if (activeTask?.domainRef !== "nsfas.student-funding-support") activeTask = null;
             const entities = activeTask?.entities ?? proposal.entities;
             const details = nsfasDetails(entities);
             if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
@@ -489,8 +492,9 @@ export function createCore({
       if (consentDecision?.outcome === "denied" || consentDecision?.outcome === "granted") {
         let consentTask = null;
         try {
-          const tasks = await requestIntakeCoordinator.contextFor(identity.actorId);
-          consentTask = tasks.find(item => item.taskId === consentDecision.taskId) ?? null;
+          consentTask = typeof requestIntakeCoordinator.contextForTask === "function"
+            ? await requestIntakeCoordinator.contextForTask(identity.actorId,consentDecision.taskId)
+            : (await requestIntakeCoordinator.contextFor(identity.actorId)).find(item => item.taskId === consentDecision.taskId) ?? null;
         } catch {}
         let saved = false;
         let outcome = "consent_denied";
