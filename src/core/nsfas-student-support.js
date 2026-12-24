@@ -114,16 +114,19 @@ export function assessNsfasFundingCase(input) {
 
   let windowDays = null;
   if (academicYear === 2027 && category === "NEW_APPLICANT") windowDays = 15;
+  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.filter(v => validText(v, 300)) : [];
+  const evidenceRequired = ground === "N_PLUS_RULE" ? ["institution-completed-and-signed-propensity-form"] : ["documents-matched-to-the-specific-appeal-ground"];
   // Continuing-student windows vary by notice and academic cycle; never guess a fixed window.
+  // A confirmed category and visible portal appeal option may still support preparing a
+  // student-reviewed draft, but the deadline must be verified before any submission.
   if (windowDays === null) {
-    return { ok: true, route: "VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE", appeal: "POTENTIALLY_AVAILABLE", sideEffects: false,
-      explanation: "The applicable deadline cannot safely be calculated until the funding year and student category are confirmed." };
+    return { ok: true, route: "VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE", appeal: "POTENTIALLY_AVAILABLE",
+      evidenceRequired, evidenceProvidedCount: evidenceRefs.length, sideEffects: false,
+      explanation: "A draft can be prepared for your review, but the applicable deadline must be confirmed for your student category and funding year before submission." };
   }
   const deadlineAt = addCalendarDays(outcomeReceivedAt, windowDays);
   const now = validDate(input.checkedAt) ? new Date(input.checkedAt) : null;
   const deadlinePassed = now ? now.getTime() > Date.parse(deadlineAt) : null;
-  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.filter(v => validText(v, 300)) : [];
-  const evidenceRequired = ground === "N_PLUS_RULE" ? ["institution-completed-and-signed-propensity-form"] : ["documents-matched-to-the-specific-appeal-ground"];
   return {
     ok: true,
     route: deadlinePassed === true ? "CONTACT_NSFAS_IMMEDIATELY_ABOUT_LATE_APPEAL" : "PREPARE_APPEAL_FOR_STUDENT_REVIEW",
