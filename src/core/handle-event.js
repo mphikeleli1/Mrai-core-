@@ -400,7 +400,7 @@ export function createCore({
             const details = nsfasDetails(activeEntities);
             const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
             const requestedOutcome = activeEntities.find(item => item?.type === "nsfas_requested_outcome")?.value;
-            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
+            if (details && proposal.confidence >= 0.75) {
               if (!consentService || typeof consentService.activeGrantForTask !== "function") {
                 directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
               } else {
@@ -436,7 +436,7 @@ export function createCore({
                   } else {
                     directReplies = ["I couldn't prepare the draft just now. Nothing was submitted or changed. Please try again."];
                   }
-                } else if (!directReplies && caseGrant && details.portalStatus === "REJECTED") {
+                } else if (!directReplies && caseGrant && details.portalStatus === "REJECTED" && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
                   const appealRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId});
                   if (appealRequest.outcome === "pending") {
                     directReplies = [{
@@ -451,7 +451,7 @@ export function createCore({
                   }
                 } else if (!directReplies && caseGrant) {
                   directReplies = ["Your NSFAS details are saved privately. This is not recorded as a rejected application, so I won't start an appeal. I'll help identify the correct next step first."];
-                } else if (!directReplies) {
+                } else if (!directReplies && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
                   const request = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId});
                   if (request.outcome === "pending") {
                     directReplies = [{
