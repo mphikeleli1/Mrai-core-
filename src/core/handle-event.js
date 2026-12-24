@@ -1,6 +1,31 @@
 import {validateProfessionalProfileProposal} from "./professional-work-os.js";
 const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
 const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
+const NSFAS_SCOPE = "nsfas:case:write";
+const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
+const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_REDUCTION","PARENT_GUARDIAN_DEATH","CHILD_HEADED_HOUSEHOLD","SASSA_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_SUPPORT_AFTER_DIVORCE","SERIOUS_ILLNESS","CHILDBIRTH","DISABILITY","VIOLENT_CRIME","N_PLUS_RULE","TVET_FEW_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
+function nsfasDetails(entities) {
+  if (!Array.isArray(entities)) return null;
+  const values = new Map(entities.filter(x => isRecord(x) && typeof x.type === "string" && typeof x.value === "string").map(x => [x.type, x.value.trim()]));
+  const categoryRaw = (values.get("nsfas_student_category") ?? "").toUpperCase().replace(/[ -]+/g, "_");
+  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING:"CONTINUING_UNIVERSITY",CONTINUING_STUDENT:"CONTINUING_UNIVERSITY",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET",TVET:"CONTINUING_TVET"};
+  const studentCategory = categoryAliases[categoryRaw];
+  const academicYear = Number(values.get("nsfas_academic_year"));
+  const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
+  const statuses = new Set(["REJECTED","CANCELLED","APPLICATION_IN_PROGRESS","MISSING_DOCUMENTS","ELIGIBLE","FUNDING_STOPPED"]);
+  const portalStatus = statuses.has(statusRaw) ? statusRaw : null;
+  const reason = values.get("nsfas_rejection_reason");
+  const receivedRaw = values.get("nsfas_outcome_received_date");
+  const receivedDate = receivedRaw && !Number.isNaN(Date.parse(receivedRaw)) ? new Date(receivedRaw).toISOString() : null;
+  const appealRaw = (values.get("nsfas_appeal_option_visible") ?? "").toLowerCase();
+  const appealButtonVisible = ["yes","true","visible"].includes(appealRaw) ? true : ["no","false","not visible"].includes(appealRaw) ? false : null;
+  const groundRaw = (values.get("nsfas_appeal_ground") ?? "").toUpperCase().replace(/[ -]+/g, "_");
+  const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_REDUCTION",PARENT_DIED:"PARENT_GUARDIAN_DEATH",GUARDIAN_DIED:"PARENT_GUARDIAN_DEATH",SASSA:"SASSA_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY_AFFECTING_STUDIES:"DISABILITY",OTHER:"OTHER"};
+  const appealGround = groundAliases[groundRaw] ?? groundRaw;
+  if (!studentCategory || !Number.isInteger(academicYear) || academicYear < 2020 || academicYear > 2100 ||
+      !portalStatus || !validText(reason,500) || !receivedDate || appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround)) return null;
+  return {academicYear,studentCategory,portalStatus,reason,noticeDate:null,outcomeReceivedAt:receivedDate,appealButtonVisible,appealGround};
+}
 
 function reject(code) {
   return Object.freeze({ outcome: "rejected", code, sideEffects: false });
@@ -58,7 +83,8 @@ export function createCore({
   clock,
   requestIntakeCoordinator,
   approvalService,
-  consentService
+  consentService,
+  nsfasCaseService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -78,8 +104,8 @@ export function createCore({
   if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
   if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function" || typeof requestIntakeCoordinator.contextFor !== "function" || typeof requestIntakeCoordinator.recordContext !== "function") throw new TypeError("requestIntakeCoordinator context, record and coordinate ports are required");
 
-  async function queueReplies({ eventId, identity, result }) {
-    const replies = await replyComposer.compose({
+  async function queueReplies({ eventId, identity, result, repliesOverride = null }) {
+    const replies = repliesOverride ?? await replyComposer.compose({
       actorId: identity.actorId,
       identityId: identity.identityId,
       channel: identity.channel,
