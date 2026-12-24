@@ -42,6 +42,7 @@ export default {
    // Reconcile ambiguous sends first. Only authoritative final non-delivery
    // can return an outbox item to READY; UNKNOWN is never blindly resent.
    await composition.outboxReconciler.reconcileBatch({workerId:"green-api-scheduled",limit:25});
+   await composition.executionService.dispatchBatch({workerId:"green-api-scheduled",limit:25});
    await composition.outboundDispatcher.dispatchBatch({workerId:"green-api-scheduled",limit:25});
   })();
   ctx.waitUntil(run);
