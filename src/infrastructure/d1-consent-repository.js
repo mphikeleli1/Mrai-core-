@@ -24,9 +24,12 @@ export function createD1ConsentRepository(db){
    if(v.decision==="DENIED"){const rows=await update.all();return rows?.results?.length?{outcome:"denied",taskId:rows.results[0].task_id}:{outcome:"rejected",code:"CONSENT_REQUEST_NOT_ACTIVE"};}
    if(typeof db.batch!=="function")return {outcome:"unavailable",code:"CONSENT_ATOMIC_BATCH_UNAVAILABLE"};
    const insert=db.prepare("INSERT INTO consent_grants(consent_id,actor_id,scope,purpose_hash,granted_at,expires_at,version) SELECT ?,actor_id,scope,purpose_hash,?,expires_at,1 FROM consent_requests WHERE request_id=? AND actor_id=? AND identity_id=? AND status='GRANTED' AND decision_event_id=? ON CONFLICT(consent_id) DO NOTHING").bind("consent:"+v.requestId,v.decidedAt,v.requestId,v.actorId,v.identityId,v.eventId);
-   const results=await db.batch([update,insert]),row=results?.[0]?.results?.[0],inserted=results?.[1]?.meta?.changes??0;
-   if(!row||inserted!==1)return {outcome:"rejected",code:"CONSENT_REQUEST_NOT_ACTIVE"};
-   return {outcome:"granted",consentId:"consent:"+v.requestId,taskId:row.task_id,scope:row.scope,purposeHash:row.purpose_hash};
+   const results=await db.batch([update,insert]);
+   if(!Array.isArray(results)||results.length!==2||results.some(result=>result?.success===false))return {outcome:"unavailable",code:"CONSENT_ATOMIC_BATCH_UNAVAILABLE"};
+   const row=await db.prepare("SELECT task_id,scope,purpose_hash,status,decision_event_id FROM consent_requests WHERE request_id=? AND actor_id=? AND identity_id=? LIMIT 1").bind(v.requestId,v.actorId,v.identityId).first();
+   const grant=await db.prepare("SELECT consent_id FROM consent_grants WHERE consent_id=? AND actor_id=? AND scope=? AND purpose_hash=? AND revoked_at IS NULL").bind("consent:"+v.requestId,v.actorId,row?.scope??"",row?.purpose_hash??"").first();
+   if(row?.status!=="GRANTED"||row.decision_event_id!==v.eventId||!grant)return {outcome:"rejected",code:"CONSENT_REQUEST_NOT_ACTIVE"};
+   return {outcome:"granted",consentId:grant.consent_id,taskId:row.task_id,scope:row.scope,purposeHash:row.purpose_hash};
   }
  });
 }
