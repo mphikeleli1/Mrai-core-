@@ -106,3 +106,18 @@ test("malformed dispatch request is rejected without provider calls", async () =
   assert.equal(result.code, "INVALID_DISPATCH_REQUEST");
   assert.equal(calls.sends.length, 0);
 });
+
+test("dispatches encrypted reply buttons without exposing their payload to the generic text path",async()=>{
+ const buttons=[{type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}];
+ const {dispatcher,calls}=harness({opened:{body:"May I save this private case?",buttons}});
+ const result=await dispatcher.dispatchBatch({workerId:"sender-1"});
+ assert.equal(result.sent,1);
+ assert.deepEqual(calls.sends[0].buttons,buttons);
+ assert.equal(calls.sends[0].body,"May I save this private case?");
+});
+test("fails closed on malformed encrypted interactive button payload",async()=>{
+ const {dispatcher,calls}=harness({opened:{body:"May I save this private case?",buttons:[{type:"url",buttonId:"x",buttonText:"Go"}]}});
+ const result=await dispatcher.dispatchBatch({workerId:"sender-1"});
+ assert.equal(result.failed,1);
+ assert.equal(calls.sends.length,0);
+});
