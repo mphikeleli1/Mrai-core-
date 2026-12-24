@@ -270,8 +270,8 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     const record={schema:"trade-invoice:v1",invoiceNumber:null,proposedInvoiceNumber:invoiceNumber,quoteRef:quoteId,quoteVersion:quote.version,variationRefs:variations.map(x=>x.recordId),variationVersions:Object.fromEntries(variations.map(x=>[x.recordId,x.version])),customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:[...quote.record.quote.lines,...variationLines],subtotalMinor,vatMinor,totalMinor,amountPaidMinor:0,balanceDueMinor:totalMinor,dueAt,status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED",issueApproval:"NOT_REQUESTED",completionJobVersion:job.version};
     return save(actorId,eventId,"trades","trade-invoice",invoiceId,expectedVersion,record);
    },
-   async issueInvoice({actorId,eventId,invoiceId,invoiceVersion,approvalRef,payloadHash,period}){
-    if(![actorId,eventId,invoiceId,approvalRef,payloadHash,period].every(x=>validText(x,200))||!/^[0-9]{4}(-[0-9]{2})?$/.test(period)||!Number.isSafeInteger(invoiceVersion)||invoiceVersion<1)return{ok:false,code:"INVOICE_ISSUE_REQUEST_INVALID"};
+   async issueInvoice({actorId,eventId,invoiceId,invoiceVersion,approvalRef,period}){
+    if(![actorId,eventId,invoiceId,approvalRef,period].every(x=>validText(x,200))||!/^[0-9]{4}(-[0-9]{2})?$/.test(period)||!Number.isSafeInteger(invoiceVersion)||invoiceVersion<1)return{ok:false,code:"INVOICE_ISSUE_REQUEST_INVALID"};
     const invoice=await get(actorId,"trades","trade-invoice",invoiceId);if(!invoice.ok)return invoice;
     if(invoice.record.status==="ISSUED"&&invoice.record.issueEventId===eventId)return{ok:true,version:invoice.version,invoiceNumber:invoice.record.invoiceNumber,reused:true};
     if(invoice.version!==invoiceVersion||invoice.record.status!=="DRAFT"||invoice.record.issueApproval!=="NOT_REQUESTED")return{ok:false,code:"INVOICE_VERSION_OR_STATE_MISMATCH"};
@@ -294,11 +294,12 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!reviewAuthority||typeof reviewAuthority.assertTradeBusinessProfile!=="function")return{ok:false,code:"BUSINESS_PROFILE_VERIFICATION_AUTHORITY_NOT_CONFIGURED"};
     const profileCheck=await reviewAuthority.assertTradeBusinessProfile({ownerActorId:actorId,businessRef:business.recordId,profileVersion:business.version,profile:business.record});
     if(!profileCheck?.verified||!profileCheck?.unchanged)return{ok:false,code:"BUSINESS_PROFILE_NOT_VERIFIED"};
-    const verified=await coreApprovalAuthority.verifyExactApproval({actorId,approvalRef,action:"trades.invoice.issue",targetRef:invoiceId,payloadHash,recordVersion:invoiceVersion});
-    if(!verified?.valid)return{ok:false,code:"EXACT_INVOICE_ISSUE_APPROVAL_INVALID"};
+    const expectedPayload={invoiceId,invoiceVersion,period,businessRef:business.recordId,businessProfileVersion:business.version,invoice:invoice.record,quoteRef:invoice.record.quoteRef,quoteVersion:quote.version,jobRef:invoice.record.jobRef,jobVersion:job.version,variationRefs:[...(invoice.record.variationRefs??[])],variationVersions:{...(invoice.record.variationVersions??{})}};
+    const verified=await coreApprovalAuthority.verifyExactApproval({actorId,approvalRef,action:"trades.invoice.issue",targetRef:invoiceId,expectedPayload,recordVersion:invoiceVersion});
+    if(!verified?.valid||!validText(verified.payloadHash,256))return{ok:false,code:"EXACT_INVOICE_ISSUE_APPROVAL_INVALID"};
     const allocation=await invoiceNumberRepository.reserve({actorId,businessRef:business.recordId,invoiceId,series:business.record.invoiceSeries??"MAIN",period,prefix:business.record.invoicePrefix,eventId,now:clock()});
     if(!allocation?.ok||!validText(allocation.invoiceNumber,60))return{ok:false,code:allocation?.code??"INVOICE_NUMBER_ALLOCATION_FAILED"};
-    const issued={...invoice.record,businessRef:business.recordId,invoiceNumber:allocation.invoiceNumber,status:"ISSUED",issueApproval:approvalRef,issuePayloadHash:payloadHash,issueEventId:eventId,issuedAt:clock(),ownerReview:"APPROVED"};
+    const issued={...invoice.record,businessRef:business.recordId,invoiceNumber:allocation.invoiceNumber,status:"ISSUED",issueApproval:approvalRef,issuePayloadHash:verified.payloadHash,issueEventId:eventId,issuedAt:clock(),ownerReview:"APPROVED"};
     const saved=await save(actorId,eventId,"trades","trade-invoice",invoiceId,invoiceVersion,issued);
     return saved.ok?{...saved,invoiceNumber:allocation.invoiceNumber,status:"ISSUED"}:saved;
    },
