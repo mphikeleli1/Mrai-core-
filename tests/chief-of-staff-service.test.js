@@ -44,3 +44,10 @@ test("Chief of Staff delegates to domain specialist agents without creating a se
  const result=await service.getAgentBrief({actorId:"a1",domain:"professional-work",jurisdiction:"ZA"});
  assert.equal(result.ok,true);assert.equal(received.actorId,"a1");assert.equal(received.jurisdiction,"ZA");assert.equal(result.sideEffects,false);
 });
+
+test("Chief of Staff tracks approved deliverables that still need explicit release",async()=>{
+ const service=setup({"professional-work":[row("deliverable","d1",{title:"Design report",status:"APPROVED",releaseStatus:"NOT_RELEASED"}),row("deliverable","d2",{title:"Issued report",status:"APPROVED",releaseStatus:"RELEASED"})]});
+ const result=await service.getBrief({actorId:"a1",domain:"professional-work"});
+ assert.ok(result.brief.attention.some(x=>x.ref.recordId==="d1"&&x.code==="DELIVERABLE_APPROVED_NOT_RELEASED"));
+ assert.equal(result.brief.attention.some(x=>x.ref.recordId==="d2"),false);
+});
