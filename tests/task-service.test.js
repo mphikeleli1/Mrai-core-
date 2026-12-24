@@ -67,6 +67,23 @@ test("Core transition policy can deny approval or execution transitions",async()
  const result=await service.transition({task:{...created.task,status:"AWAITING_APPROVAL"},actorId:"actor-1",expectedVersion:0,nextStatus:"APPROVED",evidence:null});
  assert.equal(result.code,"TASK_TRANSITION_NOT_AUTHORIZED");assert.equal(events.length,1);
 });
+test("safe tasks pause and resume to their exact previous state",async()=>{
+ const {service}=harness();
+ const created=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"pause-resume"});
+ const understanding=await service.transition({task:created.task,actorId:"actor-1",expectedVersion:0,nextStatus:"UNDERSTANDING"});
+ const preparing=await service.transition({task:understanding.task,actorId:"actor-1",expectedVersion:1,nextStatus:"PREPARING"});
+ const paused=await service.transition({task:preparing.task,actorId:"actor-1",expectedVersion:2,nextStatus:"PAUSED"});
+ assert.equal(paused.task.status,"PAUSED");assert.equal(paused.task.pausedFromStatus,"PREPARING");
+ const resumed=await service.transition({task:paused.task,actorId:"actor-1",expectedVersion:3,nextStatus:"PREPARING"});
+ assert.equal(resumed.task.status,"PREPARING");assert.equal(resumed.task.pausedFromStatus,null);
+});
+test("unsafe execution states cannot be paused",async()=>{
+ const {service}=harness();
+ const created=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"unsafe-pause"});
+ const forged={...created.task,status:"EXECUTING"};
+ const result=await service.transition({task:forged,actorId:"actor-1",expectedVersion:0,nextStatus:"PAUSED"});
+ assert.equal(result.code,"TASK_TRANSITION_NOT_ALLOWED");
+});
 test("task creation is idempotent for the same owner and correlation",async()=>{
  const {service,stored,events}=harness();
  const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
