@@ -12,7 +12,7 @@ function harness(){
   async recoverPin(v){const c=credentials.get(v.identityId);if(!c||events.has(v.eventId))return false;events.add(v.eventId);Object.assign(c,{pinHash:v.pinHash,failedAttempts:0,lockedUntil:null,version:c.version+1});return true;}
  };
  const verifier={async verify(envelope,{purpose}){const c=envelope?.claims;return c?.purpose===purpose?{verified:true,...c}:null;}};
- const pinHasher={algorithm:"argon2id",async hash(pin){return "$argon2id$"+pin;},async verify(pin,hash){return hash==="$argon2id$"+pin;}};
+ const pinHasher={algorithm:"argon2id",async hash(pin){return "$argon2id$v=19$m=65536,t=3,p=1$salt$"+pin;},async verify(pin,hash){return hash==="$argon2id$v=19$m=65536,t=3,p=1$salt$"+pin;}};
  let id=0;const service=createIdentityAccountService({repository,secureInteractionVerifier:verifier,pinHasher,clock:{now:()=>"2026-12-24T12:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)}});
  return{service,credentials};
 }
@@ -26,7 +26,7 @@ test("PIN setup accepts only 6-12 digits and stores only an Argon2id hash",async
  const{service,credentials}=harness();const enrolled=await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}));const id=enrolled.identityId;
  assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"bad-pin"}))).code,"PIN_FORMAT_INVALID");
  const result=await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"123456",pinConfirmation:"123456",eventId:"setup-1"}));
- assert.equal(result.outcome,"pin_configured");assert.equal(credentials.get(id).status,"ACTIVE");assert.equal(credentials.get(id).pinHash,"$argon2id$123456");
+ assert.equal(result.outcome,"pin_configured");assert.equal(credentials.get(id).status,"ACTIVE");assert.equal(credentials.get(id).pinHash,"$argon2id$v=19$m=65536,t=3,p=1$salt$123456");
 });
 test("ordinary messages cannot verify PIN",async()=>{const{service}=harness();assert.equal((await service.verifyPin({text:"123456"})).code,"SECURE_PIN_VERIFICATION_REQUIRED");});
 test("valid PIN verifies and clears failure counters",async()=>{
@@ -46,7 +46,7 @@ test("recovery requires a separately verified recovery interaction",async()=>{
  await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-4"}));
  assert.equal((await service.recoverPin(claim("PIN_RECOVERY",{identityId:id,pin:"123456",eventId:"recovery-bad"}))).code,"VERIFIED_RECOVERY_REQUIRED");
  const result=await service.recoverPin(claim("PIN_RECOVERY",{identityId:id,pin:"123456",pinConfirmation:"123456",recoveryVerified:true,eventId:"recovery-good"}));
- assert.equal(result.outcome,"pin_reset");assert.equal(credentials.get(id).pinHash,"$argon2id$123456");
+ assert.equal(result.outcome,"pin_reset");assert.equal(credentials.get(id).pinHash,"$argon2id$v=19$m=65536,t=3,p=1$salt$123456");
 });
 test("replayed event IDs cannot repeat a state change",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
