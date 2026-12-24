@@ -244,6 +244,17 @@ export function createD1InboundEventRepository(db) {
       return changedExactlyOnce(result);
     },
 
+    async releaseDispatch({ messageId, workerId, fencingToken, updatedAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !validTime(updatedAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='READY',updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='DISPATCHING' AND dispatch_owner=? AND fencing_token=?",
+        [updatedAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
     async markFailed({ messageId, workerId, fencingToken, failureCode, failedAt }) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
           fencingToken < 1 || !valid(failureCode, 120) || !validTime(failedAt)) return false;
