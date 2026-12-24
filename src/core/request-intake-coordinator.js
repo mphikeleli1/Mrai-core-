@@ -24,7 +24,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
     goalSummary=opened.goalSummary;
     entities=Array.isArray(opened.entities)?opened.entities:[];
    }
-   tasks.push(Object.freeze({taskId:row.taskId,ownerActorId:row.ownerActorId,status:row.status,version:row.taskVersion,capabilityRef:row.capabilityRef,updatedAt:row.updatedAt,goalSummary,entities:Object.freeze(entities)}));
+   tasks.push(Object.freeze({taskId:row.taskId,ownerActorId:row.ownerActorId,status:row.status,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,entities:Object.freeze(entities)}));
   }
   return Object.freeze(tasks);
  }
