@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createD1TaskRepository} from "../src/infrastructure/d1-task-repository.js";
 
-function harness({changes=[1,1]}={}){
+function harness({changes=[1,1],firstRow=null}={}){
  const batches=[];
  const db={
-  prepare(sql){return {sql,bind(...values){return {sql,values,first:async()=>null};}};},
+  prepare(sql){return {sql,bind(...values){return {sql,values,first:async()=>firstRow};}};},
   async batch(statements){batches.push(statements);return changes.map(n=>({success:true,meta:{changes:n}}));}
  };
  return {repository:createD1TaskRepository(db),batches};
@@ -48,4 +48,13 @@ test("does not report success when the task CAS updates zero rows",async()=>{
 });
 test("requires an actual D1 batch binding",()=>{
  assert.throws(()=>createD1TaskRepository({prepare(){}}),/D1 database binding/);
+});
+
+test("correlation lookup is scoped to the authenticated owner",async()=>{
+ const row={task_id:"task-1",owner_actor_id:"actor-1",capability_ref:"shared.prepare",correlation_id:"corr-1",status:"RECEIVED",version:0,created_at:task.createdAt,updated_at:task.updatedAt};
+ const {repository}=harness({firstRow:row});
+ const found=await repository.getTaskByCorrelation({ownerActorId:"actor-1",correlationId:"corr-1"});
+ assert.equal(found.taskId,"task-1");
+ assert.equal(found.ownerActorId,"actor-1");
+ assert.equal(found.capabilityRef,"shared.prepare");
 });
