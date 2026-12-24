@@ -81,7 +81,7 @@ CREATE TABLE outbound_delivery_evidence (
   idempotency_key TEXT NOT NULL REFERENCES outbound_messages(idempotency_key),
   provider_account_id TEXT NOT NULL,
   provider_message_id TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('sent','delivered','read','failed')),
+  status TEXT NOT NULL CHECK (status IN ('sent','delivered','read','failed','noAccount')),
   provider_timestamp TEXT NOT NULL,
   received_at TEXT NOT NULL,
   evidence_hash TEXT NOT NULL,
