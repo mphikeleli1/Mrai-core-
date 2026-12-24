@@ -275,6 +275,7 @@ export function createCore({
                   ? "proposal_ready" : "clarification_required",
                 proposal: {
                   summary: proposal.summary,
+                  ...(proposal.domainRef === "nsfas.student-funding-support" ? { domainRef: proposal.domainRef } : {}),
                   clarificationQuestion: typeof proposal.clarificationQuestion === "string" ? proposal.clarificationQuestion : null,
                   entities: Array.isArray(proposal.entities) ? proposal.entities : [],
                   clarificationRequired: proposal.clarificationRequired === true,
