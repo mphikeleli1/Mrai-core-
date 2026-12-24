@@ -9,7 +9,7 @@ import {createCloudflareAiInterpreter} from "./cloudflare-ai-interpreter.js";
 import {createDefaultReplyComposer} from "./default-reply-composer.js";
 import {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier,createGreenApiWebhookHandler,createGreenApiEventIdFactory} from "../providers/green-api-webhook-handler.js";
 import {createGreenApiWebhookRouter} from "../transport/whatsapp-webhook-router.js";
-import {createD1ChannelRouteRepository,createEncryptedWhatsAppRecipientResolver,createEncryptedWhatsAppRouteProvisioner} from "../infrastructure/d1-channel-route-repository.js";
+import {createD1ChannelRouteRepository,createEncryptedWhatsAppRecipientResolver,createEncryptedWhatsAppRouteProvisioner,createEncryptedWhatsAppRouteRevoker} from "../infrastructure/d1-channel-route-repository.js";
 import {createGreenApiWhatsAppDeliveryPort} from "../providers/green-api-whatsapp-delivery-port.js";
 import {createGreenApiReadinessPort} from "../providers/green-api-readiness-port.js";
 import {createOutboundDispatcher} from "./outbound-dispatcher.js";
@@ -43,11 +43,12 @@ export function createGreenApiCoreComposition({
  const routeRepository=createD1ChannelRouteRepository(db);
  const recipientResolver=createEncryptedWhatsAppRecipientResolver({routeRepository,artifactSealer:sealer,providerAccountId:instanceId});
  const routeProvisioner=createEncryptedWhatsAppRouteProvisioner({routeRepository,identityRepository,artifactSealer:sealer,subjectHashKey,providerAccountId:instanceId,audit:auditPort,clock});
+ const routeRevoker=createEncryptedWhatsAppRouteRevoker({routeRepository,identityRepository,providerAccountId:instanceId,audit:auditPort,clock});
  const readinessPort=createGreenApiReadinessPort({apiUrl,instanceId,apiToken,fetchImpl});
  const deliveryPort=createGreenApiWhatsAppDeliveryPort({apiUrl,instanceId,apiToken,fetchImpl,readinessPort,recipientResolver,deliveryEvidence});
  const outboundDispatcher=createOutboundDispatcher({inboundEvents,artifactSealer:sealer,deliveryPort,clock});
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,deliveryEvidence,routeProvisioner,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
