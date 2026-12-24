@@ -163,6 +163,8 @@ export function assessNsfasFundingCase(input) {
     appeal: deadlinePassed === true ? "DEADLINE_MAY_HAVE_PASSED" : "PORTAL_APPEAL_INDICATED",
     deadline: { windowCalendarDays: windowDays, outcomeReceivedAt, deadlineAt, deadlinePassed },
     evidenceRequired,
+    missingEvidence,
+    evidenceComplete: missingEvidence.length === 0,
     evidenceProvidedCount: evidenceRefs.length,
     sideEffects: false
   };
