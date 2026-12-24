@@ -182,7 +182,15 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(quote.record.status!=="APPROVED"||!quote.record.approvalRef)return{ok:false,code:"APPROVED_QUOTE_REQUIRED"};
     const job=await get(actorId,"trades","trade-job",quote.record.jobRef);if(!job.ok)return job;
     if(job.record.status!=="COMPLETED"||job.record.approvedQuoteRef!==quoteId)return{ok:false,code:"COMPLETED_JOB_AND_APPROVED_QUOTE_REQUIRED"};
-    const record={schema:"trade-invoice:v1",invoiceNumber,quoteRef:quoteId,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,amountPaidMinor:0,balanceDueMinor:quote.record.quote.totalMinor,dueAt,status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED",issueApproval:"NOT_REQUESTED",completionJobVersion:job.version};
+    if(typeof workRecordService.list!=="function")return{ok:false,code:"VARIATION_RECORDS_UNAVAILABLE"};
+    const all=await workRecordService.list({actorId,domain:"trades"});if(!all.ok)return all;
+    const variations=all.records.filter(x=>x.recordType==="trade-variation"&&x.record.jobRef===quote.record.jobRef&&x.record.baseQuoteRef===quoteId&&x.record.status==="APPROVED");
+    const variationLines=variations.flatMap(x=>x.record.quote.lines.map(line=>({...line,variationRef:x.recordId})));
+    const subtotalMinor=quote.record.quote.subtotalMinor+variations.reduce((sum,x)=>sum+x.record.quote.subtotalMinor,0);
+    const vatMinor=quote.record.quote.vatMinor+variations.reduce((sum,x)=>sum+x.record.quote.vatMinor,0);
+    const totalMinor=quote.record.quote.totalMinor+variations.reduce((sum,x)=>sum+x.record.quote.totalMinor,0);
+    if(![subtotalMinor,vatMinor,totalMinor].every(Number.isSafeInteger))return{ok:false,code:"INVOICE_AMOUNT_OVERFLOW"};
+    const record={schema:"trade-invoice:v1",invoiceNumber,quoteRef:quoteId,variationRefs:variations.map(x=>x.recordId),customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:[...quote.record.quote.lines,...variationLines],subtotalMinor,vatMinor,totalMinor,amountPaidMinor:0,balanceDueMinor:totalMinor,dueAt,status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED",issueApproval:"NOT_REQUESTED",completionJobVersion:job.version};
     return save(actorId,eventId,"trades","trade-invoice",invoiceId,expectedVersion,record);
    },
    async createInvoiceFromApprovedQuote({actorId,eventId,invoiceId,quoteId,expectedVersion=0,invoiceNumber,dueAt}){
