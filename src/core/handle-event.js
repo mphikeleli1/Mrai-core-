@@ -241,9 +241,10 @@ export function createCore({
 
       if (FREE_FORM_TYPES.has(envelope.eventType)) {
         let result;
+        let proposal;
         try {
           const requestContext = await requestIntakeCoordinator.contextFor(identity.actorId);
-          const proposal = await interpreter.interpret({
+          proposal = await interpreter.interpret({
             requestContext,
             actorId: identity.actorId,
             identityId: identity.identityId,
