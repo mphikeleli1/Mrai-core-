@@ -446,7 +446,7 @@ test("Core durably encrypts validated interactive choices in its normal outbox",
  const {core,calls}=harness({replyComposer});
  const result=await core.handle({...base,eventType:"text",content:"Help me with NSFAS"});
  assert.equal(result.replyQueued,true);
- assert.deepEqual(calls.sealed[0],{body:"May I save this private case?",buttons:[{type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}]});
+ assert.deepEqual(calls.sealed.at(-1),{body:"May I save this private case?",buttons:[{type:"reply",buttonId:"consent:grant:request-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-1",buttonText:"No"}]});
 });
 
 test("preserves an NSFAS domain hint through the shared Core reply path",async()=>{
