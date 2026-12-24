@@ -193,7 +193,7 @@ export function createD1InboundEventRepository(db) {
       return await statement(db,
         "UPDATE outbound_messages SET status='RECONCILING',dispatch_owner=?,fencing_token=fencing_token+1," +
         "lease_expires_at=?,updated_at=? WHERE message_id=? AND status='UNKNOWN' " +
-        "RETURNING message_id,channel,recipient_identity_id,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
+        "RETURNING message_id,inbound_event_id,channel,recipient_identity_id,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
         [workerId, leaseExpiresAt, now, messageId]
       ).first() ?? null;
     },
