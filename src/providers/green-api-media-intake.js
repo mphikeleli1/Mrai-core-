@@ -5,9 +5,10 @@ const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=500;
 function trustedDownloadUrl(value){
  if(typeof value!=="string"||value.length>2048)return false;
  let url;try{url=new URL(value);}catch{return false;}
- if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")return false;
+ if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash)return false;
  const host=url.hostname.toLowerCase();
- return host==="api.greenapi.com"||host.endsWith(".api.greenapi.com")||host.endsWith(".storage.greenapi.net");
+ if(host==="api.greenapi.com")return /^\\/waInstance[0-9]+\\/downloadFile\\/[A-Za-z0-9_-]+$/.test(url.pathname);
+ return host.endsWith(".storage.greenapi.net")&&host.length>".storage.greenapi.net".length&&/^\\/[A-Za-z0-9/_-]+\\.[A-Za-z0-9]{2,8}$/.test(url.pathname);
 }
 
 async function boundedBody(response,maxBytes){
