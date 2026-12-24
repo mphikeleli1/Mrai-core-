@@ -22,6 +22,8 @@ import {createChiefOfStaffService} from "./chief-of-staff-service.js";
 import {createD1ProfessionalProfileRepository} from "../infrastructure/d1-professional-profile-repository.js";
 import {createEncryptedWorkRecordService} from "./encrypted-work-record-service.js";
 import {createD1WorkRecordRepository} from "../infrastructure/d1-work-record-repository.js";
+import {createKnowledgeBaseService} from "./knowledge-base-service.js";
+import {createD1KnowledgeRepository} from "../infrastructure/d1-knowledge-repository.js";
 import {createD1ConsentRepository} from "../infrastructure/d1-consent-repository.js";
 import {createCloudflareAiInterpreter} from "./cloudflare-ai-interpreter.js";
 import {createDefaultReplyComposer} from "./default-reply-composer.js";
@@ -42,7 +44,7 @@ import {createExecutionService} from "./execution-service.js";
  */
 export function createGreenApiCoreComposition({
  db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},
- secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,
+ secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,knowledgeReviewAuthority,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
 }){
@@ -73,6 +75,8 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const workRecordRepository=createD1WorkRecordRepository(db);
+ const knowledgeRepository=createD1KnowledgeRepository(db);
+ const knowledgeBaseService=createKnowledgeBaseService({repository:knowledgeRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,reviewAuthority:knowledgeReviewAuthority,clock});
  const workRecordService=createEncryptedWorkRecordService({repository:workRecordRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,clock});
  const consentRepository=createD1ConsentRepository(db);
  const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
@@ -107,5 +111,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,consentRepository,professionalWorkService,tradesWorkService,domainWorkflows,chiefOfStaffService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,knowledgeRepository,knowledgeBaseService,consentRepository,professionalWorkService,tradesWorkService,domainWorkflows,chiefOfStaffService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
