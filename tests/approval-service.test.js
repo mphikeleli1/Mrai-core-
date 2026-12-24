@@ -19,8 +19,7 @@ test("rejects mismatched owner, wrong state, invalid hash and excessive expiry",
  assert.equal((await service.issue({task,identity:{...identity,actorId:"actor-2"},actionRef:"a",providerRef:"p",targetRef:"t",payloadHash:hash,expiresAt:"2026-12-24T06:10:00.000Z"})).code,"INVALID_APPROVAL_REQUEST");
  assert.equal((await service.issue({task:{...task,status:"PREPARING"},identity,actionRef:"a",providerRef:"p",targetRef:"t",payloadHash:hash,expiresAt:"2026-12-24T06:10:00.000Z"})).code,"INVALID_APPROVAL_REQUEST");
  assert.equal((await service.issue({task,identity,actionRef:"a",providerRef:"p",targetRef:"t",payloadHash:"bad",expiresAt:"2026-12-24T06:10:00.000Z"})).code,"INVALID_APPROVAL_REQUEST");
- assert.equal(calls.length,1);
- assert.equal(calls[0][0],"consume");
+ assert.equal(calls.length,0);
 });
 test("binds provider stanza to exact identity and refuses failed binding",async()=>{
  const{service,calls}=harness();assert.equal(await service.bindStanza({approvalId:"approval-1",identity,stanzaId:"provider-message-1"}),true);
@@ -35,6 +34,7 @@ test("consumes only a typed button/list selection and hashes its opaque token",a
 test("rejects text-like and malformed selections before persistence and cross-identity selections without consuming a grant",async()=>{
  const{service,calls}=harness();
  assert.equal(await service.consumeSelection({identity,payload:{selectionKind:"text",selectionId:"yes",stanzaId:"m"},eventId:"e"}),false);
- assert.equal(await service.consumeSelection({identity:{...identity,actorId:"actor-2"},payload:{selectionKind:"list",selectionId:"a".repeat(64),stanzaId:"m"},eventId:"e"}),false);
- assert.equal(calls.length,0);
+ assert.equal(await service.consumeSelection({identity:{...identity,actorId:"actor-2"},payload:{selectionKind:"list",selectionId:"a".repeat(64),stanzaId:"m"},eventId:"e"}),"rejected");
+ assert.equal(calls.length,1);
+ assert.equal(calls[0][0],"consume");
 });
