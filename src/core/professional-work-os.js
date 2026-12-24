@@ -66,3 +66,45 @@ export function validateProfessionalProfile(profile) {
     jurisdiction: profile.jurisdiction?.trim() ?? null, confirmed: true
   }) };
 }
+
+
+/**
+ * Validates an AI-discovered profile as an untrusted draft.
+ * This never marks the profile confirmed, grants consent or persists it.
+ */
+export function validateProfessionalProfileProposal(profile) {
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) {
+    return { valid: false, code: "PROFILE_PROPOSAL_INVALID" };
+  }
+  if (!text(profile.profession, 120)) {
+    return { valid: false, code: "PROFILE_PROFESSION_NOT_EXPLICIT" };
+  }
+  const optionalText = (value, max) => value == null ? null : (text(value, max) ? value.trim() : false);
+  const specialisation = optionalText(profile.specialisation, 160);
+  const jurisdiction = optionalText(profile.jurisdiction, 120);
+  if (specialisation === false || jurisdiction === false) return { valid: false, code: "PROFILE_PROPOSAL_FIELD_INVALID" };
+  if (!list(profile.practiceAreas) || !list(profile.responsibilities) ||
+      !list(profile.tools) || !list(profile.standards)) {
+    return { valid: false, code: "PROFILE_PROPOSAL_LIST_INVALID" };
+  }
+  const experienceLevel = ALLOWED_EXPERIENCE.has(profile.experienceLevel) ? profile.experienceLevel : "unknown";
+  const workMode = ALLOWED_WORK_MODES.has(profile.workMode) ? profile.workMode : "other";
+  const value = Object.freeze({
+    profession: profile.profession.trim(),
+    specialisation,
+    practiceAreas: Object.freeze(profile.practiceAreas.map(v => v.trim())),
+    responsibilities: Object.freeze(profile.responsibilities.map(v => v.trim())),
+    tools: Object.freeze(profile.tools.map(v => v.trim())),
+    standards: Object.freeze(profile.standards.map(v => v.trim())),
+    experienceLevel,
+    workMode,
+    jurisdiction,
+    confirmed: false
+  });
+  const nextQuestion = !specialisation
+    ? "What is your specialisation or main area of practice?"
+    : value.practiceAreas.length === 0 && value.responsibilities.length === 0
+      ? "Which areas of work or responsibilities do you handle most often?"
+      : null;
+  return { valid: true, value, nextQuestion };
+}

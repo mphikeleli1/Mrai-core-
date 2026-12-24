@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCapabilityRegistry } from "../src/core/capability-registry.js";
 import { createDefaultCapabilityCatalogue, CORE_INTAKE_CAPABILITY_REF } from "../src/core/default-capability-catalogue.js";
-import { PROFESSIONAL_WORK_DOMAIN_PACK, PROFESSIONAL_WORK_CAPABILITIES, validateProfessionalProfile } from "../src/core/professional-work-os.js";
+import { PROFESSIONAL_WORK_DOMAIN_PACK, PROFESSIONAL_WORK_CAPABILITIES, validateProfessionalProfile, validateProfessionalProfileProposal } from "../src/core/professional-work-os.js";
 
 test("professional work OS is registered on shared Core capabilities", () => {
   const registry = createDefaultCapabilityCatalogue(createCapabilityRegistry);
@@ -43,4 +43,25 @@ test("professional OS pack declares no separate execution lifecycle", () => {
   assert.ok(PROFESSIONAL_WORK_DOMAIN_PACK.invariants.some(x => x.includes("One shared Core task lifecycle")));
   assert.ok(PROFESSIONAL_WORK_DOMAIN_PACK.workModel.includes("quality-reviews"));
   assert.ok(PROFESSIONAL_WORK_DOMAIN_PACK.workModel.includes("change-requests"));
+});
+
+
+test("AI-discovered professional profile remains an unconfirmed draft and asks for missing specialisation", () => {
+  const result = validateProfessionalProfileProposal({
+    profession: "Chemical engineer", specialisation: null,
+    practiceAreas: [], responsibilities: [], tools: [], standards: [],
+    experienceLevel: "unknown", workMode: "other", jurisdiction: null
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.value.confirmed, false);
+  assert.equal(result.nextQuestion, "What is your specialisation or main area of practice?");
+});
+
+test("professional profile proposal rejects a profession that was not explicitly identified", () => {
+  const result = validateProfessionalProfileProposal({
+    profession: "", specialisation: null,
+    practiceAreas: [], responsibilities: [], tools: [], standards: []
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.code, "PROFILE_PROFESSION_NOT_EXPLICIT");
 });

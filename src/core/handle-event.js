@@ -1,3 +1,4 @@
+import {validateProfessionalProfileProposal} from "./professional-work-os.js";
 const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
 const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
 
@@ -257,16 +258,25 @@ export function createCore({
             proposal = null;
             result = { outcome: "clarification_required", code: "INTERPRETATION_INVALID", sideEffects: false };
           } else {
-            result = {
-              outcome: proposal.confidence >= 0.75 && proposal.clarificationRequired !== true
-                ? "proposal_ready" : "clarification_required",
-              proposal: {
-                summary: proposal.summary,
-                entities: Array.isArray(proposal.entities) ? proposal.entities : [],
-                clarificationRequired: proposal.clarificationRequired === true
-              },
-              sideEffects: false
-            };
+            const profileDraft = proposal.professionalProfile == null
+              ? null : validateProfessionalProfileProposal(proposal.professionalProfile);
+            if (profileDraft && !profileDraft.valid) {
+              proposal = null;
+              result = { outcome: "clarification_required", code: profileDraft.code, sideEffects: false };
+            } else {
+              const needsProfileDetail = profileDraft?.nextQuestion != null;
+              result = {
+                outcome: proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && !needsProfileDetail
+                  ? "proposal_ready" : "clarification_required",
+                proposal: {
+                  summary: proposal.summary,
+                  entities: Array.isArray(proposal.entities) ? proposal.entities : [],
+                  clarificationRequired: proposal.clarificationRequired === true,
+                  ...(profileDraft ? { professionalProfile: profileDraft.value, profileQuestion: profileDraft.nextQuestion } : {})
+                },
+                sideEffects: false
+              };
+            }
           }
         } catch {
           result = { outcome: "clarification_required", code: "INTERPRETATION_UNAVAILABLE", sideEffects: false };
