@@ -61,7 +61,7 @@ test("claims, decrypts and sends a durable reply with its idempotency key", asyn
   const { dispatcher, calls } = harness();
   const result = await dispatcher.dispatchBatch({ workerId: "sender-1" });
   assert.deepEqual(result, {
-    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, leaseLost: 0
+    outcome: "processed", attempted: 1, sent: 1, failed: 0, unknown: 0, leaseLost: 0, claimErrors: 0
   });
   assert.equal(calls.sends[0].idempotencyKey, "event-1:response:0");
   assert.equal(calls.sent[0].fencingToken, 4);
