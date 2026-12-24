@@ -1,0 +1,45 @@
+import {assessNsfasFundingCase} from "./nsfas-student-support.js";
+
+const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
+const list=v=>Array.isArray(v)&&v.length<=100&&v.every(x=>valid(x));
+const date=v=>typeof v==="string"&&!Number.isNaN(Date.parse(v));
+
+/**
+ * NSFAS case workspace on the shared encrypted work-record service.
+ * Evidence is stored by Vault reference only; raw identity documents are not
+ * copied into work records. All writes require the student's confirmation
+ * and the dedicated NSFAS consent scope enforced by the shared Core service.
+ */
+export function createNsfasCaseService({workRecordService,clock=()=>new Date().toISOString()}){
+ if(!workRecordService||typeof workRecordService.put!=="function"||typeof workRecordService.get!=="function"||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
+ return Object.freeze({
+  assess:assessNsfasFundingCase,
+  async saveCase({actorId,eventId,caseId,expectedVersion=0,academicYear,studentCategory,portalStatus,reason,noticeDate,appealButtonVisible,ownerConfirmed}){
+   if(![actorId,eventId,caseId,reason].every(valid)||!Number.isSafeInteger(academicYear)||academicYear<2020||academicYear>2100||!["NEW_APPLICANT","CONTINUING_UNIVERSITY","CONTINUING_TVET","UNKNOWN"].includes(studentCategory)||!valid(portalStatus)||!date(noticeDate)||typeof appealButtonVisible!=="boolean"||ownerConfirmed!==true)return{ok:false,code:"NSFAS_CASE_DETAILS_OR_CONFIRMATION_INVALID"};
+   const record={schema:"nsfas-case:v1",academicYear,studentCategory,portalStatus:portalStatus.trim(),reason:reason.trim(),noticeDate,appealButtonVisible,caseStatus:"OPEN",confirmed:true,updatedAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId,expectedVersion,record});
+  },
+  async addEvidenceReference({actorId,eventId,caseId,evidenceId,expectedVersion=0,vaultItemRef,evidenceType,description,ownerConfirmed}){
+   if(![actorId,eventId,caseId,evidenceId,vaultItemRef,evidenceType,description].every(valid)||ownerConfirmed!==true)return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_INVALID"};
+   const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
+   if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
+   const record={schema:"nsfas-evidence:v1",caseRef:caseId,vaultItemRef,evidenceType,description:description.trim(),verificationStatus:"NOT_VERIFIED",confirmed:true,addedAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-evidence",recordId:evidenceId,expectedVersion,record});
+  },
+  async saveAppealDraft({actorId,eventId,caseId,draftId,expectedVersion=0,appealGround,studentStatement,requestedOutcome,evidenceRefs,ownerConfirmed}){
+   if(![actorId,eventId,caseId,draftId,appealGround,studentStatement,requestedOutcome].every(valid)||studentStatement.length>12000||requestedOutcome.length>2000||!list(evidenceRefs)||ownerConfirmed!==true)return{ok:false,code:"NSFAS_APPEAL_DRAFT_INVALID"};
+   const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
+   if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
+   const assessment=assessNsfasFundingCase({...parent.record,appealGround,appealButtonVisible:parent.record.appealButtonVisible,outcomeReceivedAt:parent.record.noticeDate,checkedAt:clock()});
+   if(!assessment.ok||!["PREPARE_APPEAL_FOR_STUDENT_REVIEW","CONTACT_NSFAS_IMMEDIATELY_ABOUT_LATE_APPEAL"].includes(assessment.route))return{ok:false,code:"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED",assessment};
+   const existing=await workRecordService.list({actorId,domain:"nsfas"});
+   if(!existing.ok)return existing;
+   const linkedEvidence=existing.records.filter(x=>x.recordType==="nsfas-evidence"&&x.record.caseRef===caseId).map(x=>x.recordId);
+   if(evidenceRefs.some(ref=>!linkedEvidence.includes(ref)))return{ok:false,code:"NSFAS_EVIDENCE_REFERENCE_NOT_LINKED"};
+   const record={schema:"nsfas-appeal-draft:v1",caseRef:caseId,appealGround,studentStatement:studentStatement.trim(),requestedOutcome:requestedOutcome.trim(),evidenceRefs,deadline:assessment.deadline??null,status:"DRAFT",submissionStatus:"NOT_SUBMITTED",requiresStudentReview:true,confirmed:true,createdAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-appeal-draft",recordId:draftId,expectedVersion,record});
+  },
+  async getCase({actorId,caseId}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});},
+  async listCases({actorId}){const result=await workRecordService.list({actorId,domain:"nsfas"});if(!result.ok)return result;return{ok:true,records:result.records.filter(x=>x.recordType==="nsfas-case"||x.recordType==="nsfas-appeal-draft"||x.recordType==="nsfas-evidence")};}
+ });
+}
