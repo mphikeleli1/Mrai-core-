@@ -30,7 +30,7 @@ test("NSFAS case cannot be read or written without dedicated consent",async()=>{
 });
 test("appeal evidence is linked to a case and stores a Vault reference, not raw document bytes",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
- const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const evidence=list.records.find(x=>x.recordType==="nsfas-evidence");
@@ -43,7 +43,9 @@ test("appeal draft requires case-linked evidence and remains an unsubmitted draf
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
  const draft=list.records.find(x=>x.recordType==="nsfas-appeal-draft").record;
- assert.equal(draft.status,"DRAFT");
+ assert.equal(draft.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
+ assert.equal(draft.evidenceComplete,true);
+ assert.deepEqual(draft.missingEvidence,[]);
  assert.equal(draft.submissionStatus,"NOT_SUBMITTED");
  assert.equal(draft.requiresStudentReview,true);
 });
@@ -73,4 +75,25 @@ test("an unrelated consent grant cannot authorize an NSFAS case write",async()=>
  const h=setup();
  const result=await h.service.saveCase({...caseInput,consentId:"consent:other",purposeHash:"sha256:"+"b".repeat(64)});
  assert.equal(result.code,"EXACT_CONSENT_REQUIRED");
+});
+
+test("evidence checker reports required documents and does not claim a Vault file is verified",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ const missing=await h.service.checkEvidence({actorId:"student-1",caseId:"case-1",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
+ assert.equal(missing.evidenceComplete,false);
+ assert.deepEqual(missing.missingEvidence,["official-institutional-academic-record"]);
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId,purposeHash});
+ const checked=await h.service.checkEvidence({actorId:"student-1",caseId:"case-1",appealGround:"INCORRECT_ACADEMIC_RESULTS"});
+ assert.equal(checked.evidenceComplete,true);
+ assert.equal(checked.records[0].verificationStatus,"NOT_VERIFIED");
+ assert.equal(checked.evidenceReviewRequired,true);
+});
+test("draft can be prepared with a visible missing-evidence checklist without claiming readiness",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",caseId:"case-1",draftId:"draft-missing",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId,purposeHash});
+ assert.deepEqual(result,{ok:true,version:1});
+ const draft=(await h.service.listCases({actorId:"student-1"})).records.find(x=>x.recordId==="draft-missing").record;
+ assert.equal(draft.status,"DRAFT_NEEDS_EVIDENCE");
+ assert.deepEqual(draft.missingEvidence,["official-institutional-academic-record"]);
+ assert.equal(draft.submissionStatus,"NOT_SUBMITTED");
 });
