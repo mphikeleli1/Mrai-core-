@@ -5,7 +5,11 @@ export const PROFESSIONAL_WORK_CAPABILITIES = Object.freeze([
   { ref: "professional.work.review", operation: "professional.work.review", inputSchema: { type: "object", properties: { deliverableRef: { type: "string" }, reviewType: { type: "string" }, evidenceRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["QUALITY_REVIEW_REQUIRED"], actions: ["check", "review", "record-findings"] },
   { ref: "professional.work.knowledge", operation: "professional.work.knowledge", inputSchema: { type: "object", properties: { query: { type: "string" }, sourceRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["SOURCE_GROUNDED_RESEARCH"], actions: ["research", "compare-sources", "summarise"] },
   { ref: "professional.work.track", operation: "professional.work.track", inputSchema: { type: "object", properties: { projectRef: { type: "string" }, workItemRef: { type: "string" } }, additionalProperties: false }, riskClasses: ["READ_ONLY_STATUS"], actions: ["track", "report-progress", "surface-blockers"] }
-]);
+,
+  { ref: "professional.work.manage-record", operation: "professional.work.manage-record", inputSchema: { type: "object", properties: { recordType: { type: "string" }, recordRef: { type: "string" }, fields: { type: "object" }, evidenceRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["OWNER_SCOPED_RECORD_CHANGE"], actions: ["create-record", "update-record", "link-evidence"] },
+  { ref: "professional.work.manage-risk", operation: "professional.work.manage-risk", inputSchema: { type: "object", properties: { projectRef: { type: "string" }, riskRef: { type: "string" }, assessment: { type: "object" }, evidenceRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["RISK_ASSESSMENT_REQUIRES_REVIEW"], actions: ["identify-risk", "assess-risk", "record-control"] },
+  { ref: "professional.work.change-control", operation: "professional.work.change-control", inputSchema: { type: "object", properties: { workItemRef: { type: "string" }, changeDescription: { type: "string" }, impactRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["CHANGE_CONTROL_REQUIRES_APPROVAL"], actions: ["propose-change", "assess-impact", "record-decision"] },
+  { ref: "professional.work.handover", operation: "professional.work.handover", inputSchema: { type: "object", properties: { projectRef: { type: "string" }, recipientRef: { type: "string" }, workItemRefs: { type: "array", items: { type: "string" } }, evidenceRefs: { type: "array", items: { type: "string" } } }, additionalProperties: false }, riskClasses: ["HANDOVER_REQUIRES_OWNER_REVIEW"], actions: ["prepare-handover", "summarise-open-work", "record-acceptance"] }]);
 
 export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
   id: "professional-work",
@@ -107,4 +111,49 @@ export function validateProfessionalProfileProposal(profile) {
       ? "Which areas of work or responsibilities do you handle most often?"
       : null;
   return { valid: true, value, nextQuestion };
+}
+
+
+/** Profession-neutral workspace blueprint; no records, consent or external effects are created. */
+export const PROFESSIONAL_WORKSPACE_MODULES = Object.freeze([
+  "overview-and-priorities", "projects-and-engagements", "work-packages-and-tasks",
+  "deliverables-and-versioning", "calendar-and-meetings", "actions-and-dependencies",
+  "decisions-and-assumptions", "risks-issues-and-controls", "knowledge-and-research",
+  "documents-and-evidence", "quality-and-independent-review", "approvals-and-sign-off",
+  "change-control", "stakeholders-and-communications", "time-and-capacity",
+  "handover-and-continuity", "practice-and-performance"
+]);
+export const PROFESSIONAL_WORK_RECORD_TYPES = Object.freeze([
+  "project", "engagement", "work-package", "work-item", "deliverable", "meeting",
+  "action", "dependency", "decision", "assumption", "risk", "issue", "control",
+  "knowledge-source", "evidence", "review", "approval", "change-request", "handover"
+]);
+export const PROFESSIONAL_WORK_GUARDRAILS = Object.freeze([
+  "Specialist claims, standards, regulations and calculations require traceable sources and applicable jurisdiction.",
+  "AI-generated analysis and drafts remain proposals until reviewed by the responsible professional.",
+  "Regulated work and professional sign-off remain with appropriately qualified and authorised humans.",
+  "Material changes preserve prior versions, rationale, author, timestamp and linked evidence.",
+  "Completion requires explicit acceptance criteria and evidence; approval is never inferred from a generic affirmative reply.",
+  "External communication, submission, purchase or irreversible action requires exact Core approval."
+]);
+/** Open-ended profession and specialisation are context, never workflow branches. */
+export function buildProfessionalWorkspaceBlueprint(profile) {
+  const checked = validateProfessionalProfile(profile);
+  if (!checked.valid) return checked;
+  const p = checked.value;
+  return {
+    valid: true,
+    value: Object.freeze({
+      schema: "professional-workspace-blueprint:v1",
+      ownerProfile: Object.freeze({ profession: p.profession, specialisation: p.specialisation, experienceLevel: p.experienceLevel, workMode: p.workMode, jurisdiction: p.jurisdiction }),
+      modules: PROFESSIONAL_WORKSPACE_MODULES,
+      practiceFocus: Object.freeze([...new Set([...p.practiceAreas, ...p.responsibilities])]),
+      configuredTools: p.tools,
+      declaredStandards: p.standards,
+      recordTypes: PROFESSIONAL_WORK_RECORD_TYPES,
+      capabilityRefs: Object.freeze(PROFESSIONAL_WORK_CAPABILITIES.map(capability => capability.ref)),
+      guardrails: PROFESSIONAL_WORK_GUARDRAILS,
+      requiresUserReview: true, createsRecords: false, grantsConsent: false, executionEnabled: false
+    })
+  };
 }
