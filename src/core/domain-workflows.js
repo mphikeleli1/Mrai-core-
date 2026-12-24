@@ -159,7 +159,9 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
     if(!id(invoiceId)||!validText(invoiceNumber,60)||!validText(dueAt,50))return{ok:false,code:"TRADE_INVOICE_INVALID"};
     const quote=await get(actorId,"trades","trade-quote",quoteId);if(!quote.ok)return quote;
     if(quote.record.status!=="APPROVED"||!quote.record.approvalRef)return{ok:false,code:"APPROVED_QUOTE_REQUIRED"};
-    const record={schema:"trade-invoice:v1",invoiceNumber,quoteRef:quoteId,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,amountPaidMinor:0,balanceDueMinor:quote.record.quote.totalMinor,dueAt,status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED",issueApproval:"NOT_REQUESTED"};
+    const job=await get(actorId,"trades","trade-job",quote.record.jobRef);if(!job.ok)return job;
+    if(job.record.status!=="COMPLETED"||job.record.approvedQuoteRef!==quoteId)return{ok:false,code:"COMPLETED_JOB_AND_APPROVED_QUOTE_REQUIRED"};
+    const record={schema:"trade-invoice:v1",invoiceNumber,quoteRef:quoteId,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,amountPaidMinor:0,balanceDueMinor:quote.record.quote.totalMinor,dueAt,status:"DRAFT",createdAt:clock(),ownerReview:"REQUIRED",issueApproval:"NOT_REQUESTED",completionJobVersion:job.version};
     return save(actorId,eventId,"trades","trade-invoice",invoiceId,expectedVersion,record);
    },
    async createInvoiceFromApprovedQuote({actorId,eventId,invoiceId,quoteId,expectedVersion=0,invoiceNumber,dueAt}){
