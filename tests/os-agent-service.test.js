@@ -164,3 +164,16 @@ test("procurement draft persistence requires owner confirmation and stays unappr
  const r=await configured.saveTradeProcurementDraft({...args,ownerConfirmed:true});
  assert.equal(r.ok,true);assert.equal(r.saved,true);assert.equal(r.externalAction,false);assert.equal(r.purchaseApproval,"NOT_REQUESTED");assert.equal(saved.ownerConfirmed,true);
 });
+
+test("professional reporting agent prepares evidence-linked report and saves only after owner confirmation",async()=>{
+ const records=[row("work-item","w1",{title:"Plant design",status:"BLOCKED"})];
+ let saved;
+ const workRecordService={async list(){return{ok:true,records};},async put(args){saved=args;return{ok:true,version:1};}};
+ const configured=(await import("../src/core/os-agent-service.js")).createOsAgentService({workRecordService,clock:()=>"2026-12-24T12:00:00Z"});
+ const prepared=await configured.prepareProfessionalReport({actorId:"a1"});
+ assert.equal(prepared.ok,true);assert.equal(prepared.saved,false);assert.ok(prepared.draft.findings.some(x=>x.source.recordId==="w1"));
+ const args={actorId:"a1",eventId:"e1",reportId:"r1",draft:prepared.draft};
+ assert.equal((await configured.saveProfessionalReportDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await configured.saveProfessionalReportDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);assert.equal(result.saved,true);assert.equal(saved.record.confirmed,true);assert.equal(saved.record.status,"DRAFT");
+});
