@@ -25,21 +25,25 @@ function clarificationReply(result){
  if(valid(summary))return "I think you want: "+summary+". What would you like me to know before I take the next step?";
  return "I’m not quite sure what you need yet. Could you explain what you want me to do? Nothing has been started or changed.";
 }
-const NSFAS_QUESTIONS = Object.freeze([
- ["nsfas_portal_status","What exact status does your myNSFAS account show?"],
- ["nsfas_rejection_reason","What reason does myNSFAS give for stopping or rejecting the funding?"],
+const NSFAS_BASE_QUESTIONS = Object.freeze([
  ["nsfas_student_category","Are you a new NSFAS applicant, or are you a continuing university or TVET student?"],
  ["nsfas_academic_year","Which academic funding year is this about?"],
- ["nsfas_outcome_received_date","When did you receive the message or notice about this outcome?"],
+ ["nsfas_portal_status","What exact status does your myNSFAS account show?"],
+ ["nsfas_rejection_reason","What reason does myNSFAS give for stopping or rejecting the funding?"],
+ ["nsfas_outcome_received_date","When did you receive the message or notice about this outcome?"]
+]);
+const NSFAS_APPEAL_QUESTIONS = Object.freeze([
  ["nsfas_appeal_option_visible","Does your myNSFAS account currently show an option to appeal?"],
- ["nsfas_appeal_ground","What has changed or what do you believe NSFAS got wrong?"],
+ ["nsfas_appeal_ground","What has changed or what do you believe NSFAS got wrong?"]
 ]);
 function nsfasQuestion(result){
  const entities=Array.isArray(result?.proposal?.entities)?result.proposal.entities:[];
  const known=new Set(entities.filter(x=>x&&typeof x.type==="string"&&typeof x.value==="string"&&x.value.trim()).map(x=>x.type));
- const next=NSFAS_QUESTIONS.find(([type])=>!known.has(type));
+ const status=entities.find(x=>x?.type==="nsfas_portal_status")?.value?.trim().toUpperCase().replace(/[ -]+/g,"_");
+ const questions=status==="REJECTED"?[...NSFAS_BASE_QUESTIONS,...NSFAS_APPEAL_QUESTIONS]:NSFAS_BASE_QUESTIONS;
+ const next=questions.find(([type])=>!known.has(type));
  if(next)return next[1];
- return "I have the main details. May I save them in a private NSFAS case so I can help prepare your next steps? Nothing has been saved yet.";
+ return "I have the main details. May I save them in a private NSFAS case so I can help with the next steps? Nothing has been saved yet.";
 }
 /** User-facing replies use everyday language and never grant consent or imply execution. */
 export function createDefaultReplyComposer(){
