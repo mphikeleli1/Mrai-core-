@@ -219,3 +219,20 @@ CREATE TABLE audit_events (
 );
 
 CREATE INDEX audit_events_actor_time ON audit_events(actor_id, occurred_at);
+
+
+-- Provider destinations are encrypted and scoped to one verified channel identity and account.
+CREATE TABLE channel_routes (
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  channel TEXT NOT NULL CHECK (channel = 'whatsapp'),
+  provider_account_id TEXT NOT NULL,
+  route_ciphertext BLOB NOT NULL,
+  route_hash TEXT NOT NULL,
+  route_version INTEGER NOT NULL CHECK (route_version > 0),
+  created_at TEXT NOT NULL,
+  revoked_at TEXT,
+  PRIMARY KEY (identity_id, channel, provider_account_id)
+);
+
+CREATE INDEX channel_routes_active
+  ON channel_routes(provider_account_id, channel, revoked_at);
