@@ -12,7 +12,7 @@ function setup(grants=["nsfas:case:read","nsfas:case:write","nsfas:appeal:prepar
   async list({ownerActorId,domain}){return [...rows.entries()].filter(([k])=>k.startsWith(ownerActorId+"|"+domain+"|")).map(([,v])=>v);},
   async put(v){const k=[v.ownerActorId,v.domain,v.recordType,v.recordId].join("|"),old=rows.get(k);if((old?.version??0)!==v.expectedVersion)return false;rows.set(k,{...v,version:v.expectedVersion+1,lastEventId:v.eventId});return true;}
  };
- const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrant({consentId:id,scope,purposeHash:hash}){const validCase=scope==="nsfas:case:write"&&id===consentId&&hash===purposeHash;const validAppeal=scope==="nsfas:appeal:prepare"&&id===appealConsentId&&hash===appealPurposeHash;return grants.includes(scope)&&(validCase||validAppeal)?{consentId:id,scope,purposeHash:hash}:null;}};
+ const consentRepository={async hasActiveGrant({scope}){return grants.includes(scope);},async getActiveGrantForTask({consentId:id,taskId,scope,purposeHash:hash}){const validCase=scope==="nsfas:case:write"&&id===consentId&&hash===purposeHash;const validAppeal=scope==="nsfas:appeal:prepare"&&id===appealConsentId&&hash===appealPurposeHash;return taskId==="task-1"&&grants.includes(scope)&&(validCase||validAppeal)?{consentId:id,scope,purposeHash:hash}:null;}};
  const workRecordService=createEncryptedWorkRecordService({repository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  return{service:createNsfasCaseService({workRecordService,clock:()=>now})};
 }
