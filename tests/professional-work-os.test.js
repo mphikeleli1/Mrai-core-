@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCapabilityRegistry } from "../src/core/capability-registry.js";
 import { createDefaultCapabilityCatalogue, CORE_INTAKE_CAPABILITY_REF } from "../src/core/default-capability-catalogue.js";
-import { PROFESSIONAL_WORK_DOMAIN_PACK, PROFESSIONAL_WORK_CAPABILITIES, validateProfessionalProfile, validateProfessionalProfileProposal } from "../src/core/professional-work-os.js";
+import { PROFESSIONAL_WORK_DOMAIN_PACK, PROFESSIONAL_WORK_CAPABILITIES, validateProfessionalProfile, validateProfessionalProfileProposal, buildProfessionalWorkspaceBlueprint, PROFESSIONAL_WORKSPACE_MODULES } from "../src/core/professional-work-os.js";
 
 test("professional work OS is registered on shared Core capabilities", () => {
   const registry = createDefaultCapabilityCatalogue(createCapabilityRegistry);
@@ -64,4 +64,46 @@ test("professional profile proposal rejects a profession that was not explicitly
   });
   assert.equal(result.valid, false);
   assert.equal(result.code, "PROFILE_PROFESSION_NOT_EXPLICIT");
+});
+
+
+test("universal workspace blueprint adapts to open-ended professions without job-title branches", () => {
+  const profile = {
+    profession: "Chemical engineer", specialisation: "Process engineering",
+    practiceAreas: ["process design", "process safety"], responsibilities: ["mass and energy balances"],
+    tools: ["user-declared simulator"], standards: ["user-declared site standard"],
+    experienceLevel: "experienced", workMode: "employee", jurisdiction: "South Africa", confirmed: true
+  };
+  const result = buildProfessionalWorkspaceBlueprint(profile);
+  assert.equal(result.valid, true);
+  assert.equal(result.value.ownerProfile.profession, "Chemical engineer");
+  assert.ok(result.value.modules.includes("projects-and-engagements"));
+  assert.ok(result.value.modules.includes("quality-and-independent-review"));
+  assert.ok(result.value.practiceFocus.includes("process safety"));
+  assert.equal(result.value.executionEnabled, false);
+  assert.equal(result.value.createsRecords, false);
+});
+
+test("the same universal workspace adapts to a profession not present in any family list", () => {
+  const profile = {
+    profession: "Forensic linguist", specialisation: "Authorship analysis",
+    practiceAreas: ["case analysis", "expert reporting"], responsibilities: ["evidence review"],
+    tools: ["corpus tools"], standards: ["court-appointed requirements"],
+    experienceLevel: "senior", workMode: "independent", jurisdiction: "South Africa", confirmed: true
+  };
+  const result = buildProfessionalWorkspaceBlueprint(profile);
+  assert.equal(result.valid, true);
+  assert.equal(result.value.ownerProfile.profession, "Forensic linguist");
+  assert.ok(result.value.practiceFocus.includes("authorship analysis") === false);
+  assert.ok(result.value.practiceFocus.includes("expert reporting"));
+  assert.deepEqual(result.value.modules, PROFESSIONAL_WORKSPACE_MODULES);
+});
+
+test("workspace blueprint cannot be built from an unconfirmed profile", () => {
+  const result = buildProfessionalWorkspaceBlueprint({
+    profession: "Engineer", specialisation: "Process", practiceAreas: [], responsibilities: [],
+    tools: [], standards: [], experienceLevel: "unknown", workMode: "other", confirmed: false
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.code, "PROFILE_REQUIRES_USER_CONFIRMATION");
 });
