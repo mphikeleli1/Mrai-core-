@@ -16,7 +16,7 @@ function profileReply(profile,question){
  if(question)lines.push(question);
  else lines.push("Please tell me what to correct or add.");
  lines.push("This is only a draft. Nothing has been saved and no workspace or work item has been created. Saving will require your review, an exact approval and the required separate consent.");
- return lines.join("\\n");
+ return lines.join("\n");
 }
 /** Deterministic, non-approving replies. This component never treats a reply as consent. */
 export function createDefaultReplyComposer(){

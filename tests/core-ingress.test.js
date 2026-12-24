@@ -318,3 +318,30 @@ test("ambiguous request association is returned as a clarification, not a false 
  const result=await core.handle({...base,eventType:"text",content:"Can you help?"});
  assert.equal(result.outcome,"clarification_required");
 });
+
+
+test("Core turns an explicitly stated professional profile into a clarification draft without saving it", async () => {
+  const profile = {
+    profession: "Chemical engineer", specialisation: null,
+    practiceAreas: [], responsibilities: [], tools: [], standards: [],
+    experienceLevel: "unknown", workMode: "other", jurisdiction: null
+  };
+  const proposal = {
+    summary: "Set up a professional workspace",
+    confidence: 0.96,
+    clarificationRequired: false,
+    entities: [],
+    requestDisposition: "new",
+    taskId: null,
+    professionalProfile: profile
+  };
+  const { core, calls } = harness({ proposal });
+  const result = await core.handle({ ...base, eventType: "text", content: "I'm a chemical engineer. Help me with my professional work." });
+  assert.equal(result.outcome, "clarification_required");
+  assert.equal(calls.taskCoordinates.length, 1);
+  assert.equal(calls.contextSaved.proposal.professionalProfile.profession, "Chemical engineer");
+  assert.equal(calls.contextSaved.proposal.professionalProfile.confirmed, undefined);
+  assert.equal(calls.queued.length, 1);
+  assert.equal(calls.persisted.length, 1);
+  assert.equal(calls.sealed.some(value => value?.proposal?.professionalProfile?.profession === "Chemical engineer"), true);
+});
