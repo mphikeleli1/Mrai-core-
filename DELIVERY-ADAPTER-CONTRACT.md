@@ -18,7 +18,7 @@ A returned `idMessage` proves provider acceptance, not WhatsApp delivery or down
 
 The configured webhook endpoint is `/api/v25/webhook/greenapi`. Authenticate using the configured Green API webhook Authorization bearer token and verify `instanceData.idInstance` against the configured instance. No challenge-response handshake or body-signature scheme is used; authenticate with the configured webhook bearer token.
 
-For `outgoingMessageStatus`, correlate `idMessage` to the provider message ID already persisted on the outbox row, then store minimal status evidence. Green API does not echo the Core idempotency key. An unmatched callback is not guessed or attached to another message; it is left unrecorded so provider retries can be matched after the send receipt is persisted.
+For `outgoingMessageStatus`, correlate `idMessage` to the provider message ID already persisted on the outbox row, then store minimal status evidence. Green API does not echo the Core idempotency key. An unmatched callback is not guessed or attached to another message; it receives a retryable non-200 response until the send receipt is persisted and the callback can be correlated.
 
 `sent`, `delivered` and `read` are positive transport evidence. `failed` and `noAccount` are recorded but are not automatically treated as final proof permitting a retry. Unknown states remain inconclusive.
 
