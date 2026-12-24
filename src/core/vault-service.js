@@ -11,8 +11,13 @@ function sniff(bytes,type){
  if(type==="image/jpeg")return bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
  return false;
 }
-function validAuthorization(v,actorId,scope){
- return !!v&&v.scope===scope&&valid(v.taskId)&&valid(v.consentId)&&hash(v.purposeHash)&&v.actorId===actorId;
+const ACCESS_SCOPES=Object.freeze({
+ write:new Set(["vault:write","nsfas:appeal:prepare","professional-work:write","trades:write"]),
+ read:new Set(["vault:read","nsfas:case:read","nsfas:appeal:prepare","professional-work:read","trades:read"]),
+ delete:new Set(["vault:delete","nsfas:appeal:prepare","professional-work:write","trades:write"])
+});
+function validAuthorization(v,actorId,operation){
+ return !!v&&ACCESS_SCOPES[operation]?.has(v.scope)&&valid(v.taskId)&&valid(v.consentId)&&hash(v.purposeHash)&&v.actorId===actorId;
 }
 export function createVaultService({bucket,repository,consentRepository,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
  if(!bucket||typeof bucket.put!=="function"||typeof bucket.get!=="function"||typeof bucket.delete!=="function")throw new TypeError("Private object storage binding is required");
@@ -24,15 +29,15 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
  const key=()=>keyPromise??=(crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]));
  async function encrypt(bytes,aad){const iv=crypto.getRandomValues(new Uint8Array(12));const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(aad)},await key(),bytes));const out=new Uint8Array(12+data.length);out.set(iv);out.set(data,12);return out;}
  async function decrypt(bytes,aad){if(!(bytes instanceof Uint8Array)||bytes.length<28)throw new Error("Invalid encrypted Vault object");return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:new TextEncoder().encode(aad)},await key(),bytes.slice(12)));}
- async function allowed(actorId,scope,authorization){
-  if(!validAuthorization(authorization,actorId,scope))return false;
-  return !!await consentRepository.getActiveGrantForTask({actorId,taskId:authorization.taskId,consentId:authorization.consentId,scope,purposeHash:authorization.purposeHash,now:clock()});
+ async function allowed(actorId,operation,authorization){
+  if(!validAuthorization(authorization,actorId,operation))return false;
+  return !!await consentRepository.getActiveGrantForTask({actorId,taskId:authorization.taskId,consentId:authorization.consentId,scope:authorization.scope,purposeHash:authorization.purposeHash,now:clock()});
  }
  return Object.freeze({
   readiness:"CONFIGURED",
   async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
-   if(!await allowed(actorId,"vault:write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
+   if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
    const itemId="vault:"+randomUUID(),objectKey="private/"+randomUUID(),purpose="mrai-vault:"+itemId;
    const metadata={fileName:fileName.replace(/[\\\\/\\0-\\x1f]/g,"_"),contentType,size:bytes.length,sha256:await digest(bytes)};
    const metadataBytes=new TextEncoder().encode(JSON.stringify(metadata));
@@ -52,7 +57,7 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
   },
   async download({actorId,itemRef,consentAuthorization}){
    if(!valid(actorId)||!valid(itemRef))return{ok:false,code:"VAULT_REFERENCE_INVALID"};
-   if(!await allowed(actorId,"vault:read",consentAuthorization))return{ok:false,code:"VAULT_READ_EXACT_CONSENT_REQUIRED"};
+   if(!await allowed(actorId,"read",consentAuthorization))return{ok:false,code:"VAULT_READ_EXACT_CONSENT_REQUIRED"};
    const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
    if(!row||row.deletedAt||row.encryptionKeyVersion!==keyVersion)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};
    try{
@@ -65,7 +70,7 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
   },
   async delete({actorId,itemRef,eventId,consentAuthorization}){
    if(!valid(actorId)||!valid(itemRef)||!valid(eventId))return{ok:false,code:"VAULT_DELETE_REQUEST_INVALID"};
-   if(!await allowed(actorId,"vault:delete",consentAuthorization))return{ok:false,code:"VAULT_DELETE_EXACT_CONSENT_REQUIRED"};
+   if(!await allowed(actorId,"delete",consentAuthorization))return{ok:false,code:"VAULT_DELETE_EXACT_CONSENT_REQUIRED"};
    const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
    if(!row||row.deletedAt)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};
    const removed=await repository.softDelete({itemId:itemRef,ownerActorId:actorId,deletedAt:clock(),eventId});
