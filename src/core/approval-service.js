@@ -5,15 +5,17 @@ function randomToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(byt
 function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 
 /** Exact one-use approvals bind encrypted immutable action data to one live consent grant. */
-export function createApprovalService({repository,consentRepository,artifactSealer,clock,idGenerator}){
+export function createApprovalService({repository,consentRepository,artifactSealer,capabilityRegistry,clock,idGenerator}){
  if(!repository||typeof repository.issue!=="function"||typeof repository.bindStanza!=="function"||typeof repository.consumeAndApprove!=="function")throw new TypeError("Approval repository is required");
  if(!consentRepository||typeof consentRepository.getActiveGrant!=="function")throw new TypeError("Exact consent repository is required");
  if(!artifactSealer||typeof artifactSealer.seal!=="function")throw new TypeError("Action snapshot sealer is required");
+ if(!capabilityRegistry||typeof capabilityRegistry.isExecutableAction!=="function")throw new TypeError("Verified capability provider registry is required");
  if(!clock||typeof clock.now!=="function"||!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("Approval clock and ID generator are required");
  return Object.freeze({
   async issue({task,identity,actionRef,providerRef,targetRef,actionPayload,consent,selectionKind="button",expiresAt}){
    const now=clock.now();
    if(!task||task.status!=="AWAITING_APPROVAL"||!Number.isSafeInteger(task.version)||!valid(task.taskId)||!valid(task.ownerActorId)||!valid(task.capabilityRef)||!identity||identity.actorId!==task.ownerActorId||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(actionRef)||!valid(providerRef)||!valid(targetRef)||!record(actionPayload)||!consent||!valid(consent.consentId)||!valid(consent.scope)||!/^sha256:[a-f0-9]{64}$/i.test(consent.purposeHash||"")||!["button","list"].includes(selectionKind)||!valid(now)||Number.isNaN(Date.parse(now))||!valid(expiresAt)||Number.isNaN(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.parse(now)||Date.parse(expiresAt)-Date.parse(now)>15*60*1000)return Object.freeze({outcome:"rejected",code:"INVALID_APPROVAL_REQUEST",sideEffects:false});
+   if(!capabilityRegistry.isExecutableAction({capabilityRef:task.capabilityRef,actionRef,providerRef}))return Object.freeze({outcome:"rejected",code:"ACTION_PROVIDER_NOT_AUTHORIZED",sideEffects:false});
    let approvalId;try{approvalId=idGenerator.next({kind:"approval",taskId:task.taskId});}catch{return Object.freeze({outcome:"rejected",code:"APPROVAL_ID_UNAVAILABLE",sideEffects:false});}
    let activeConsent;try{activeConsent=await consentRepository.getActiveGrant({actorId:task.ownerActorId,consentId:consent.consentId,scope:consent.scope,purposeHash:consent.purposeHash,now});}catch{return Object.freeze({outcome:"rejected",code:"CONSENT_UNAVAILABLE",sideEffects:false});}
    if(!activeConsent||!Number.isSafeInteger(activeConsent.version)||activeConsent.version<1)return Object.freeze({outcome:"rejected",code:"CONSENT_REQUIRED",sideEffects:false});
