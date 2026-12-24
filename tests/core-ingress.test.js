@@ -26,6 +26,7 @@ function harness({
   intakeResult = null,
   approvalService = null,
   consentService = null,
+  nsfasCaseService = null,
   replyComposer = null
 } = {}) {
   const calls = {
@@ -108,7 +109,8 @@ function harness({
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
     requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } },
     ...(approvalService ? { approvalService } : {}),
-    ...(consentService ? { consentService } : {})
+    ...(consentService ? { consentService } : {}),
+    ...(nsfasCaseService ? { nsfasCaseService } : {})
   });
   return { core, calls };
 }
@@ -411,10 +413,10 @@ test("authenticated structured consent grant is bound to the verified WhatsApp i
  const {core,calls}=harness({consentService,approvalService:{async consumeSelection(){throw new Error("consent must not enter approval path");}}});
  const hash="sha256:"+"a".repeat(64);
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:request-1",stanzaId:"consent-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
- assert.equal(result.outcome,"verified_event_received");
+ assert.equal(result.outcome,"nsfas_case_not_saved");
+ assert.equal(result.replyQueued,true);
  assert.deepEqual(received,{requestId:"request-1",actorId:"actor-1",identityId:"identity-1",selectionId:"consent:grant",eventId:base.eventId});
  assert.equal(calls.audits.at(-1).kind,"CONSENT_GRANTED");
- assert.equal(calls.noReplyCompleted.at(-1).outcomeCode,"CONSENT_GRANTED");
 });
 
 test("authenticated structured consent denial is recorded and never enters approval path",async()=>{
@@ -423,7 +425,8 @@ test("authenticated structured consent denial is recorded and never enters appro
  const {core,calls}=harness({consentService,approvalService:{async consumeSelection(){throw new Error("consent must not enter approval path");}}});
  const hash="sha256:"+"b".repeat(64);
  const result=await core.handle({...base,eventType:"list",payload:{selectionKind:"list",selectionId:"consent:deny:request-2",stanzaId:"consent-prompt-2"},payloadHash:hash,providerProof:{payloadHash:hash}});
- assert.equal(result.outcome,"verified_event_received");
+ assert.equal(result.outcome,"consent_denied");
+ assert.equal(result.replyQueued,true);
  assert.equal(received.selectionId,"consent:deny");
  assert.equal(received.requestId,"request-2");
  assert.equal(calls.audits.at(-1).kind,"CONSENT_DENIED");
@@ -455,4 +458,46 @@ test("preserves an NSFAS domain hint through the shared Core reply path",async()
  assert.equal(result.outcome,"clarification_required");
  assert.equal(calls.replyInput.result.proposal.domainRef,"nsfas.student-funding-support");
  assert.equal(calls.replyInput.result.proposal.clarificationQuestion,"What exact status and reason does myNSFAS show?");
+});
+
+
+const nsfasEntities = [
+ {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+ {type:"nsfas_academic_year",value:"2027"},
+ {type:"nsfas_portal_status",value:"REJECTED"},
+ {type:"nsfas_rejection_reason",value:"Academic progression outcome"},
+ {type:"nsfas_outcome_received_date",value:"2026-12-20"},
+ {type:"nsfas_appeal_option_visible",value:"yes"},
+ {type:"nsfas_appeal_ground",value:"INCORRECT_ACADEMIC_RESULTS"}
+];
+const nsfasContext = [{taskId:"task-evt-1",domainRef:"nsfas.student-funding-support",entities:nsfasEntities}];
+
+test("Core asks exact private NSFAS case permission only after all details are present",async()=>{
+ let request;
+ const proposal={summary:"Help appeal my NSFAS funding outcome",confidence:0.95,clarificationRequired:false,domainRef:"nsfas.student-funding-support",entities:nsfasEntities,requestDisposition:"new",taskId:null};
+ const consentService={async request(input){request=input;return{outcome:"pending",requestId:"request-nsfas-1",expiresAt:"2026-12-24T06:10:00.000Z"};}};
+ const {core,calls}=harness({proposal,requestContext:nsfasContext,consentService});
+ const result=await core.handle({...base,eventType:"text",content:"Here are the NSFAS details"});
+ assert.equal(result.replyQueued,true);
+ assert.equal(request.scope,"nsfas:case:write");
+ assert.equal(request.taskId,"task-evt-1");
+ assert.equal(request.identityId,"identity-1");
+ assert.deepEqual(calls.sealed.at(-1),{body:"May I save these NSFAS details in your private case so I can help prepare the next steps? This does not submit an appeal.",buttons:[{type:"reply",buttonId:"consent:grant:request-nsfas-1",buttonText:"Allow"},{type:"reply",buttonId:"consent:deny:request-nsfas-1",buttonText:"No"}]});
+});
+
+test("Core saves the NSFAS case only after an identity-bound grant and keeps the received date separate",async()=>{
+ let savedInput;
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent:request-nsfas-1",taskId:"task-evt-1",scope:"nsfas:case:write",purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"};}};
+ const nsfasCaseService={async saveCase(input){savedInput=input;return{ok:true,version:1};}};
+ const {core,calls}=harness({requestContext:nsfasContext,consentService,nsfasCaseService});
+ const hash="sha256:"+"d".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:request-nsfas-1",stanzaId:"nsfas-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_case_saved");
+ assert.equal(result.replyQueued,true);
+ assert.equal(savedInput.ownerConfirmed,true);
+ assert.equal(savedInput.consentId,"consent:request-nsfas-1");
+ assert.equal(savedInput.noticeDate,null);
+ assert.equal(savedInput.outcomeReceivedAt,"2026-12-20T00:00:00.000Z");
+ assert.equal(savedInput.appealGround,"INCORRECT_ACADEMIC_RESULTS");
+ assert.equal(calls.audits.at(-1).kind,"CONSENT_GRANTED");
 });
