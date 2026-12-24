@@ -20,7 +20,7 @@ test("creates task and audit event in one D1 batch",async()=>{
  assert.equal(batches.length,1);
  assert.equal(batches[0].length,3);
  assert.match(batches[0][0].sql,/INSERT INTO request_threads/);
- assert.match(batches[0][1].sql,/INSERT INTO task_events/);
+ assert.match(batches[0][1].sql,/INSERT INTO tasks/);assert.match(batches[0][2].sql,/INSERT INTO task_events/);
 });
 test("CAS update is owner, version, status and immutable identity bound",async()=>{
  const {repository,batches}=harness();
