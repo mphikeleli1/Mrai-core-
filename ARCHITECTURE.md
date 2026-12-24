@@ -126,7 +126,7 @@ The Vault is the only boundary for personal documents and sensitive long-lived a
 
 Memory is user-controlled, consented, purpose-limited and deletable. No secret, PIN, token, or raw document is exposed to the interpreter unless strictly needed for a specific user-authorised task.
 
-## 10. Modality
+## 9A. Compounding knowledge and learning\n\nThe shared Core knowledge service separates private owner lessons from shared platform knowledge. Private lessons are encrypted and owner-scoped. Shared contributions require separate active sharing permission, explicit confirmation and an independent review before publication. Published knowledge records carry provenance, source publisher, jurisdiction, domain, observation time, freshness limit, confidence, reviewer and version. Expired knowledge is excluded from normal retrieval. No private work record, document, client detail or user memory is silently converted into shared knowledge. Domain OS layers and Chief of Staff consume the same governed knowledge service; none may create a parallel learning engine. See `CAPABILITY-MODEL.md` and `schema/core.sql`.\n\n## 10. Modality
 
 Text, voice, image and document inputs are transport modalities into the same task and Core lifecycle. Voice transcription and document extraction are untrusted evidence-producing services; they do not create separate assistants or task engines. Live voice sessions must use the same identity, consent, task, approval and execution rules as text.
 
