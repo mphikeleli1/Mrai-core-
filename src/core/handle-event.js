@@ -73,7 +73,7 @@ export function createCore({
   if (!responseIdFactory || typeof responseIdFactory.create !== "function") throw new TypeError("responseIdFactory.create is required");
   if (!audit || typeof audit.record !== "function") throw new TypeError("audit.record is required");
   if (!clock || typeof clock.now !== "function") throw new TypeError("clock.now is required");
-  if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function") throw new TypeError("requestIntakeCoordinator.coordinate is required");
+  if (!requestIntakeCoordinator || typeof requestIntakeCoordinator.coordinate !== "function" || typeof requestIntakeCoordinator.contextFor !== "function") throw new TypeError("requestIntakeCoordinator context and coordinate ports are required");
 
   async function queueReplies({ eventId, identity, result }) {
     const replies = await replyComposer.compose({
