@@ -32,9 +32,9 @@ export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
     "specialist-emerging-industries"
   ],
   workModel: [
-    "professional-profile", "practice-areas", "projects-engagements", "work-packages", "work-items",
+    "professional-profile", "practice-areas", "clients-and-stakeholders", "projects-engagements", "work-packages", "work-items",
     "deliverables", "meetings", "decisions", "actions", "dependencies", "risks-issues",
-    "knowledge-sources", "evidence", "quality-reviews", "approvals", "change-requests", "handover"
+    "knowledge-sources", "evidence", "quality-reviews", "approvals", "change-requests", "calendar-and-reminders", "time-and-capacity", "communications", "practice-performance", "handover"
   ],
   invariants: [
     "One shared Core task lifecycle; this pack owns no workflow, state machine, approval engine or execution handler.",
