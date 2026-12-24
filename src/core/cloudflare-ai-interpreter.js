@@ -1,0 +1,36 @@
+function valid(v,max=12000){return typeof v==="string"&&v.trim().length>0&&v.length<=max;}
+function parseOutput(value){
+ if(value&&typeof value==="object"&&!Array.isArray(value))return value;
+ if(typeof value!=="string")return null;
+ const trimmed=value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"");
+ try{return JSON.parse(trimmed);}catch{return null;}
+}
+function normalize(value){
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ if(typeof value.summary!=="string"||value.summary.trim().length===0||value.summary.length>1200)return null;
+ if(typeof value.confidence!=="number"||!Number.isFinite(value.confidence)||value.confidence<0||value.confidence>1)return null;
+ if(value.clarificationRequired!==undefined&&typeof value.clarificationRequired!=="boolean")return null;
+ const entities=Array.isArray(value.entities)?value.entities.slice(0,30).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.type==="string"&&typeof x.value==="string"&&x.type.length<=80&&x.value.length<=500).map(x=>({type:x.type,value:x.value})): [];
+ return {summary:value.summary.trim(),confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities};
+}
+
+/** Natural-language interpretation only. This adapter cannot call tools or execute user requests. */
+export function createCloudflareAiInterpreter({ai,model}){
+ if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
+ return Object.freeze({async interpret({content,modality,channel}){
+  if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
+  const prompt=[
+   "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
+   "Extract only the user's intended request and explicit entities. If ambiguous, incomplete, unsafe to infer, or not reliably understood, set clarificationRequired true and confidence below 0.75.",
+   "Return one JSON object only with keys: summary (string), confidence (number 0..1), clarificationRequired (boolean), entities (array of {type:string,value:string}).",
+   "Do not invent missing values, availability, prices, requirements, deadlines, eligibility, status, or facts.",
+   "User message:"
+  ].join("\n");
+  const result=await ai.run(model,{messages:[{role:"system",content:prompt},{role:"user",content}]});
+  const raw=result?.response??result?.output_text??result?.text;
+  const parsed=parseOutput(raw);
+  const normalized=normalize(parsed);
+  if(!normalized)throw new Error("Interpreter returned invalid structured output");
+  return normalized;
+ }});
+}
