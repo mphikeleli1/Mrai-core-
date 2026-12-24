@@ -19,7 +19,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
     if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
     goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];
    }
-   tasks.push(Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,entities:Object.freeze(entities)}));
+   tasks.push(Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,entities:Object.freeze(entities)}));
   }
   return Object.freeze(tasks);
  }
