@@ -21,7 +21,8 @@ function harness({
   storedEvent = null,
   lease = { processing_owner: "ingress:evt-1", fencing_token: 1 },
   persist = true,
-  contextSave = true
+  contextSave = true,
+  requestContext = []
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
@@ -101,7 +102,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return []; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -280,4 +281,16 @@ test("failed encrypted task context persistence blocks reply queueing",async()=>
  assert.equal(result.code,"REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
  assert.equal(calls.persisted.length,0);
  assert.equal(calls.queued.length,0);
+});
+
+test("Core binds a clear follow-up to the exact encrypted-context candidate",async()=>{
+ const candidate={taskId:"task-existing",ownerActorId:"actor-1",status:"NEEDS_INPUT",version:2,capabilityRef:"core.request.intake",correlationId:"thread-1",createdAt:"2026-12-24T05:00:00Z",goalSummary:"Prepare my visa application",entities:[]};
+ const proposal={summary:"Prepare my visa application and include the new passport document",confidence:0.93,clarificationRequired:false,entities:[{type:"document",value:"passport"}],requestDisposition:"continue",taskId:"task-existing"};
+ const{core,calls}=harness({proposal,requestContext:[candidate]});
+ const result=await core.handle({...base,eventType:"text",content:"Here is the passport document"});
+ assert.equal(result.outcome,"proposal_ready");
+ assert.equal(calls.interpretations[0].requestContext[0].goalSummary,"Prepare my visa application");
+ assert.equal(calls.taskCoordinates[0].requestDisposition,"continue");
+ assert.equal(calls.taskCoordinates[0].taskId,"task-existing");
+ assert.equal(calls.persisted[0].taskId,"task-existing");
 });
