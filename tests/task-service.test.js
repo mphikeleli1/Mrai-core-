@@ -70,3 +70,20 @@ test("Core transition policy can deny approval or execution transitions",async()
  assert.equal(result.code,"TASK_TRANSITION_NOT_AUTHORIZED");
  assert.equal(events.length,1);
 });
+
+test("task creation is idempotent for the same owner and correlation",async()=>{
+ const {service,stored,events}=harness();
+ const first=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
+ const second=await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
+ assert.equal(first.outcome,"created");
+ assert.equal(second.outcome,"existing");
+ assert.equal(second.task.taskId,first.task.taskId);
+ assert.equal(stored.size,1);
+ assert.equal(events.length,1);
+});
+test("task correlation cannot be reused for another capability",async()=>{
+ const {service}=harness();
+ await service.create({actorId:"actor-1",capabilityRef:"core.request.intake",correlationId:"same-event"});
+ const second=await service.create({actorId:"actor-1",capabilityRef:"other.capability",correlationId:"same-event"});
+ assert.equal(second.code,"TASK_CORRELATION_CONFLICT");
+});
