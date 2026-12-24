@@ -178,7 +178,7 @@ export function createD1InboundEventRepository(db) {
       if (!validTime(now)) return 0;
       const result = await statement(db,
         "UPDATE outbound_messages SET status='UNKNOWN',dispatch_owner=NULL,lease_expires_at=NULL,updated_at=? " +
-        "WHERE status='DISPATCHING' AND lease_expires_at<=?",
+        "WHERE status IN ('DISPATCHING','RECONCILING') AND lease_expires_at<=?",
         [now, now]
       ).run();
       if (result?.success === false || !Number.isSafeInteger(result?.meta?.changes)) {
