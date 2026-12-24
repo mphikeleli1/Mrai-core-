@@ -581,10 +581,20 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.outcome === "granted" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+        if (consentDecision.outcome === "denied" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
             consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
-          outcome = "nsfas_appeal_preparation_allowed";
-          message = "I can prepare the draft for you. In your own words, what happened that makes you believe NSFAS should reconsider its decision?";
+          outcome = "nsfas_appeal_preparation_declined";
+          message = "Your NSFAS case remains saved privately. I won't prepare an appeal draft. Nothing has been submitted.";
+        } else if (consentDecision.outcome === "granted" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+            consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
+          const details = consentTask?.domainRef === "nsfas.student-funding-support" ? nsfasDetails(consentTask.entities) : null;
+          if (details?.portalStatus === "REJECTED") {
+            outcome = "nsfas_appeal_preparation_allowed";
+            message = "I can prepare the draft for you. In your own words, what happened that makes you believe NSFAS should reconsider its decision?";
+          } else {
+            outcome = "nsfas_appeal_preparation_unavailable";
+            message = "I couldn't confirm that this case is a rejected application, so I won't prepare an appeal draft. Your saved details remain private and nothing has been submitted.";
+          }
         } else if (consentDecision.outcome === "granted") {
           outcome = "nsfas_case_not_saved";
           message = "I couldn't safely save your NSFAS case. Nothing was changed. Please try again or send the details again.";
