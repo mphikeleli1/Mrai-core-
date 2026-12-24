@@ -40,7 +40,7 @@ The shared Core now has an identity-account service contract and D1 persistence 
 - PIN recovery only after a separately verified recovery interaction;
 - event-ID replay protection and atomic credential/audit writes.
 
-This is a foundation, not a live onboarding flow. The Worker does not yet wire this service because there is no verified secure interactive-channel adapter or production Argon2id runtime adapter. The current Green API text webhook must not be used to collect a PIN. The service deliberately rejects ordinary text envelopes. Until those adapters and a verified structured interaction path exist, new identity enrolment, PIN setup, PIN verification and recovery remain unavailable and must not be represented as active.
+This is a foundation, not a live onboarding flow. The single composition root can expose the service only when both a verified secure-interaction adapter and a production Argon2id runtime adapter are injected. The Worker does not supply either adapter, so the deployed request path does not expose or invoke these operations. The current Green API text webhook must not be used to collect a PIN. The service deliberately rejects ordinary text envelopes. Until those adapters and a verified structured interaction path exist, new identity enrolment, PIN setup, PIN verification and recovery remain unavailable and must not be represented as active.
 
 ## Explicitly not implemented yet
 
