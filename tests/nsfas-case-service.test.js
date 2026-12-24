@@ -104,3 +104,9 @@ test("case-saving permission alone cannot authorize appeal-draft preparation",as
  const result=await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-unauthorized",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"Statement",requestedOutcome:"Reassess",evidenceRefs:[],ownerConfirmed:true,consentId,purposeHash});
  assert.equal(result.code,"NSFAS_APPEAL_DRAFT_INVALID");
 });
+
+test("a case-write grant from another task cannot authorize this NSFAS case",async()=>{
+ const h=setup();
+ const result=await h.service.saveCase({...caseInput,taskId:"task-other"});
+ assert.equal(result.code,"EXACT_CONSENT_REQUIRED");
+});
