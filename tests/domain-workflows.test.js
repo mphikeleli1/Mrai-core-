@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createDomainWorkflows} from "../src/core/domain-workflows.js";
 
-function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"},invoiceNumberRepository={async reserve(){return{ok:true,invoiceNumber:"INV-MAIN-2026-00001"};}}}={}){
+function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"},evidenceUnchanged=true,acceptanceSatisfied=true,invoiceNumberRepository={async reserve(){return{ok:true,invoiceNumber:"INV-MAIN-2026-00001"};}}}={}){
  const rows=new Map();const key=(a,d,t,id)=>[a,d,t,id].join("|");
  const workRecordService={
   async get({actorId,domain,recordType,recordId}){const r=rows.get(key(actorId,domain,recordType,recordId));return r?{ok:true,record:structuredClone(r.record),version:r.version}:{ok:false,code:"WORK_RECORD_NOT_FOUND"};},
@@ -10,7 +10,7 @@ function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:tr
   seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
   async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
- const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;},async assertTradeBusinessProfile(){return{verified:true,unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},invoiceNumberRepository,clock:()=>"2026-12-24T12:00:00.000Z"});
+ const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:evidenceUnchanged&&snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:acceptanceSatisfied};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;},async assertTradeBusinessProfile(){return{verified:true,unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},invoiceNumberRepository,clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
 }
 test("professional work item requires scope, owner and acceptance criteria",async()=>{const{workflows}=setup();const bad=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1"});assert.equal(bad.code,"PROFESSIONAL_WORK_ITEM_INVALID");const ok=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed calculation"]});assert.equal(ok.ok,true);});
@@ -202,4 +202,52 @@ test("invoice issuance fails closed if the approved quote changed after the draf
  seed("trade-invoice","i1",{status:"DRAFT",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:2,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{}});
  const result=await h.workflows.trades.issueInvoice({actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"});
  assert.equal(result.code,"INVOICE_APPROVED_QUOTE_CHANGED");
+});
+
+test("professional deliverables require owner confirmation and an existing open work item",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"professional-work",recordType:"work-item",recordId:"w1",record:{status:"IN_PROGRESS",title:"Design package"}});
+ const args={actorId:"a1",eventId:"e1",deliverableId:"d1",workItemRef:"w1",title:"Design report",purpose:"Issue coordinated design",scope:"Defined design package",ownerRef:"a1",acceptanceCriteria:["Independent check completed"],sourceRefs:["standard-1"]};
+ assert.equal((await workflows.professional.saveDeliverableDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await workflows.professional.saveDeliverableDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);
+ const stored=await workRecordService.get({actorId:"a1",domain:"professional-work",recordType:"deliverable",recordId:"d1"});
+ assert.equal(stored.record.status,"DRAFT");assert.equal(stored.record.releaseStatus,"NOT_RELEASED");
+});
+
+test("professional deliverables cannot be approved without independent review and unchanged evidence",async()=>{
+ const h=setup({evidenceUnchanged:false});
+ h.workRecordService.seed({actorId:"a1",domain:"professional-work",recordType:"work-item",recordId:"w1",record:{status:"IN_PROGRESS"}});
+ await h.workflows.professional.saveDeliverableDraft({actorId:"a1",eventId:"e1",deliverableId:"d1",workItemRef:"w1",title:"Report",purpose:"Issue report",scope:"Full scope",ownerRef:"a1",acceptanceCriteria:["Checked"],ownerConfirmed:true});
+ const submitted=await h.workflows.professional.submitDeliverableForReview({actorId:"a1",eventId:"e2",deliverableId:"d1",expectedVersion:1,reviewerActorId:"a2",evidenceRefs:["ev1"]});
+ assert.equal(submitted.ok,true);
+ const decision=await h.workflows.professional.decideDeliverableReview({actorId:"a2",ownerActorId:"a1",eventId:"e3",deliverableId:"d1",expectedVersion:2,decision:"APPROVE"});
+ assert.equal(decision.code,"DELIVERABLE_EVIDENCE_SNAPSHOT_MISMATCH");
+});
+
+test("professional deliverable approval is independent, criteria-bound and immutable",async()=>{
+ const h=setup({acceptanceSatisfied:true});
+ h.workRecordService.seed({actorId:"a1",domain:"professional-work",recordType:"work-item",recordId:"w1",record:{status:"IN_PROGRESS"}});
+ await h.workflows.professional.saveDeliverableDraft({actorId:"a1",eventId:"e1",deliverableId:"d1",workItemRef:"w1",title:"Report",purpose:"Issue report",scope:"Full scope",ownerRef:"a1",acceptanceCriteria:["Independent check"],ownerConfirmed:true});
+ assert.equal((await h.workflows.professional.submitDeliverableForReview({actorId:"a1",eventId:"e2",deliverableId:"d1",expectedVersion:1,reviewerActorId:"a1",evidenceRefs:["ev1"]})).code,"DELIVERABLE_REVIEW_REQUEST_INVALID");
+ await h.workflows.professional.submitDeliverableForReview({actorId:"a1",eventId:"e3",deliverableId:"d1",expectedVersion:1,reviewerActorId:"a2",evidenceRefs:["ev1"]});
+ const approved=await h.workflows.professional.decideDeliverableReview({actorId:"a2",ownerActorId:"a1",eventId:"e4",deliverableId:"d1",expectedVersion:2,decision:"APPROVE",findings:[]});
+ assert.equal(approved.ok,true);
+ const stored=await h.workRecordService.get({actorId:"a1",domain:"professional-work",recordType:"deliverable",recordId:"d1"});
+ assert.equal(stored.record.status,"APPROVED");assert.equal(stored.record.releaseStatus,"NOT_RELEASED");assert.deepEqual(stored.record.completionEvidence,["ev1"]);assert.equal(stored.record.review.decidedBy,"a2");assert.equal(stored.record.reviewHistory.length,1);
+ const edit=await h.workflows.professional.saveDeliverableDraft({actorId:"a1",eventId:"e5",deliverableId:"d1",expectedVersion:3,workItemRef:"w1",title:"Changed",purpose:"Change",scope:"Changed",ownerRef:"a1",acceptanceCriteria:["Changed"],ownerConfirmed:true});
+ assert.equal(edit.code,"DELIVERABLE_CHANGE_LOCKED");
+});
+
+test("professional deliverables are returned to draft when independent review finds unmet criteria",async()=>{
+ const h=setup({acceptanceSatisfied:false});
+ h.workRecordService.seed({actorId:"a1",domain:"professional-work",recordType:"work-item",recordId:"w1",record:{status:"IN_PROGRESS"}});
+ await h.workflows.professional.saveDeliverableDraft({actorId:"a1",eventId:"e1",deliverableId:"d1",workItemRef:"w1",title:"Report",purpose:"Issue report",scope:"Full scope",ownerRef:"a1",acceptanceCriteria:["Evidence supports result"],ownerConfirmed:true});
+ await h.workflows.professional.submitDeliverableForReview({actorId:"a1",eventId:"e2",deliverableId:"d1",expectedVersion:1,reviewerActorId:"a2",evidenceRefs:["ev1"]});
+ const rejected=await h.workflows.professional.decideDeliverableReview({actorId:"a2",ownerActorId:"a1",eventId:"e3",deliverableId:"d1",expectedVersion:2,decision:"APPROVE"});
+ assert.equal(rejected.code,"DELIVERABLE_ACCEPTANCE_CRITERIA_UNSATISFIED");
+ const returned=await h.workflows.professional.decideDeliverableReview({actorId:"a2",ownerActorId:"a1",eventId:"e4",deliverableId:"d1",expectedVersion:2,decision:"RETURN",findings:["Evidence does not support the conclusion"]});
+ assert.equal(returned.ok,true);
+ const stored=await h.workRecordService.get({actorId:"a1",domain:"professional-work",recordType:"deliverable",recordId:"d1"});
+ assert.equal(stored.record.status,"DRAFT");assert.equal(stored.record.reviewHistory.length,1);assert.equal(stored.record.reviewHistory[0].decision,"RETURN");
 });
