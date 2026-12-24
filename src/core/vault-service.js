@@ -47,7 +47,7 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
   async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
-   const safeFileName=fileName.replace(/[\\\\/\\0-\\x1f]/g,"_");
+   const safeFileName=fileName.replace(/[\/\\\\\x00-\x1F]/g,"_");
    const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:await digest(bytes)};
    const fingerprint=new TextEncoder().encode(JSON.stringify(metadata));
    const fingerprintAad="mrai-vault-upload:"+actorId+":"+eventId;
