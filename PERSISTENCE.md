@@ -4,8 +4,11 @@
 
 ## Data boundaries
 
-- Authenticated inbound events are keyed by channel and stable provider event ID so webhook redelivery can be detected durably. Event claims are separate from task events and do not contain message bodies.
-
+- Authenticated inbound events are keyed by channel and stable provider event ID so webhook redelivery can be detected durably. Event rows contain no message body.
+- Inbound processing uses a lease owner, expiry and monotonically increasing fencing token. An expired claim can be recovered only by acquiring a newer fence; a stale worker cannot finalise work under an earlier token.
+- Interpretation results are retained only as authenticated ciphertext plus a hash. Replays can reuse the stored result without re-running interpretation; plaintext and personal content do not belong in event rows.
+- Outbound replies are separate durable records. Each response has a stable per-event index, encrypted payload, payload hash and unique idempotency key. Dispatch state distinguishes READY, DISPATCHING, SENT, UNKNOWN and FAILED.
+- An uncertain provider acknowledgement is UNKNOWN, not SENT or FAILED. It must be reconciled against provider evidence before retry; never blindly resend.
 - Actors and verified channel identities use opaque IDs and hashed channel subjects.
 - Tasks contain owner, capability reference, status, version and correlation metadata only.
 - Task events are append-only lifecycle evidence; raw message content and personal documents do not belong in these rows.
@@ -15,6 +18,18 @@
 - Recovery leases carry monotonically increasing fencing tokens.
 - Vault records point to encrypted objects and encrypted metadata only.
 
+## Inbound/outbound recovery protocol
+
+1. Verify the transport proof and resolve the active channel identity before claiming an event.
+2. Claim the provider event using the unique channel/provider-event key. A duplicate returns its durable state; it does not trigger a second interpretation.
+3. Acquire or renew processing only with a lease and a strictly newer fencing token after expiry. Every finalisation checks the current owner and token.
+4. Persist the encrypted interpretation result before preparing a reply. This prevents replay from invoking the interpreter again.
+5. Insert every outbound response into the outbox before dispatch. Unique event/response-index and idempotency constraints prevent duplicate response records.
+6. Mark a response SENT only with authoritative provider acknowledgement. Timeout, crash or ambiguous acknowledgement becomes UNKNOWN and must be reconciled before any retry.
+7. Mark the inbound event COMPLETED only after its required response records reach a terminal, verified state. A crash at any intermediate point leaves recoverable durable work.
+
+The schema establishes these constraints; the processing-lease, encrypted-result, outbox-dispatch and reconciliation repository methods and Core ingress wiring are not yet implemented. Do not treat schema presence as operational recovery.
+
 ## D1 task repository
 
 `src/infrastructure/d1-task-repository.js` implements the Core task repository port. It uses one D1 `batch()` call per task mutation. The batch:
@@ -23,4 +38,4 @@
 
 The repository reports success only when both statements report exactly one changed row. The compare-and-set checks task ID, owner, version, status, capability reference, correlation ID and creation timestamp. A stale or forged snapshot cannot overwrite the task.
 
-D1 batch transaction behavior, inbound-event uniqueness and the SQL schema must still be verified against a local Cloudflare D1 emulator, including rollback on second-statement failure, foreign-key enforcement, concurrent CAS and duplicate provider event delivery. The inbound-event adapter has isolated unit tests; it is not yet wired into Core ingress. No production database is bound or migrated by this work.
+D1 batch transaction behavior, inbound-event uniqueness, lease fencing, outbox constraints and the SQL schema must still be verified against a local Cloudflare D1 emulator, including rollback on second-statement failure, foreign-key enforcement, concurrent CAS and duplicate provider event delivery. The inbound-event adapter has isolated unit tests; it is not yet wired into Core ingress. No production database is bound or migrated by this work.
