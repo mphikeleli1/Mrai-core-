@@ -60,7 +60,7 @@ Terminal/exception states include `CANCELLED`, `REJECTED`, `FAILED`, and `UNKNOW
 
 - A task has an opaque ID, owner actor, current version, capability reference, status, timestamps and audit sequence.
 - State changes use atomic compare-and-set against the expected version.
-- Each inbound event must be deduplicated by authenticated source and stable event ID before any state transition or side effect. Durable event deduplication is not yet implemented.
+- Each inbound event must be deduplicated by authenticated source and stable provider event ID before any state transition or side effect. The inbound-event table and D1 claim adapter are authored; Core ingress wiring, crash recovery and end-to-end replay tests remain outstanding.
 - Task ownership is checked on every read, mutation, approval and recovery operation.
 - Switching tasks never silently transfers context, approval or provider selection.
 
