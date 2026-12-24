@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createGreenApiMediaIntakeService} from "../src/providers/green-api-media-intake.js";
 
-const purposeHash="sha256:"+"a".repeat(64);
+const purposeHash="sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const pdf=new TextEncoder().encode("%PDF-1.7
 file");
 function harness({grant=true,fetchImpl}={}){
