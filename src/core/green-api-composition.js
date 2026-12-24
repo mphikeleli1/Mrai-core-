@@ -1,4 +1,9 @@
 import {createCore} from "./handle-event.js";
+import {createTaskService} from "./task-service.js";
+import {createCapabilityRegistry} from "./capability-registry.js";
+import {createDefaultCapabilityCatalogue} from "./default-capability-catalogue.js";
+import {createRequestIntakeCoordinator} from "./request-intake-coordinator.js";
+import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
 import {createIdentityVerifier} from "./identity-verifier.js";
 import {createD1IdentityRepository} from "../infrastructure/d1-identity-repository.js";
 import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event-repository.js";
@@ -28,6 +33,19 @@ export function createGreenApiCoreComposition({
  if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("Core D1 database is required");
  const inboundEvents=createD1InboundEventRepository(db);
  const identityRepository=createD1IdentityRepository(db);
+ const taskRepository=createD1TaskRepository(db);
+ const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
+ const taskService=createTaskService({
+  repository:taskRepository,
+  clock,
+  idGenerator:{next:({kind})=>kind+":"+(randomUUID?randomUUID():crypto.randomUUID())},
+  transitionPolicy:{async authorize({task,actorId,nextStatus,evidence}){
+   return task.ownerActorId===actorId&&task.capabilityRef==="core.request.intake"&&evidence===null&&
+    ((task.status==="RECEIVED"&&nextStatus==="UNDERSTANDING")||
+     (task.status==="UNDERSTANDING"&&nextStatus==="NEEDS_INPUT"));
+  }}
+ });
+ const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
@@ -36,7 +54,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
@@ -50,5 +68,5 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- return Object.freeze({core,handler,router,inboundEvents,identityRepository,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({core,handler,router,inboundEvents,identityRepository,taskRepository,taskService,capabilityRegistry,requestIntakeCoordinator,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
