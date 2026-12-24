@@ -114,7 +114,7 @@ export function assessNsfasFundingCase(input) {
 
   let windowDays = null;
   if (academicYear === 2027 && category === "NEW_APPLICANT") windowDays = 15;
-  else if (category === "CONTINUING_UNIVERSITY" || category === "CONTINUING_TVET") windowDays = 30;
+  // Continuing-student windows vary by notice and academic cycle; never guess a fixed window.
   if (windowDays === null) {
     return { ok: true, route: "VERIFY_APPLICABLE_YEAR_AND_STUDENT_CATEGORY_RULE", appeal: "POTENTIALLY_AVAILABLE", sideEffects: false,
       explanation: "The applicable deadline cannot safely be calculated until the funding year and student category are confirmed." };
