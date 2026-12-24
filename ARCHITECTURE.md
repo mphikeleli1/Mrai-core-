@@ -95,7 +95,7 @@ Every operation has a stable idempotency key scoped to the provider and action. 
 
 A capability declares input schema, required permissions/consent, risk class, preparation function and supported action types. It does not own task state or approvals.
 
-A provider adapter declares:
+The outbound delivery and reconciliation semantics are specified in `DELIVERY-ADAPTER-CONTRACT.md`. A provider adapter declares:
 - provider identity and supported operations;
 - readiness state: CONFIGURED, VERIFIED, PREPARATION_ONLY, NOT_CONFIGURED, UNAVAILABLE or RETIRED;
 - prepare (side-effect free), execute, verify and reconcile/lookup contracts;
