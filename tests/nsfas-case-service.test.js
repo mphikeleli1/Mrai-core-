@@ -68,3 +68,9 @@ test("replaying the same NSFAS case-save event does not create a duplicate versi
  const changed=await h.service.saveCase({...caseInput,reason:"Different reason",eventId:"event-1"});
  assert.equal(changed.code,"WORK_RECORD_EVENT_REPLAY_MISMATCH");
 });
+
+test("an unrelated consent grant cannot authorize an NSFAS case write",async()=>{
+ const h=setup();
+ const result=await h.service.saveCase({...caseInput,consentId:"consent:other",purposeHash:"sha256:"+"b".repeat(64)});
+ assert.equal(result.code,"EXACT_CONSENT_REQUIRED");
+});
