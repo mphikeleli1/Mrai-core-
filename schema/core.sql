@@ -71,7 +71,7 @@ CREATE TABLE outbound_messages (
     (status IN ('DISPATCHING','RECONCILING') AND dispatch_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0)
     OR status NOT IN ('DISPATCHING','RECONCILING')
   ),
-  CHECK ((status = 'SENT' AND sent_at IS NOT NULL) OR (status <> 'SENT' AND sent_at IS NULL))
+  CHECK ((status = 'SENT' AND sent_at IS NOT NULL AND provider_message_id IS NOT NULL AND provider_account_id IS NOT NULL) OR (status <> 'SENT' AND sent_at IS NULL))
 );
 
 CREATE INDEX outbound_messages_dispatch ON outbound_messages(status, lease_expires_at, created_at);
