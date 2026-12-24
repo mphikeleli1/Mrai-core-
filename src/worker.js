@@ -1,15 +1,17 @@
 import {createGreenApiCoreComposition} from "./core/green-api-composition.js";
 
+function nonEmpty(value,min=1,max=8192){return typeof value==="string"&&value.length>=min&&value.length<=max&&value.trim().length>0;}
 function configured(env){
  return !!(env?.MRAI_DB&&typeof env.MRAI_DB.prepare==="function"&&typeof env.MRAI_DB.batch==="function"&&
   env.AI&&typeof env.AI.run==="function"&&
-  typeof env.MRAI_INTERPRETER_MODEL==="string"&&env.MRAI_INTERPRETER_MODEL.length>0&&
-  typeof env.GREEN_API_WEBHOOK_TOKEN==="string"&&
-  typeof env.GREEN_API_INSTANCE_ID==="string"&&
-  typeof env.GREEN_API_URL==="string"&&/^https:\/\//i.test(env.GREEN_API_URL)&&
-  typeof env.GREEN_API_TOKEN==="string"&&
-  typeof env.MRAI_SUBJECT_HASH_KEY==="string"&&
-  typeof env.MRAI_PROOF_SIGNING_KEY==="string"&&
+  nonEmpty(env.MRAI_INTERPRETER_MODEL,1,200)&&
+  nonEmpty(env.GREEN_API_WEBHOOK_TOKEN,32,4096)&&
+  nonEmpty(env.GREEN_API_INSTANCE_ID,1,200)&&
+  nonEmpty(env.GREEN_API_URL,9,2048)&&/^https:\/\//i.test(env.GREEN_API_URL)&&
+  nonEmpty(env.GREEN_API_TOKEN,1,8192)&&
+  nonEmpty(env.MRAI_SUBJECT_HASH_KEY,32,4096)&&
+  nonEmpty(env.MRAI_PROOF_SIGNING_KEY,32,4096)&&
+  env.MRAI_SUBJECT_HASH_KEY!==env.MRAI_PROOF_SIGNING_KEY&&
   typeof env.MRAI_ARTIFACT_KEY_HEX==="string"&&/^[a-f0-9]{64}$/i.test(env.MRAI_ARTIFACT_KEY_HEX));
 }
 function compose(env){
@@ -39,8 +41,6 @@ export default {
   if(!configured(env))return;
   const run=(async()=>{
    const composition=compose(env);
-   // Reconcile ambiguous sends first. Only authoritative final non-delivery
-   // can return an outbox item to READY; UNKNOWN is never blindly resent.
    await composition.outboxReconciler.reconcileBatch({workerId:"green-api-scheduled",limit:25});
    await composition.executionService.dispatchBatch({workerId:"green-api-scheduled",limit:25});
    await composition.outboundDispatcher.dispatchBatch({workerId:"green-api-scheduled",limit:25});
