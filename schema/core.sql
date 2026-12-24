@@ -378,3 +378,35 @@ CREATE INDEX work_records_owner_domain_updated
 
 CREATE INDEX work_records_type_updated
   ON work_records(domain, record_type, updated_at);
+
+
+-- Evidence-backed knowledge. Content is encrypted; searchable metadata is deliberately limited.
+CREATE TABLE knowledge_entries (
+  knowledge_id TEXT PRIMARY KEY,
+  visibility TEXT NOT NULL CHECK (visibility IN ('PRIVATE','SHARED')),
+  owner_actor_id TEXT REFERENCES actors(actor_id),
+  contributor_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  domain TEXT NOT NULL,
+  jurisdiction TEXT,
+  knowledge_type TEXT NOT NULL,
+  title_ciphertext BLOB NOT NULL,
+  content_ciphertext BLOB NOT NULL,
+  content_hash TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('OFFICIAL_SOURCE','VERIFIED_OUTCOME','QUALIFIED_REVIEW','OWNER_LESSON')),
+  source_ref TEXT NOT NULL,
+  source_publisher TEXT NOT NULL,
+  observed_at TEXT NOT NULL,
+  fresh_until TEXT,
+  confidence TEXT NOT NULL CHECK (confidence IN ('LOW','MEDIUM','HIGH')),
+  status TEXT NOT NULL CHECK (status IN ('PRIVATE','PENDING_REVIEW','VERIFIED','REJECTED','RETIRED')),
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  version INTEGER NOT NULL CHECK (version > 0),
+  last_event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK ((visibility = 'PRIVATE' AND owner_actor_id = contributor_actor_id AND status = 'PRIVATE') OR (visibility = 'SHARED' AND owner_actor_id IS NULL AND status <> 'PRIVATE')),
+  CHECK ((status = 'VERIFIED' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL) OR status <> 'VERIFIED')
+);
+CREATE INDEX knowledge_shared_lookup ON knowledge_entries(visibility,status,domain,jurisdiction,knowledge_type,fresh_until);
+CREATE INDEX knowledge_private_owner ON knowledge_entries(owner_actor_id,status,updated_at);
