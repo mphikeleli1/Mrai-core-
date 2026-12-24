@@ -100,3 +100,14 @@ test("trade variations preserve the approved base quote and require exact custom
  const retry=await workflows.trades.approveExactVariation({actorId:"a1",eventId:"e3",variationId:"v1",variationVersion:1,approvalRef:"ap-v1",payloadHash:"hash-v1"});
  assert.equal(retry.code,"VARIATION_VERSION_OR_STATE_MISMATCH");
 });
+
+test("invoice numbers are checked for duplicates and legacy direct issuance is disabled",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"old",record:{invoiceNumber:"INV-2027-001",status:"DRAFT"}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-quote",recordId:"q1",record:{status:"APPROVED",approvalRef:"ap1",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[],subtotalMinor:0,vatMinor:0,totalMinor:0}}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"COMPLETED",approvedQuoteRef:"q1"}});
+ const args={actorId:"a1",eventId:"e1",invoiceId:"new",quoteId:"q1",invoiceNumber:"inv-2027-001",dueAt:"2027-02-01",ownerConfirmed:true};
+ assert.equal((await workflows.trades.prepareInvoiceDraftFromApprovedQuote(args)).code,"INVOICE_NUMBER_ALREADY_USED");
+ const direct=await workflows.trades.createInvoiceFromApprovedQuote({actorId:"a1",eventId:"e2",invoiceId:"x",quoteId:"q1",invoiceNumber:"INV-2",dueAt:"2027-02-01"});
+ assert.equal(direct.code,"INVOICE_ISSUANCE_REQUIRES_CORE_APPROVAL");
+});
