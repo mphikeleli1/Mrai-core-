@@ -47,22 +47,3 @@ export class MraiClamAvContainer extends DurableObject {
  }
 }
 
-/** Worker-side adapter. The namespace is private and is not exposed as a route. */
-export function createCloudflareContainerMalwareScanner({namespace,clock=()=>new Date().toISOString()}={}){
- if(!namespace||typeof namespace.idFromName!=="function"||typeof namespace.get!=="function")throw new TypeError("Cloudflare ClamAV Durable Object namespace is required");
- const stub=namespace.get(namespace.idFromName("mrai-clamav-private"));
- return Object.freeze({
-  async scan({bytes,contentType,fileName}={}){
-   if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_SCAN_BYTES||typeof contentType!=="string"||typeof fileName!=="string")throw new TypeError("Invalid file scan request");
-   const response=await stub.fetch("https://mrai-clamav.internal/scan",{
-    method:"POST",
-    headers:{"content-type":"application/octet-stream","content-length":String(bytes.length),"x-mrai-content-type":contentType,"x-mrai-file-name":fileName},
-    body:bytes
-   });
-   if(!response.ok)throw new Error("Cloudflare ClamAV scanner unavailable");
-   const result=await response.json();
-   if(!result||!['clean','infected'].includes(result.outcome)||typeof result.sha256!=="string"||typeof result.engine!=="string"||typeof result.signatureVersion!=="string"||typeof result.signatureUpdatedAt!=="string"||typeof result.scannedAt!=="string")throw new Error("Cloudflare ClamAV scanner returned an invalid result");
-   return {...result,scannedAt:result.scannedAt||clock()};
-  }
- });
-}
