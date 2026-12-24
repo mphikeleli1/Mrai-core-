@@ -170,6 +170,16 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
    },
    async transitionJob({actorId,eventId,jobId,expectedVersion,nextStatus,evidenceRefs=[]}){
     if(!list(evidenceRefs,100)||evidenceRefs.some(x=>!id(x)))return{ok:false,code:"TRADE_JOB_EVIDENCE_INVALID"};
+    if(nextStatus==="AWAITING_ACCEPTANCE"){
+     if(evidenceRefs.length===0||!reviewAuthority||typeof reviewAuthority.assertTradeInspection!=="function")return{ok:false,code:"INSPECTION_EVIDENCE_AUTHORITY_REQUIRED"};
+     const job=await get(actorId,"trades","trade-job",jobId);if(!job.ok)return job;
+     if(job.version!==expectedVersion)return{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};
+     const inspection=await reviewAuthority.assertTradeInspection({ownerActorId:actorId,jobId,evidenceRefs:[...evidenceRefs],customerRef:job.record.customerRef,siteRef:job.record.siteRef});
+     if(!inspection?.passed||!inspection?.evidenceUnchanged)return{ok:false,code:"INSPECTION_NOT_PASSED"};
+     const current=job.record.status;
+     if(!["IN_PROGRESS","AWAITING_INSPECTION"].includes(current))return{ok:false,code:"WORKFLOW_TRANSITION_NOT_ALLOWED",from:current,to:nextStatus};
+     return save(actorId,eventId,"trades","trade-job",jobId,expectedVersion,{...job.record,status:"AWAITING_ACCEPTANCE",inspectionEvidence:[...evidenceRefs],inspectionRef:inspection.inspectionRef,inspectionPassedAt:clock(),updatedAt:clock()});
+    }
     return transition({actorId,eventId,domain:"trades",recordType:"trade-job",recordId:jobId,expectedVersion,nextStatus,allowedStates:states.tradeJob,requiredEvidence:evidenceRefs});
    },
    async approveExactQuote({actorId,eventId,quoteId,quoteVersion,approvalRef,payloadHash}){
