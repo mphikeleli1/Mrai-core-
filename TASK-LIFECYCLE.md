@@ -8,7 +8,7 @@ Every destination creates and advances the same Core task. A task references a c
 
 Injected ports:
 - `repository.createTask(task, event)`: atomically creates the task and first audit event.
-- `repository.compareAndSetTask(...)`: atomically checks owner, expected version, expected status and immutable capability reference, then stores the next task and event. The adapter must reject stale or forged task snapshots.
+- `repository.compareAndSetTask(...)`: atomically checks owner, expected version, expected status, capability reference, correlation ID and creation timestamp, then stores the next task and event. The adapter must reject stale or forged task snapshots.
 - `clock.now()` and `idGenerator.next()`: infrastructure ports.
 - `transitionPolicy.authorize(...)`: mandatory deterministic Core policy port. It must verify the actor, current task, requested transition and evidence; protected approval/execution/finalisation transitions cannot be authorised by generic affirmative text or caller-supplied claims.
 
