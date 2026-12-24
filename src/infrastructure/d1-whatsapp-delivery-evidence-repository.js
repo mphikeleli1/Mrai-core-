@@ -31,7 +31,7 @@ export function createD1WhatsAppDeliveryEvidenceRepository(db) {
         "VALUES (?,?,?,?,?,?,?) ON CONFLICT(idempotency_key,provider_message_id,status,provider_timestamp) DO NOTHING",
         [evidenceId, idempotencyKey, providerMessageId, status, providerTimestamp, receivedAt, evidenceHash]
       ).run();
-      if (result?.success === false || !Number.isSafeInteger(result?.meta?.changes)) {
+      if (result?.success === false || ![0, 1].includes(result?.meta?.changes)) {
         throw new Error("D1 delivery evidence write failed or was ambiguous");
       }
       const stored = await statement(db,
