@@ -345,3 +345,8 @@ test("Core turns an explicitly stated professional profile into a clarification 
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.sealed.some(value => value?.proposal?.professionalProfile?.profession === "Chemical engineer"), true);
 });
+
+test("Core rejects structured events whose provider proof does not bind the normalized selection",async()=>{
+ const {core}=harness();const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"token",stanzaId:"message-1"},payloadHash:"sha256:"+"a".repeat(64),providerProof:{payloadHash:"sha256:"+"b".repeat(64)}});
+ assert.equal(result.outcome,"rejected");assert.equal(result.code,"INVALID_STRUCTURED_EVENT");
+});

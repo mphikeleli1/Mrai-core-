@@ -4,7 +4,7 @@ function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).j
 function fromHex(value){if(typeof value!=="string"||!/^(?:[a-f0-9]{2})+$/i.test(value))return null;return Uint8Array.from(value.match(/.{2}/g),part=>parseInt(part,16));}
 async function digest(value){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return new Uint8Array(bytes);}
 async function hmac(keyBytes,value){const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value)));}
-function canonicalProof(claims,context){return JSON.stringify({channel:claims.channel,subjectHash:claims.subjectHash,eventId:context.eventId,providerEventId:context.providerEventId,eventType:context.eventType,receivedAt:context.receivedAt});}
+function canonicalProof(claims,context){return JSON.stringify({channel:claims.channel,subjectHash:claims.subjectHash,eventId:context.eventId,providerEventId:context.providerEventId,eventType:context.eventType,receivedAt:context.receivedAt,payloadHash:context.payloadHash??null});}
 function validKey(value){return typeof value==="string"&&value.length>=32&&value.length<=4096;}
 
 /** Separate server-held HMAC keys derive pseudonymous subjects and bind proofs to one provider event. */
@@ -12,7 +12,7 @@ export function createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKe
  if(!validKey(subjectHashKey)||!validKey(proofSigningKey)||subjectHashKey===proofSigningKey)throw new TypeError("Separate Green API identity and proof keys are required");
  const subjectKey=new TextEncoder().encode(subjectHashKey),signingKey=new TextEncoder().encode(proofSigningKey);
  return Object.freeze({async issue({subject,context}){
-  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||context.eventType!=="text"||!validTime(context.receivedAt))throw new TypeError("Invalid Green API identity proof input");
+  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||!["text","button","list"].includes(context.eventType)||!validTime(context.receivedAt)||!/^sha256:[a-f0-9]{64}$/i.test(context.payloadHash||""))throw new TypeError("Invalid Green API identity proof input");
   const subjectHash=hex(await hmac(subjectKey,"whatsapp:"+subject));
   const claims={channel:"whatsapp",subjectHash};
   const signature=hex(await hmac(signingKey,canonicalProof(claims,context)));
@@ -45,6 +45,11 @@ function textFromMessage(data){
  if(data?.typeMessage==="extendedTextMessage")return data.extendedTextMessageData?.text;
  return null;
 }
+function structuredSelection(data){
+ if(data?.typeMessage==="buttonsResponseMessage"){const v=data.buttonsResponseMessage;if(!valid(v?.selectedButtonId,256)||!valid(v?.stanzaId,200))return null;return {eventType:"button",payload:{selectionKind:"button",selectionId:v.selectedButtonId,selectionLabel:valid(v.selectedButtonText,256)?v.selectedButtonText:null,stanzaId:v.stanzaId}};}
+ if(data?.typeMessage==="listResponseMessage"){const v=data.listResponseMessage;if(v?.listType!==1||!valid(v?.singleSelectReply,256)||!valid(v?.stanzaId,200))return null;return {eventType:"list",payload:{selectionKind:"list",selectionId:v.singleSelectReply,selectionLabel:valid(v.title,256)?v.title:null,stanzaId:v.stanzaId}};}
+ return null;
+}
 
 /** Authenticated Green API webhook: persists status evidence or hands normalized text to the one Core ingress. */
 export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,deliveryEvidence,inboundCore,identityProofIssuer,eventIdFactory,clock,hash=async value=>"sha256:"+hex(await digest(value))}){
@@ -60,17 +65,19 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
   const type=payload?.typeWebhook;
   if(type==="incomingMessageReceived"){
    if(!hasInbound)return {outcome:"core_not_ready"};
-   const message=payload.messageData;
-   const content=textFromMessage(message);
-   const chatId=payload.senderData?.chatId;
-   const sender=payload.senderData?.sender;
-   if(!valid(payload.idMessage)||!valid(chatId,160)||!chatId.endsWith("@c.us")||!valid(sender,160)||sender!==chatId||typeof content!=="string"||content.trim().length===0||content.length>12000)return {outcome:"unsupported_inbound"};
+   const message=payload.messageData,content=textFromMessage(message),selection=structuredSelection(message);
+   const chatId=payload.senderData?.chatId,sender=payload.senderData?.sender;
+   if(!valid(payload.idMessage)||!valid(chatId,160)||!chatId.endsWith("@c.us")||!valid(sender,160)||sender!==chatId)return {outcome:"unsupported_inbound"};
+   if((content==null&&!selection)||(content!=null&&(typeof content!=="string"||content.trim().length===0||content.length>12000)))return {outcome:"unsupported_inbound"};
    const receivedAt=clock.now();if(!validTime(receivedAt))return {outcome:"unavailable",code:"CLOCK_UNAVAILABLE"};
    let eventId;try{eventId=eventIdFactory.create();}catch{return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};}
    if(!valid(eventId))return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};
-   const context={eventId,providerEventId:payload.idMessage,eventType:"text",receivedAt};
+   const eventType=selection?.eventType??"text",normalizedPayload=selection?.payload??{content};
+   let payloadHash;try{payloadHash=await hash(JSON.stringify(normalizedPayload));}catch{return {outcome:"unavailable",code:"PAYLOAD_HASH_UNAVAILABLE"};}
+   if(!/^sha256:[a-f0-9]{64}$/i.test(payloadHash||""))return {outcome:"unavailable",code:"PAYLOAD_HASH_INVALID"};
+   const context={eventId,providerEventId:payload.idMessage,eventType,receivedAt,payloadHash};
    let identityProof;try{identityProof=await identityProofIssuer.issue({subject:sender,context});}catch{return {outcome:"unavailable",code:"IDENTITY_PROOF_UNAVAILABLE"};}
-   let result;try{result=await inboundCore.handle({...context,eventType:"text",identityProof,content});}catch{return {outcome:"unavailable",code:"CORE_INGRESS_UNAVAILABLE"};}
+   let result;try{result=await inboundCore.handle({...context,eventType,identityProof,...(selection?{payload:selection.payload,providerProof:{payloadHash}}:{content})});}catch{return {outcome:"unavailable",code:"CORE_INGRESS_UNAVAILABLE"};}
    if(result?.outcome==="rejected")return {outcome:"unavailable",code:result.code||"CORE_REJECTED_INBOUND"};
    if(["proposal_ready","clarification_required","already_completed","in_progress","verified_event_received"].includes(result?.outcome))return {outcome:"accepted",coreOutcome:result.outcome};
    return {outcome:"unavailable",code:"CORE_OUTCOME_UNCONFIRMED"};

@@ -31,7 +31,8 @@ export function createIdentityVerifier({ proofVerifier, identityRepository }) {
           eventId: envelope.eventId,
           providerEventId: envelope.providerEventId,
           eventType: envelope.eventType,
-          receivedAt: envelope.receivedAt
+          receivedAt: envelope.receivedAt,
+          payloadHash: envelope.payloadHash
         });
       } catch {
         return null;

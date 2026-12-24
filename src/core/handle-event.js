@@ -34,7 +34,7 @@ export function validateEnvelope(envelope) {
     return null;
   }
   if (STRUCTURED_TYPES.has(envelope.eventType)) {
-    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof)) return "INVALID_STRUCTURED_EVENT";
+    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof) || !/^sha256:[a-f0-9]{64}$/i.test(envelope.payloadHash || "") || envelope.providerProof.payloadHash !== envelope.payloadHash || !["button","list","flow","payment_callback","delivery_callback"].includes(envelope.eventType)) return "INVALID_STRUCTURED_EVENT";
     return null;
   }
   return "UNSUPPORTED_EVENT_TYPE";
