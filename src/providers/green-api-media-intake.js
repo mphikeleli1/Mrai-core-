@@ -43,7 +43,7 @@ export function createGreenApiMediaIntakeService({consentService,vaultService,ns
    try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
    if(!grant||grant.actorId!==actorId||grant.scope!==scope||grant.purposeHash!==purposeHash||!valid(grant.consentId))return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
    let response;
-   try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType}});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
+   try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType},signal:AbortSignal.timeout(15000)});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
    if(response.status>=300&&response.status<400)return{ok:false,code:"MEDIA_REDIRECT_REJECTED"};
    if(!response.ok)return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};
    const responseType=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
