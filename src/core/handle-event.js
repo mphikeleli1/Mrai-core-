@@ -316,6 +316,7 @@ export function createCore({
             workerId,
             fencingToken,
             taskId: intake.taskId,
+            threadId: intake.threadId,
             resultCiphertext: sealed.ciphertext,
             resultHash: sealed.hash
           });
