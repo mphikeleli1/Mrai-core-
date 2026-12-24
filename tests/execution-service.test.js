@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createExecutionService} from "../src/core/execution-service.js";
 const hash="sha256:"+"a".repeat(64);
-function harness({active=true,snapshotOverrides={},adapterResult={outcome:"verified",authoritative:true,evidenceType:"official_receipt",evidenceHash:hash,evidenceRef:"receipt:123"},adapterPresent=true,reconcileResult={outcome:"inconclusive"}}={}){
+function harness({active=true,snapshotOverrides={},adapterResult={outcome:"verified",authoritative:true,evidenceType:"official_receipt",evidenceHash:hash,evidenceRef:"receipt:123"},adapterPresent=true,reconcileResult={outcome:"inconclusive"},authorized=true}={}){
  const calls=[];let id=0;
  const lease={intent_id:"intent-1",task_id:"task-1",approval_id:"approval-1",provider_ref:"official.portal",action_ref:"application.submit",target_ref:"application-42",payload_hash:hash,idempotency_key:"approval-1",action_snapshot_ciphertext:new Uint8Array([1]),snapshot_hash:hash,consent_id:"consent-1",consent_scope:"application.submit",consent_purpose_hash:hash,consent_version:2,attempt_count:1,lease_owner:"worker-1",fencing_token:1,actor_id:"actor-1",identity_id:"identity-1",capability_ref:"employment.application",task_version:9};
  const snapshot={taskId:"task-1",taskVersion:7,actorId:"actor-1",capabilityRef:"employment.application",actionRef:"application.submit",providerRef:"official.portal",targetRef:"application-42",payload:{applicationRef:"app-1"},consent:{consentId:"consent-1",scope:"application.submit",purposeHash:hash,version:2},...snapshotOverrides};
@@ -10,7 +10,7 @@ function harness({active=true,snapshotOverrides={},adapterResult={outcome:"verif
  const consentRepository={async getActiveGrant(v){calls.push(["consent",v]);return active?{consentId:"consent-1",version:2}:null;}};
  const artifactSealer={async open(v,context){calls.push(["open",context]);return snapshot;}};
  const adapters=adapterPresent?{"official.portal":{async execute(v){calls.push(["execute",v]);if(adapterResult instanceof Error)throw adapterResult;return adapterResult;},async reconcile(v){calls.push(["reconcile",v]);return reconcileResult;}}}:{};
- const service=createExecutionService({repository,consentRepository,artifactSealer,capabilityRegistry:{isExecutableAction:()=>true},adapters,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:({kind})=>kind+":"+(++id)}});
+ const service=createExecutionService({repository,consentRepository,artifactSealer,capabilityRegistry:{isExecutableAction:()=>authorized},adapters,clock:{now:()=>"2026-12-24T06:00:00.000Z"},idGenerator:{next:({kind})=>kind+":"+(++id)}});
  return{service,calls};
 }
 test("does not claim an action when its provider adapter is not configured",async()=>{const{service,calls}=harness({adapterPresent:false});const r=await service.dispatchBatch({workerId:"worker-1"});assert.equal(r.notConfigured,1);assert.equal(calls.some(x=>x[0]==="claim"),false);});
@@ -46,4 +46,11 @@ test("inconclusive reconciliation leaves intent UNKNOWN",async()=>{
  const result=await service.reconcileUnknownBatch();
  assert.equal(result.inconclusive,1);
  assert.equal(calls.some(x=>x[0]==="resolve"),false);
+});
+
+test("refuses execution when capability or verified provider authority is absent",async()=>{
+ const{service,calls}=harness({authorized:false});
+ const result=await service.dispatchBatch({workerId:"worker-1"});
+ assert.equal(result.failed,1);
+ assert.equal(calls.some(x=>x[0]==="execute"),false);
 });
