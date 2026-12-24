@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createRequestContinuityResolver} from "../src/core/request-continuity-resolver.js";
 
-const task=(taskId,status="NEEDS_INPUT",ownerActorId="actor-1")=>({taskId,ownerActorId,status,version:2,capabilityRef:"core.request.intake",goalSummary:"Prepare a job application"});
+const task=(taskId,status="NEEDS_INPUT",ownerActorId="actor-1")=>({taskId,threadId:"thread-"+taskId,ownerActorId,status,version:2,capabilityRef:"core.request.intake",goalSummary:"Prepare a job application"});
 
 test("accepts continuation only for an exact owner-scoped candidate",()=>{
  const resolver=createRequestContinuityResolver();
