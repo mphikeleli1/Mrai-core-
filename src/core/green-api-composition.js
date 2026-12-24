@@ -17,6 +17,7 @@ import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js"
 import {createAesGcmArtifactSealer} from "./aes-gcm-artifact-sealer.js";
 import {createProfessionalWorkService} from "./professional-work-service.js";
 import {createTradesWorkService} from "./trades-work-service.js";
+import {createDomainWorkflows} from "./domain-workflows.js";
 import {createD1ProfessionalProfileRepository} from "../infrastructure/d1-professional-profile-repository.js";
 import {createEncryptedWorkRecordService} from "./encrypted-work-record-service.js";
 import {createD1WorkRecordRepository} from "../infrastructure/d1-work-record-repository.js";
@@ -40,7 +41,7 @@ import {createExecutionService} from "./execution-service.js";
  */
 export function createGreenApiCoreComposition({
  db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},
- secureInteractionVerifier,pinHasher,
+ secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
 }){
@@ -77,6 +78,7 @@ export function createGreenApiCoreComposition({
  const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService});
+ const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority,clock});
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
@@ -103,5 +105,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,consentRepository,professionalWorkService,tradesWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,consentRepository,professionalWorkService,tradesWorkService,domainWorkflows,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
