@@ -204,7 +204,8 @@ CREATE TABLE consent_grants (
   purpose_hash TEXT NOT NULL,
   granted_at TEXT NOT NULL,
   expires_at TEXT,
-  revoked_at TEXT
+  revoked_at TEXT,
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0)
 );
 
 CREATE INDEX consent_actor_scope ON consent_grants(actor_id, scope, revoked_at);
@@ -232,6 +233,12 @@ CREATE TABLE approval_grants (
   provider_ref TEXT NOT NULL,
   target_ref TEXT NOT NULL,
   payload_hash TEXT NOT NULL,
+  action_snapshot_ciphertext BLOB NOT NULL,
+  snapshot_hash TEXT NOT NULL,
+  consent_id TEXT NOT NULL REFERENCES consent_grants(consent_id),
+  consent_scope TEXT NOT NULL,
+  consent_purpose_hash TEXT NOT NULL,
+  consent_version INTEGER NOT NULL CHECK (consent_version > 0),
   nonce_hash TEXT NOT NULL UNIQUE,
   selection_kind TEXT NOT NULL CHECK (selection_kind IN ('button','list')),
   stanza_id TEXT,
@@ -253,10 +260,22 @@ CREATE TABLE execution_intents (
   target_ref TEXT NOT NULL,
   payload_hash TEXT NOT NULL,
   idempotency_key TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('PREPARED','DISPATCHING','UNKNOWN','VERIFIED','FAILED')),
+  action_snapshot_ciphertext BLOB NOT NULL,
+  snapshot_hash TEXT NOT NULL,
+  consent_id TEXT NOT NULL REFERENCES consent_grants(consent_id),
+  consent_scope TEXT NOT NULL,
+  consent_purpose_hash TEXT NOT NULL,
+  consent_version INTEGER NOT NULL CHECK (consent_version > 0),
+  status TEXT NOT NULL CHECK (status IN ('READY','DISPATCHING','UNKNOWN','VERIFIED','FAILED')),
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  lease_owner TEXT,
+  fencing_token INTEGER NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+  lease_expires_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  UNIQUE(provider_ref, idempotency_key)
+  UNIQUE(approval_id),
+  UNIQUE(provider_ref, idempotency_key),
+  CHECK ((status = 'DISPATCHING' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND fencing_token > 0) OR (status <> 'DISPATCHING' AND lease_owner IS NULL AND lease_expires_at IS NULL))
 );
 
 CREATE INDEX execution_task_status ON execution_intents(task_id, status);
@@ -320,3 +339,13 @@ CREATE TABLE channel_routes (
 
 CREATE INDEX channel_routes_active
   ON channel_routes(provider_account_id, channel, revoked_at);
+
+-- The approved action and its consent binding are immutable after issuance.
+CREATE TRIGGER approval_action_snapshot_immutable
+BEFORE UPDATE OF actor_id, identity_id, task_id, task_version, capability_ref, action_ref, provider_ref, target_ref, payload_hash, action_snapshot_ciphertext, snapshot_hash, consent_id, consent_scope, consent_purpose_hash, consent_version
+ON approval_grants
+BEGIN
+  SELECT RAISE(ABORT, 'approved action snapshot is immutable');
+END;
+
+CREATE INDEX execution_intents_claim ON execution_intents(status, lease_expires_at, created_at);
