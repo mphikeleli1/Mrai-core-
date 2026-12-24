@@ -56,3 +56,14 @@ test("invoice draft copies only an approved quote and never issues it",async()=>
  const invoice=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
  assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.totalMinor,575);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
 });
+
+test("schedule proposal is stored as a draft only for an approved job",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"APPROVED",customerRef:"c1",siteRef:"s1",scope:"Repair"}});
+ const args={actorId:"a1",eventId:"e1",workOrderId:"wo1",jobRef:"j1",proposedStartAt:"2027-01-05T09:00:00Z",proposedEndAt:"2027-01-05T11:00:00Z",assignedWorkerRef:"worker-1"};
+ assert.equal((await workflows.trades.saveScheduleProposal({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await workflows.trades.saveScheduleProposal({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);
+ const workOrder=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-work-order",recordId:"wo1"});
+ assert.equal(workOrder.record.status,"DRAFT");assert.equal(workOrder.record.calendarAvailability,"NOT_CHECKED");assert.equal(workOrder.record.customerConfirmation,"NOT_REQUESTED");
+});
