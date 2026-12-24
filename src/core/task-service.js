@@ -26,7 +26,9 @@ export function createTaskService({repository,clock,idGenerator}){
       if(!nonEmpty(actorId))return reject("INVALID_ACTOR");
       if(!nonEmpty(capabilityRef))return reject("INVALID_CAPABILITY_REFERENCE");
       if(!nonEmpty(correlationId))return reject("INVALID_CORRELATION_ID");
-      const taskId=idGenerator.next(),now=clock.now(),eventId=idGenerator.next();
+      let taskId,now,eventId;
+      try{taskId=idGenerator.next();now=clock.now();eventId=idGenerator.next();}
+      catch{return reject("CORE_ID_OR_CLOCK_UNAVAILABLE");}
       if(!nonEmpty(taskId)||!nonEmpty(eventId)||typeof now!=="string"||Number.isNaN(Date.parse(now)))return reject("CORE_ID_OR_CLOCK_UNAVAILABLE");
       const task=frozen({taskId,ownerActorId:actorId,capabilityRef,correlationId,status:"RECEIVED",version:0,createdAt:now,updatedAt:now});
       const event=frozen({eventId,taskId,actorId,type:"TASK_CREATED",fromVersion:null,toVersion:0,occurredAt:now});
@@ -40,7 +42,9 @@ export function createTaskService({repository,clock,idGenerator}){
       if(!Number.isSafeInteger(expectedVersion)||expectedVersion<0||task.version!==expectedVersion)return reject("TASK_VERSION_MISMATCH");
       if(!STATES.includes(nextStatus))return reject("UNKNOWN_TASK_STATUS");
       if(TERMINAL.has(task.status)||!TRANSITIONS[task.status]?.has(nextStatus))return reject("TASK_TRANSITION_NOT_ALLOWED");
-      const now=clock.now(),eventId=idGenerator.next();
+      let now,eventId;
+      try{now=clock.now();eventId=idGenerator.next();}
+      catch{return reject("CORE_RUNTIME_UNAVAILABLE");}
       if(typeof now!=="string"||Number.isNaN(Date.parse(now)))return reject("CORE_CLOCK_UNAVAILABLE");
       if(!nonEmpty(eventId))return reject("CORE_ID_UNAVAILABLE");
       const nextTask=frozen({...task,status:nextStatus,version:expectedVersion+1,updatedAt:now});
