@@ -187,6 +187,50 @@ export function createD1InboundEventRepository(db) {
       return result.meta.changes;
     },
 
+    async claimReconciliation({ messageId, workerId, now, leaseExpiresAt }) {
+      if (!valid(messageId) || !valid(workerId) || !validTime(now) ||
+          !validTime(leaseExpiresAt) || Date.parse(leaseExpiresAt) <= Date.parse(now)) return null;
+      return await statement(db,
+        "UPDATE outbound_messages SET status='RECONCILING',dispatch_owner=?,fencing_token=fencing_token+1," +
+        "lease_expires_at=?,updated_at=? WHERE message_id=? AND status='UNKNOWN' " +
+        "RETURNING message_id,channel,recipient_identity_id,payload_hash,idempotency_key,fencing_token,dispatch_owner,attempt_count",
+        [workerId, leaseExpiresAt, now, messageId]
+      ).first() ?? null;
+    },
+
+    async markReconciledSent({ messageId, workerId, fencingToken, providerMessageId, reconciledAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !valid(providerMessageId) || !validTime(reconciledAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='SENT',provider_message_id=?,sent_at=?,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='RECONCILING' AND dispatch_owner=? AND fencing_token=?",
+        [providerMessageId, reconciledAt, reconciledAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
+    async markReconciledNotSent({ messageId, workerId, fencingToken, reconciledAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !validTime(reconciledAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='READY',provider_message_id=NULL,sent_at=NULL,updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='RECONCILING' AND dispatch_owner=? AND fencing_token=?",
+        [reconciledAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
+    async markReconciliationInconclusive({ messageId, workerId, fencingToken, reconciledAt }) {
+      if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !validTime(reconciledAt)) return false;
+      const result = await statement(db,
+        "UPDATE outbound_messages SET status='UNKNOWN',updated_at=?,dispatch_owner=NULL,lease_expires_at=NULL " +
+        "WHERE message_id=? AND status='RECONCILING' AND dispatch_owner=? AND fencing_token=?",
+        [reconciledAt, messageId, workerId, fencingToken]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
     async markSent({ messageId, workerId, fencingToken, providerMessageId, sentAt }) {
       if (!valid(messageId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
           fencingToken < 1 || !valid(providerMessageId) || !validTime(sentAt)) return false;
