@@ -23,12 +23,13 @@ function harness({
   persist = true,
   contextSave = true,
   requestContext = [],
-  intakeResult = null
+  intakeResult = null,
+  approvalService = null
 } = {}) {
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
     claims: [], processingClaims: [], persisted: [], queued: [],
-    completed: [], noReplyCompleted: [], opened: [], sealed: [], taskCoordinates: []
+    completed: [], noReplyCompleted: [], opened: [], sealed: [], taskCoordinates: [], approvals: []
   };
   const inboundEvents = {
     async claim(input) {
@@ -103,7 +104,8 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } },
+    ...(approvalService ? { approvalService } : {})
   });
   return { core, calls };
 }
@@ -366,4 +368,35 @@ test("provider redelivery cannot change the payload bound to its original event"
   assert.equal(result.code, "INBOUND_EVENT_PAYLOAD_MISMATCH");
   assert.equal(calls.processingClaims.length, 0);
   assert.equal(calls.verifications.length, 0);
+});
+
+test("ordinary text YES is interpreted and never reaches the approval path", async () => {
+  const approvalService = { async consumeSelection(input) { calls.approvals.push(input); return "consumed"; } };
+  const { core, calls } = harness({ approvalService });
+  const result = await core.handle({ ...base, eventType: "text", content: "yes" });
+  assert.equal(result.outcome, "proposal_ready");
+  assert.equal(calls.interpretations.length, 1);
+  assert.equal(calls.approvals.length, 0);
+});
+
+test("verified button selection uses exact approval service instead of generic protocol verifier", async () => {
+  let approvals = 0;
+  const approvalService = { async consumeSelection({ identity, payload }) {
+    approvals += 1;
+    assert.equal(identity.actorId, "actor-1");
+    assert.equal(payload.selectionId, "opaque-selection");
+    return "consumed";
+  } };
+  const { core, calls } = harness({ approvalService });
+  const hash = "sha256:" + "a".repeat(64);
+  const result = await core.handle({
+    ...base, eventType: "button",
+    payload: { selectionKind: "button", selectionId: "opaque-selection", stanzaId: "provider-message-1" },
+    payloadHash: hash, providerProof: { payloadHash: hash }
+  });
+  assert.equal(result.outcome, "verified_event_received");
+  assert.equal(approvals, 1);
+  assert.equal(calls.verifications.length, 0);
+  assert.equal(calls.interpretations.length, 0);
+  assert.equal(calls.audits.at(-1).kind, "APPROVAL_CONSUMED");
 });
