@@ -7,6 +7,9 @@ export function createTradesWorkService({workRecordService,knowledgeBaseService=
   async findKnowledge({jurisdiction,knowledgeType,limit=30}={}){if(!knowledgeBaseService)return{ok:true,entries:[],available:false};return knowledgeBaseService.searchShared({domain:"trades",jurisdiction,knowledgeType,limit});},
   async saveQuote({actorId,eventId,quoteId,expectedVersion=0,customerRef,jobRef,quoteInput,assumptions=[],exclusions=[],validUntil,ownerConfirmed}){
    if(!valid(actorId)||!valid(eventId)||!valid(quoteId)||!valid(customerRef)||!valid(jobRef)||!optionalList(assumptions)||!optionalList(exclusions)||!valid(validUntil)||ownerConfirmed!==true)return{ok:false,code:"QUOTE_OWNER_CONFIRMATION_REQUIRED"};
+   const previous=expectedVersion?await workRecordService.get({actorId,domain:"trades",recordType:"trade-quote",recordId:quoteId}):null;
+   if(expectedVersion&&(!previous?.ok||previous.version!==expectedVersion))return previous?.ok?{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"}:previous;
+   if(previous?.ok&&previous.record.status!=="DRAFT")return{ok:false,code:"APPROVED_QUOTE_LOCKED"};
    const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
    const record={schema:"trade-quote:v1",customerRef,jobRef,quote:calculated.quote,assumptions,exclusions,validUntil,status:"DRAFT",customerApproval:"NOT_REQUESTED",ownerReview:"REQUIRED",confirmed:true};
    const saved=await workRecordService.put({actorId,eventId,domain:"trades",recordType:"trade-quote",recordId:quoteId,expectedVersion,record});
