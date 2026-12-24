@@ -3,7 +3,7 @@ export function createD1AuditRepository(db,{idFactory,clock}={}){
  if(!db||typeof db.prepare!=="function")throw new TypeError("D1 database is required");
  if(!idFactory||typeof idFactory.create!=="function"||!clock||typeof clock.now!=="function")throw new TypeError("Audit ID factory and clock are required");
  return Object.freeze({async record(entry){
-  if(!entry||!valid(entry.kind,80)||!valid(entry.eventId)||!valid(entry.actorId)||!valid(entry.identityId,200)&&entry.identityId!==undefined||!valid(entry.eventType,80)&&entry.eventType!==undefined)throw new TypeError("Invalid audit event");
+  if(!entry||!valid(entry.kind,80)||!valid(entry.eventId)||!valid(entry.actorId)||(entry.identityId!==undefined&&!valid(entry.identityId,200))||(entry.eventType!==undefined&&!valid(entry.eventType,80)))throw new TypeError("Invalid audit event");
   const auditId=idFactory.create({eventId:entry.eventId,kind:entry.kind});
   const occurredAt=clock.now();
   if(!valid(auditId)||typeof occurredAt!=="string"||Number.isNaN(Date.parse(occurredAt)))throw new TypeError("Invalid audit metadata");
