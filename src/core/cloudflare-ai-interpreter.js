@@ -21,12 +21,12 @@ export function createCloudflareAiInterpreter({ai,model}){
  if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
  return Object.freeze({async interpret({content,modality,channel,requestContext=[]}){
   if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
-  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,status:task.status,capabilityRef:task.capabilityRef,updatedAt:task.updatedAt})): [];
+  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,status:task.status,capabilityRef:task.capabilityRef,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
   const prompt=[
    "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
    "Extract only the user's intended request and explicit entities. If ambiguous, incomplete, unsafe to infer, or not reliably understood, set clarificationRequired true and confidence below 0.75.",
    "Return one JSON object only with keys: summary (string), confidence (number 0..1), clarificationRequired (boolean), entities (array of {type:string,value:string}), requestDisposition (new|continue|ambiguous), taskId (string or null).",
-   "These candidate records currently contain no decrypted user-goal summaries. Until a trusted goal summary is supplied, do not choose continue; choose new or ambiguous. Never guess which task the user means and never invent a taskId.",
+   "Choose continue only when the user message clearly continues exactly one candidate whose decrypted goalSummary matches. Select only that exact taskId. If none matches choose new; if multiple match or context is missing choose ambiguous. Never guess or invent a taskId.",\n   "When continuing, summary must be the updated concise full goal summary, retaining relevant prior context without copying secrets or unnecessary personal data.",
    "Do not invent missing values, availability, prices, requirements, deadlines, eligibility, status, or facts.",
    "Authenticated owner's active task candidates: "+JSON.stringify(candidates),
    "User message:"
