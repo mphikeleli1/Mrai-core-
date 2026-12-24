@@ -609,3 +609,33 @@ test("declining appeal preparation keeps the already-saved NSFAS case and makes 
  assert.match(calls.sealed.at(-1).body,/case remains saved privately/);
  assert.match(calls.sealed.at(-1).body,/Nothing has been submitted/);
 });
+
+
+test("NSFAS draft requests a separate purpose-bound permission before storing supporting documents",async()=>{
+ const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please reassess my funding."}];
+ const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ let storageRequest;
+ const consentService={
+  async activeGrantForTask(input){return input.scope==="nsfas:appeal:prepare"?{consentId:"consent:appeal-1",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"}:null;},
+  async request(input){storageRequest=input;return{outcome:"pending",requestId:"storage-request-1"};}
+ };
+ const nsfasCaseService={async saveAppealDraft(){return{ok:true,version:1,missingEvidence:["official-institutional-academic-record"]};}};
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ const result=await core.handle({...base,eventType:"text",content:"Prepare my appeal"});
+ assert.equal(result.replyQueued,true);
+ assert.equal(storageRequest.scope,"nsfas:appeal:prepare");
+ assert.equal(storageRequest.purposeHash,"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5");
+ assert.equal(storageRequest.taskId,"task-evt-1");
+ assert.match(calls.sealed.at(-1).body,/confirm that exact document before downloading or saving it/);
+ assert.equal(calls.sealed.at(-1).buttons[0].buttonId,"consent:grant:storage-request-1");
+});
+
+test("granting NSFAS document-storage permission explains the exact-file confirmation boundary",async()=>{
+ const hash="sha256:"+"b".repeat(64);
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent:storage-1",taskId:"task-evt-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5"};}};
+ const {core,calls}=harness({requestContext:nsfasContext,consentService});
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"consent:grant:storage-request-1",stanzaId:"storage-consent"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_document_storage_allowed");
+ assert.match(calls.sealed.at(-1).body,/confirm that exact file before downloading or saving it/);
+ assert.match(calls.sealed.at(-1).body,/No document has been received or stored yet/);
+});
