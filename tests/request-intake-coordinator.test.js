@@ -7,7 +7,6 @@ import {createRequestIntakeCoordinator} from "../src/core/request-intake-coordin
 function harness(){
  const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),contexts=new Map(),transitions=[];
  const taskService={
-  async listResumable({actorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===actorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({...t}));},
   async create(input){if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
   async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
  };
