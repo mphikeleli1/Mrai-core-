@@ -13,7 +13,8 @@ function normalize(value){
  const entities=Array.isArray(value.entities)?value.entities.slice(0,30).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.type==="string"&&typeof x.value==="string"&&x.type.length<=80&&x.value.length<=500).map(x=>({type:x.type,value:x.value})): [];
  const requestDisposition=["new","continue","pause","resume","ambiguous"].includes(value.requestDisposition)?value.requestDisposition:"ambiguous";
  const taskId=typeof value.taskId==="string"&&value.taskId.length<=200?value.taskId:null;
- return {summary:value.summary.trim(),confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities,requestDisposition,taskId};
+ const pauseTaskId=typeof value.pauseTaskId==="string"&&value.pauseTaskId.length<=200?value.pauseTaskId:null;
+ return {summary:value.summary.trim(),confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities,requestDisposition,taskId,pauseTaskId};
 }
 
 /** Natural-language interpretation only. This adapter cannot call tools or execute user requests. */
@@ -26,7 +27,7 @@ export function createCloudflareAiInterpreter({ai,model}){
    "You are mrAI Core's intent and clarification interpreter. You do not execute tasks, provide advice, call tools, browse, approve actions, or claim anything has been done.",
    "Extract only the user's intended request and explicit entities. If ambiguous, incomplete, unsafe to infer, or not reliably understood, set clarificationRequired true and confidence below 0.75.",
    "Return one JSON object only with keys: summary (string), confidence (number 0..1), clarificationRequired (boolean), entities (array of {type:string,value:string}), requestDisposition (new|continue|ambiguous), taskId (string or null).",
-   "Choose continue only when the user clearly continues exactly one candidate. Choose pause only for an explicit request to pause one exact safe task; choose resume only for an explicit request to resume one exact PAUSED task. For pause/resume, select only the exact taskId from supplied candidates. If none matches choose new; if multiple match or context is missing choose ambiguous. Never guess or invent a taskId.",
+   "Choose continue only when the user clearly continues exactly one candidate. Choose pause only for a pause-only request, and resume only for an explicit resume request. When the user pauses one task to start a different request, choose requestDisposition=new and set pauseTaskId to the exact safe existing candidate being paused; the new summary must describe only the new request. Use exact candidate IDs only. If unclear, choose ambiguous. Never guess or invent an ID.",
    "When continuing, summary must be the updated concise full goal summary, retaining relevant prior context without copying secrets or unnecessary personal data.",
    "Do not invent missing values, availability, prices, requirements, deadlines, eligibility, status, or facts.",
    "Authenticated owner's active task candidates: "+JSON.stringify(candidates),
