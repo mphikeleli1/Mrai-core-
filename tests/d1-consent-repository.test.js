@@ -55,3 +55,14 @@ test("the same grant decision event can recover its existing exact grant",async(
  assert.equal(result.taskId,"task-1");
  assert.equal(selects,2);
 });
+
+test("active consent lookup for a task joins the exact granted request",async()=>{
+ let query,values;
+ const db={prepare(sql){query=sql;return{bind(...args){values=args;return{async first(){return{consent_id:"consent:req-1",actor_id:"actor-1",scope:"nsfas:appeal:prepare",purpose_hash:"sha256:"+"b".repeat(64),version:1,granted_at:"2026-12-24T12:00:00.000Z",expires_at:"2026-12-24T12:10:00.000Z"};}};}};}};
+ const repository=createD1ConsentRepository(db);
+ const result=await repository.getActiveGrantForTask({actorId:"actor-1",taskId:"task-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:"+"b".repeat(64),now:"2026-12-24T12:01:00.000Z"});
+ assert.equal(result.consentId,"consent:req-1");
+ assert.match(query,/JOIN consent_requests/);
+ assert.match(query,/r.task_id=\?/);
+ assert.deepEqual(values,["actor-1","task-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"actor-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"2026-12-24T12:01:00.000Z"]);
+});
