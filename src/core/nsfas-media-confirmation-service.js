@@ -1,0 +1,45 @@
+function valid(v,max=500){return typeof v==="string"&&v.trim().length>0&&v.length<=max;}
+function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
+function hex(v){return Array.from(v,b=>b.toString(16).padStart(2,"0")).join("");}
+async function digest(v){return "sha256:"+hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))));}
+function token(){const b=new Uint8Array(32);crypto.getRandomValues(b);return hex(b);}
+const TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
+
+/**
+ * Durable, one-use confirmation for one exact WhatsApp attachment.
+ * Metadata (including provider download URL) is encrypted; only its hash,
+ * owner/task binding, expiry and decision state remain queryable.
+ */
+export function createNsfasMediaConfirmationService({repository,artifactSealer,clock,idGenerator,ttlMs=10*60*1000}={}){
+ if(!repository||typeof repository.createPending!=="function"||typeof repository.consume!=="function"||typeof artifactSealer?.seal!=="function"||typeof artifactSealer?.open!=="function"||typeof clock?.now!=="function"||typeof idGenerator?.next!=="function")throw new TypeError("Media confirmation persistence dependencies are required");
+ if(!Number.isSafeInteger(ttlMs)||ttlMs<60000||ttlMs>30*60*1000)throw new TypeError("Media confirmation lifetime is invalid");
+ return Object.freeze({
+  async prepare({actorId,identityId,taskId,eventId,providerEventId,downloadUrl,fileName,contentType}={}){
+   if(![actorId,identityId,taskId,eventId,providerEventId,fileName,downloadUrl].every(valid)||fileName.length>180||!TYPES.has(contentType))return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
+   let url;try{url=new URL(downloadUrl);}catch{return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};}
+   if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
+   const confirmationId=idGenerator.next({kind:"media_confirmation",taskId});
+   const selectionToken=token(),selectionHash=await digest(selectionToken),now=clock.now();
+   if(!valid(confirmationId)||!valid(now)||Number.isNaN(Date.parse(now)))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_CLOCK_UNAVAILABLE"};
+   const expiresAt=new Date(Date.parse(now)+ttlMs).toISOString();
+   const metadata={downloadUrl,fileName,contentType,providerEventId,eventId};
+   const sealed=await artifactSealer.seal(metadata,{ownerId:actorId,eventId:confirmationId,purpose:"nsfas_media_confirmation:v1"});
+   if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||!sealed.ciphertext.length||!valid(sealed.hash,256))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_SEAL_FAILED"};
+   let saved;try{saved=await repository.createPending({confirmationId,actorId,identityId,taskId,providerEventId,selectionHash,metadataCiphertext:sealed.ciphertext,metadataHash:sealed.hash,createdAt:now,expiresAt});}catch{return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_PERSISTENCE_UNAVAILABLE"};}
+   if(saved?.outcome!=="created")return{outcome:"rejected",code:saved?.code??"MEDIA_CONFIRMATION_ALREADY_EXISTS"};
+   return{outcome:"pending",confirmationId,allowSelectionId:"media:confirm:"+selectionToken,declineSelectionId:"media:decline:"+selectionToken,expiresAt,sideEffects:false};
+  },
+  async decide({actorId,identityId,taskId,selectionId,eventId}={}){
+   if(![actorId,identityId,taskId,eventId,selectionId].every(valid)||selectionId.length>256)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_DECISION_INVALID"};
+   const match=/^media:(confirm|decline):([a-f0-9]{64})$/.exec(selectionId);
+   if(!match)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_SELECTION_INVALID"};
+   const selectionHash=await digest(match[2]),decision=match[1]==="confirm"?"CONFIRMED":"DECLINED";
+   let consumed;try{consumed=await repository.consume({actorId,identityId,taskId,selectionHash,eventId,decision,decidedAt:clock.now()});}catch{return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_PERSISTENCE_UNAVAILABLE"};}
+   if(consumed?.outcome!=="consumed")return{outcome:consumed?.outcome==="unavailable"?"unavailable":"rejected",code:consumed?.code??"MEDIA_CONFIRMATION_NOT_ACTIVE"};
+   if(decision==="DECLINED")return{outcome:"declined",taskId,sideEffects:false};
+   let metadata;try{metadata=await artifactSealer.open({ciphertext:consumed.metadataCiphertext,hash:consumed.metadataHash},{ownerId:actorId,eventId:consumed.confirmationId,purpose:"nsfas_media_confirmation:v1"});}catch{return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_METADATA_UNAVAILABLE"};}
+   if(!record(metadata)||metadata.providerEventId!==consumed.providerEventId||!valid(metadata.downloadUrl)||!valid(metadata.fileName)||!TYPES.has(metadata.contentType))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_METADATA_INVALID"};
+   return{outcome:"confirmed",confirmationId:consumed.confirmationId,taskId,providerEventId:consumed.providerEventId,metadata,sideEffects:false};
+  }
+ });
+}
