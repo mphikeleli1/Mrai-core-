@@ -1,0 +1,39 @@
+function changedExactlyOnce(result){
+  return result!==null&&typeof result==="object"&&result.success!==false&&
+    result.meta!==null&&typeof result.meta==="object"&&result.meta.changes===1;
+}
+function statement(db,sql,values){return db.prepare(sql).bind(...values);}
+
+/**
+ * Cloudflare D1 task repository.
+ * Each task write and its audit event are committed in one D1 batch transaction.
+ * No user content, PII, document bytes, provider payloads or secrets are stored here.
+ */
+export function createD1TaskRepository(db){
+  if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("A Cloudflare D1 database binding is required");
+  return Object.freeze({
+    async createTask(task,event){
+      const results=await db.batch([
+        statement(db,
+          "INSERT INTO tasks (task_id,owner_actor_id,capability_ref,correlation_id,status,version,created_at,updated_at,last_event_id) VALUES (?,?,?,?,?,?,?,?,?)",
+          [task.taskId,task.ownerActorId,task.capabilityRef,task.correlationId,task.status,task.version,task.createdAt,task.updatedAt,event.eventId]),
+        statement(db,
+          "INSERT INTO task_events (event_id,task_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,?,?,?,?,?,?,?,? FROM tasks WHERE task_id=? AND last_event_id=?",
+          [event.eventId,event.taskId,event.actorId,event.type,event.fromStatus??null,event.toStatus??task.status,event.fromVersion,event.toVersion,event.occurredAt,task.taskId,event.eventId])
+      ]);
+      return Array.isArray(results)&&results.length===2&&changedExactlyOnce(results[0])&&changedExactlyOnce(results[1]);
+    },
+
+    async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
+      const results=await db.batch([
+        statement(db,
+          "UPDATE tasks SET status=?,version=?,updated_at=?,last_event_id=? WHERE task_id=? AND owner_actor_id=? AND version=? AND status=? AND capability_ref=? AND correlation_id=? AND created_at=?",
+          [nextTask.status,nextTask.version,nextTask.updatedAt,event.eventId,taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt]),
+        statement(db,
+          "INSERT INTO task_events (event_id,task_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,?,?,?,?,?,?,?,? FROM tasks WHERE task_id=? AND last_event_id=? AND version=?",
+          [event.eventId,event.taskId,event.actorId,event.type,event.fromStatus,event.toStatus,event.fromVersion,event.toVersion,event.occurredAt,taskId,event.eventId,nextTask.version])
+      ]);
+      return Array.isArray(results)&&results.length===2&&changedExactlyOnce(results[0])&&changedExactlyOnce(results[1]);
+    }
+  });
+}
