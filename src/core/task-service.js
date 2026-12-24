@@ -17,10 +17,11 @@ function frozen(v){return Object.freeze({...v});}
 function reject(code){return Object.freeze({outcome:"rejected",code,sideEffects:false});}
 
 /** Repository methods must atomically persist task + event and return true only after commit. */
-export function createTaskService({repository,clock,idGenerator}){
+export function createTaskService({repository,clock,idGenerator,transitionPolicy}){
   if(!repository||typeof repository.createTask!=="function"||typeof repository.compareAndSetTask!=="function")throw new TypeError("Atomic task repository is required");
   if(!clock||typeof clock.now!=="function")throw new TypeError("clock.now is required");
   if(!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("idGenerator.next is required");
+  if(!transitionPolicy||typeof transitionPolicy.authorize!=="function")throw new TypeError("transitionPolicy.authorize is required");
   return Object.freeze({
     async create({actorId,capabilityRef,correlationId}){
       if(!nonEmpty(actorId))return reject("INVALID_ACTOR");
@@ -36,7 +37,7 @@ export function createTaskService({repository,clock,idGenerator}){
       catch{return reject("TASK_CREATE_UNAVAILABLE");}
       return Object.freeze({outcome:"created",task,sideEffects:false});
     },
-    async transition({task,actorId,expectedVersion,nextStatus}){
+    async transition({task,actorId,expectedVersion,nextStatus,evidence=null}){
       if(!task||!nonEmpty(task.taskId)||!nonEmpty(actorId))return reject("INVALID_TASK_REFERENCE");
       if(task.ownerActorId!==actorId)return reject("TASK_OWNER_MISMATCH");
       if(!Number.isSafeInteger(expectedVersion)||expectedVersion<0||task.version!==expectedVersion)return reject("TASK_VERSION_MISMATCH");
