@@ -17,6 +17,8 @@ import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js"
 import {createAesGcmArtifactSealer} from "./aes-gcm-artifact-sealer.js";
 import {createProfessionalWorkService} from "./professional-work-service.js";
 import {createD1ProfessionalProfileRepository} from "../infrastructure/d1-professional-profile-repository.js";
+import {createEncryptedWorkRecordService} from "./encrypted-work-record-service.js";
+import {createD1WorkRecordRepository} from "../infrastructure/d1-work-record-repository.js";
 import {createD1ConsentRepository} from "../infrastructure/d1-consent-repository.js";
 import {createCloudflareAiInterpreter} from "./cloudflare-ai-interpreter.js";
 import {createDefaultReplyComposer} from "./default-reply-composer.js";
@@ -67,6 +69,8 @@ export function createGreenApiCoreComposition({
  const sealer=artifactSealer??createAesGcmArtifactSealer({keyHex:artifactKeyHex});
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
+ const workRecordRepository=createD1WorkRecordRepository(db);
+ const workRecordService=createEncryptedWorkRecordService({repository:workRecordRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,clock});
  const consentRepository=createD1ConsentRepository(db);
  const approvalService=createApprovalService({repository:approvalRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,clock,idGenerator:{next:(context={})=>(context.kind??"approval")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const executionService=createExecutionService({repository:executionRepository,consentRepository,artifactSealer:sealer,capabilityRegistry,adapters:executionAdapters,clock,idGenerator:{next:(context={})=>(context.kind??"execution")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
@@ -97,5 +101,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,consentRepository,professionalWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,consentRepository,professionalWorkService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
