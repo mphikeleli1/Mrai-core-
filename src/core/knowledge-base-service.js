@@ -14,12 +14,12 @@ export function createKnowledgeBaseService({repository,consentRepository,artifac
    if(![actorId,eventId,knowledgeId,domain,knowledgeType,title,sourceRef,sourcePublisher,observedAt].every(valid)||!safeContent(lesson)||!CONFIDENCE.has(confidence)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0)return{ok:false,code:"KNOWLEDGE_ENTRY_INVALID"};
    if(!await consentRepository.hasActiveGrant({actorId,scope:"knowledge:private:write",now:clock()}))return{ok:false,code:"KNOWLEDGE_CONSENT_REQUIRED"};
    const row={knowledgeId,visibility:"PRIVATE",ownerActorId:actorId,contributorActorId:actorId,domain,jurisdiction:jurisdiction??null,knowledgeType,sourceType:"OWNER_LESSON",sourceRef,sourcePublisher,observedAt,freshUntil:null,confidence,status:"PRIVATE",reviewedBy:null,reviewedAt:null,version:expectedVersion+1,lastEventId:eventId,createdAt:clock(),updatedAt:clock()};
-   const sealed=await seal({title,lesson},{visibility:"PRIVATE",ownerActorId,knowledgeId,eventId});
+   const sealed=await seal({title,lesson},{visibility:"PRIVATE",ownerActorId:actorId,knowledgeId,eventId});
    const saved=await repository.put({...row,titleCiphertext:sealed.ciphertext,contentCiphertext:sealed.ciphertext,contentHash:sealed.hash,expectedVersion});
    return saved?{ok:true,knowledgeId,version:row.version,visibility:"PRIVATE"}:{ok:false,code:"KNOWLEDGE_VERSION_CONFLICT"};
   },
   async proposeSharedKnowledge({actorId,eventId,knowledgeId,expectedVersion=0,domain,jurisdiction,knowledgeType,title,lesson,sourceType,sourceRef,sourcePublisher,observedAt,freshUntil,confidence="MEDIUM",ownerConfirmedShare,containsPersonalData}){
-   if(![actorId,eventId,knowledgeId,domain,knowledgeType,title,sourceRef,sourcePublisher,observedAt].every(valid)||!safeContent(lesson)||!SOURCES.has(sourceType)||sourceType==="OWNER_LESSON"||!CONFIDENCE.has(confidence)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||ownerConfirmedShare!==true||containsPersonalData!==false)return{ok:false,code:"SHARED_KNOWLEDGE_REQUIRES_EXPLICIT_SAFE_CONTRIBUTION"};
+   if(![actorId,eventId,knowledgeId,domain,knowledgeType,title,sourceRef,sourcePublisher,observedAt].every(valid)||(freshUntil!==undefined&&freshUntil!==null&&!valid(freshUntil))||!safeContent(lesson)||!SOURCES.has(sourceType)||sourceType==="OWNER_LESSON"||!CONFIDENCE.has(confidence)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||ownerConfirmedShare!==true||containsPersonalData!==false)return{ok:false,code:"SHARED_KNOWLEDGE_REQUIRES_EXPLICIT_SAFE_CONTRIBUTION"};
    if(!await consentRepository.hasActiveGrant({actorId,scope:"knowledge:share",now:clock()}))return{ok:false,code:"KNOWLEDGE_SHARING_CONSENT_REQUIRED"};
    const now=clock();
    const row={knowledgeId,visibility:"SHARED",ownerActorId:null,contributorActorId:actorId,domain,jurisdiction:jurisdiction??null,knowledgeType,sourceType,sourceRef,sourcePublisher,observedAt,freshUntil:freshUntil??null,confidence,status:"PENDING_REVIEW",reviewedBy:null,reviewedAt:null,version:expectedVersion+1,lastEventId:eventId,createdAt:now,updatedAt:now};
@@ -33,7 +33,7 @@ export function createKnowledgeBaseService({repository,consentRepository,artifac
    if(!row||row.status!=="PENDING_REVIEW"||row.version!==expectedVersion)return{ok:false,code:"KNOWLEDGE_REVIEW_CONFLICT"};
    const content=await open(row);
    const verdict=await reviewAuthority.verify({reviewerId,entry:{...row,title:content.title,lesson:content.lesson}});
-   if(!verdict||verdict.verified!==true||verdict.independent!==true)return{ok:false,code:"KNOWLEDGE_NOT_VERIFIED"};
+   if(!verdict||verdict.verified!==true||verdict.independent!==true||verdict.sourceVerified!==true||verdict.privacyCleared!==true||verdict.freshnessChecked!==true)return{ok:false,code:"KNOWLEDGE_NOT_VERIFIED"};
    const saved=await repository.put({...row,status:"VERIFIED",reviewedBy:reviewerId,reviewedAt:clock(),lastEventId:eventId,updatedAt:clock(),expectedVersion});
    return saved?{ok:true,knowledgeId,status:"VERIFIED",version:expectedVersion+1}:{ok:false,code:"KNOWLEDGE_VERSION_CONFLICT"};
   },
