@@ -7,6 +7,23 @@ const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_REQUIRED_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date","nsfas_appeal_option_visible","nsfas_appeal_ground"];
+const NSFAS_EVIDENCE_LABELS = Object.freeze({
+ "latest-SARS-ITA34":"your latest SARS income-tax assessment",
+ "death-certificate":"the death certificate",
+ "NSFAS-vulnerable-child-form":"the NSFAS vulnerable-child form",
+ "court-order-declaring-independence":"the court order confirming independence",
+ "divorce-decree-showing-one-parent-responsibility":"the divorce order showing which parent is responsible",
+ "university-completed-and-signed-propensity-form":"the university's completed and signed propensity form",
+ "TVET-college-completed-and-signed-propensity-form":"the TVET college's completed and signed propensity form",
+ "official-medical-evidence-covering-at-least-two-months":"medical evidence covering the required period",
+ "official-proof-of-childbirth":"official proof of childbirth",
+ "official-disability-and-academic-impact-evidence":"official evidence of the disability and its effect on studies",
+ "official-crime-and-academic-impact-evidence":"official evidence of the crime and its effect on studies",
+ "college-confirmation-and-propensity-evidence":"college confirmation and propensity evidence",
+ "official-institutional-academic-record":"an official academic record from your institution"
+});
+function nsfasEvidenceLabels(items){return Array.isArray(items)?items.map(item=>NSFAS_EVIDENCE_LABELS[item]??"the official document supporting your appeal").filter(Boolean):[];}
+
 function hasAllNsfasFields(entities) { return Array.isArray(entities) && NSFAS_REQUIRED_FIELDS.every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
 function nsfasDetails(entities) {
   if (!Array.isArray(entities)) return null;
@@ -390,7 +407,9 @@ export function createCore({
                   consentId:grant.consentId,purposeHash:grant.purposeHash,consentScope:NSFAS_APPEAL_SCOPE
                 });
                 if (draft?.ok) {
-                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It still needs supporting documents and your review. Nothing has been submitted.\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
+                  const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
+                  const evidenceNote = missingEvidence.length ? "\\n\\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\\n\\nThe supporting documents still need to be checked.";
+                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\\n\\nYour statement:\\n"+studentStatement.trim()+"\\n\\nWhat you are asking NSFAS to do:\\n"+requestedOutcome.trim()+"\\n\\nPlease check that every detail is accurate before using it."];
                 } else {
                   directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
                 }
