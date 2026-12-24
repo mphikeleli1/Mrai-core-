@@ -400,42 +400,73 @@ export function createCore({
             const details = nsfasDetails(activeEntities);
             const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
             const requestedOutcome = activeEntities.find(item => item?.type === "nsfas_requested_outcome")?.value;
-            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true &&
-                result.outcome === "proposal_ready" && typeof studentStatement === "string" && studentStatement.trim() &&
-                typeof requestedOutcome === "string" && requestedOutcome.trim() &&
-                consentService && typeof consentService.activeGrantForTask === "function" &&
-                nsfasCaseService && typeof nsfasCaseService.saveAppealDraft === "function") {
-              const grant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH});
-              if (grant) {
-                const draft = await nsfasCaseService.saveAppealDraft({
-                  actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,
-                  draftId:"nsfas-appeal:"+intake.taskId,appealGround:details.appealGround,
-                  studentStatement,requestedOutcome,evidenceRefs:[],ownerConfirmed:true,
-                  consentId:grant.consentId,purposeHash:grant.purposeHash,consentScope:NSFAS_APPEAL_SCOPE
-                });
-                if (draft?.ok) {
-                  const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
-                  const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
-                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
-                } else {
-                  directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
+            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
+              if (!consentService || typeof consentService.activeGrantForTask !== "function") {
+                directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
+              } else {
+                let caseGrant = null;
+                let appealGrant = null;
+                try {
+                  caseGrant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH});
+                  if (details.portalStatus === "REJECTED") {
+                    appealGrant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH});
+                  }
+                } catch {
+                  directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
+                }
+                if (!directReplies && appealGrant) {
+                  if (typeof studentStatement !== "string" || !studentStatement.trim()) {
+                    directReplies = ["In your own words, what happened that makes you believe NSFAS should reconsider its decision?"];
+                  } else if (typeof requestedOutcome !== "string" || !requestedOutcome.trim()) {
+                    directReplies = ["What would you like NSFAS to do after reviewing your case?"];
+                  } else if (nsfasCaseService && typeof nsfasCaseService.saveAppealDraft === "function") {
+                    const draft = await nsfasCaseService.saveAppealDraft({
+                      actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,
+                      draftId:"nsfas-appeal:"+intake.taskId,appealGround:details.appealGround,
+                      studentStatement,requestedOutcome,evidenceRefs:[],ownerConfirmed:true,
+                      consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash,consentScope:NSFAS_APPEAL_SCOPE
+                    });
+                    if (draft?.ok) {
+                      const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
+                      const evidenceNote = missingEvidence.length ? "\\n\\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\\n\\nThe supporting documents still need to be checked.";
+                      directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\\n\\nYour statement:\\n"+studentStatement.trim()+"\\n\\nWhat you are asking NSFAS to do:\\n"+requestedOutcome.trim()+"\\n\\nPlease check that every detail is accurate before using it."];
+                    } else {
+                      directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
+                    }
+                  } else {
+                    directReplies = ["I couldn't prepare the draft just now. Nothing was submitted or changed. Please try again."];
+                  }
+                } else if (!directReplies && caseGrant && details.portalStatus === "REJECTED") {
+                  const appealRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId});
+                  if (appealRequest.outcome === "pending") {
+                    directReplies = [{
+                      body:"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.",
+                      buttons:[
+                        {type:"reply",buttonId:"consent:grant:"+appealRequest.requestId,buttonText:"Allow"},
+                        {type:"reply",buttonId:"consent:deny:"+appealRequest.requestId,buttonText:"No"}
+                      ]
+                    }];
+                  } else {
+                    directReplies = ["Your private case is saved. I couldn't request permission to prepare an appeal draft just now. Nothing has been submitted; please ask me to continue when ready."];
+                  }
+                } else if (!directReplies && caseGrant) {
+                  directReplies = ["Your NSFAS details are saved privately. This is not recorded as a rejected application, so I won't start an appeal. I'll help identify the correct next step first."];
+                } else if (!directReplies) {
+                  const request = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId});
+                  if (request.outcome === "pending") {
+                    directReplies = [{
+                      body:"May I save these NSFAS details in your private case so I can help prepare the next steps? This does not submit an appeal.",
+                      buttons:[
+                        {type:"reply",buttonId:"consent:grant:"+request.requestId,buttonText:"Allow"},
+                        {type:"reply",buttonId:"consent:deny:"+request.requestId,buttonText:"No"}
+                      ]
+                    }];
+                  } else {
+                    directReplies = ["I couldn't ask for permission just now, so I haven't saved anything. Please try again."];
+                  }
                 }
               }
-            }
-            if (!directReplies && details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
-              const request = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
-              if (request.outcome === "pending") {
-                directReplies = [{
-                  body: "May I save these NSFAS details in your private case so I can help prepare the next steps? This does not submit an appeal.",
-                  buttons: [
-                    {type:"reply",buttonId:"consent:grant:"+request.requestId,buttonText:"Allow"},
-                    {type:"reply",buttonId:"consent:deny:"+request.requestId,buttonText:"No"}
-                  ]
-                }];
-              } else {
-                directReplies = ["I couldn't ask for permission just now, so I haven't saved anything. Please try again."];
-              }
-            } else if (!directReplies && hasAllNsfasFields(activeEntities)) {
+            }            } else if (!directReplies && hasAllNsfasFields(activeEntities)) {
               directReplies = ["One of the details isn't clear enough to save safely. Could you check it and tell me the exact wording?"];
             }
           }
