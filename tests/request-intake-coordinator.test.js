@@ -8,10 +8,10 @@ function harness(){
  const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),contexts=new Map(),transitions=[];
  const taskService={
   async create(input){if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,threadId:"thread-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
-  async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
+  async transition({task,nextStatus,expectedVersion}){assert.equal(task.version,expectedVersion);const next={...task,status:nextStatus,pausedFromStatus:nextStatus==="PAUSED"?task.status:(task.status==="PAUSED"?null:task.pausedFromStatus??null),version:expectedVersion+1};tasks.set(task.correlationId,next);transitions.push(nextStatus);return{outcome:"transitioned",task:next};}
  };
  const contextRepository={
-  async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,threadId:t.threadId,ownerActorId:t.ownerActorId,status:t.status,taskVersion:t.version,capabilityRef:t.capabilityRef,correlationId:t.correlationId,createdAt:"2026-12-24T09:00:00Z",updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
+  async listForOwner({ownerActorId,limit}){return [...tasks.values()].filter(t=>t.ownerActorId===ownerActorId&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(t.status)).slice(0,limit).map(t=>({taskId:t.taskId,threadId:t.threadId,ownerActorId:t.ownerActorId,status:t.status,pausedFromStatus:t.pausedFromStatus??null,taskVersion:t.version,capabilityRef:t.capabilityRef,correlationId:t.correlationId,createdAt:"2026-12-24T09:00:00Z",updatedAt:"2026-12-24T10:00:00Z",...(contexts.get(t.taskId)??{})}));},
   async getByTask({ownerActorId,taskId}){const t=[...tasks.values()].find(x=>x.taskId===taskId&&x.ownerActorId===ownerActorId);return t?{taskId,threadId:t.threadId,ownerActorId,status:t.status,contextVersion:contexts.get(taskId)?.contextVersion??0,lastEventId:contexts.get(taskId)?.lastEventId??null}:null;},
   async save(input){contexts.set(input.taskId,{contextCiphertext:input.ciphertext,contextHash:input.hash,contextVersion:(contexts.get(input.taskId)?.contextVersion??0)+1,lastEventId:input.eventId});return true;}
  };
@@ -49,6 +49,16 @@ test("encrypted goal context lets a clear follow-up resume the exact task",async
  assert.deepEqual(transitions,["UNDERSTANDING","NEEDS_INPUT","UNDERSTANDING"]);
 });
 
+test("pause and resume preserve the same request task and prior state",async()=>{
+ const {coordinator,tasks,contexts}=harness();
+ const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-pause",outcome:"clarification_required",requestDisposition:"new"});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-pause",proposal:{summary:"Prepare my CV",entities:[]}});
+ const paused=await coordinator.coordinate({actorId:"actor-1",eventId:"event-pause-2",outcome:"proposal_ready",requestDisposition:"pause",taskId:first.taskId});
+ assert.equal(paused.taskStatus,"PAUSED");assert.equal(tasks.get("event-pause").pausedFromStatus,"NEEDS_INPUT");
+ const resumed=await coordinator.coordinate({actorId:"actor-1",eventId:"event-pause-3",outcome:"proposal_ready",requestDisposition:"resume",taskId:first.taskId});
+ assert.equal(resumed.taskId,first.taskId);assert.equal(resumed.threadId,first.threadId);assert.equal(resumed.taskStatus,"NEEDS_INPUT");
+ assert.equal(tasks.size,1);assert.ok(contexts.has(first.taskId));
+});
 test("ambiguous continuation is isolated in a clarification task, never attached to a candidate",async()=>{
  const{coordinator,tasks}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-5",outcome:"clarification_required",requestDisposition:"new"});
