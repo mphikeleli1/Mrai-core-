@@ -25,7 +25,8 @@ function harness({ readiness = "VERIFIED", opened = { body: "Reply text" }, send
       };
     },
     async markSent(input) { calls.sent.push(input); return true; },
-    async markFailed(input) { calls.failed.push(input); return true; },\n    async releaseDispatch(input) { calls.released.push(input); return true; },
+    async markFailed(input) { calls.failed.push(input); return true; },
+    async releaseDispatch(input) { calls.released.push(input); return true; },
     async markUnknown(input) { calls.unknown.push(input); return true; },
     async markCompleted(input) { calls.completed.push(input); return true; }
   };
