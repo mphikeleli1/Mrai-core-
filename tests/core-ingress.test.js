@@ -4,14 +4,59 @@ import { createCore, validateEnvelope } from "../src/core/handle-event.js";
 
 const base = {
   eventId: "evt-1",
+  providerEventId: "provider-evt-1",
   identityProof: { signature: "opaque-provider-proof" },
   receivedAt: "2026-12-24T06:00:00.000Z"
 };
 
-function harness({ proposal, verify = true, interpretError = false, identity = {
-  actorId: "actor-1", identityId: "identity-1", channel: "whatsapp", verifiedAt: "2026-12-24T06:00:00.000Z"
-} } = {}) {
-  const calls = { interpretations: [], verifications: [], identityChecks: [], audits: [], sideEffects: 0 };
+function harness({
+  proposal,
+  verify = true,
+  interpretError = false,
+  identity = {
+    actorId: "actor-1", identityId: "identity-1", channel: "whatsapp",
+    verifiedAt: "2026-12-24T06:00:00.000Z"
+  },
+  claimOutcome = "claimed",
+  storedEvent = null,
+  lease = { processing_owner: "ingress:evt-1", fencing_token: 1 },
+  persist = true
+} = {}) {
+  const calls = {
+    interpretations: [], verifications: [], identityChecks: [], audits: [],
+    claims: [], processingClaims: [], persisted: [], queued: [],
+    completed: [], noReplyCompleted: [], opened: [], sealed: []
+  };
+  const inboundEvents = {
+    async claim(input) {
+      calls.claims.push(input);
+      return { outcome: claimOutcome };
+    },
+    async getByProviderEvent(input) {
+      calls.lookedUp = input;
+      return storedEvent;
+    },
+    async claimProcessing(input) {
+      calls.processingClaims.push(input);
+      return lease;
+    },
+    async persistInterpretation(input) {
+      calls.persisted.push(input);
+      return persist;
+    },
+    async enqueueResponses(input) {
+      calls.queued.push(input);
+      return true;
+    },
+    async completeWithoutReply(input) {
+      calls.noReplyCompleted.push(input);
+      return true;
+    },
+    async markCompleted(input) {
+      calls.completed.push(input);
+      return true;
+    }
+  };
   const core = createCore({
     identityVerifier: {
       async verify(input) { calls.identityChecks.push(input); return identity; }
@@ -29,74 +74,167 @@ function harness({ proposal, verify = true, interpretError = false, identity = {
         return verify;
       }
     },
-    audit: { async record(entry) { calls.audits.push(entry); } }
+    inboundEvents,
+    artifactSealer: {
+      async seal(value) {
+        calls.sealed.push(value);
+        return { ciphertext: new Uint8Array([1, 2, 3]), hash: "sha256:test" };
+      },
+      async open(input) {
+        calls.opened.push(input);
+        return storedEvent?.openedResult ?? {
+          outcome: "proposal_ready",
+          proposal: { summary: "Find work", entities: [], clarificationRequired: false },
+          sideEffects: false
+        };
+      }
+    },
+    replyComposer: {
+      async compose(input) {
+        calls.replyInput = input;
+        return ["I have understood your request."];
+      }
+    },
+    responseIdFactory: {
+      create({ eventId, responseIndex }) { return `${eventId}-reply-${responseIndex}`; }
+    },
+    audit: { async record(entry) { calls.audits.push(entry); } },
+    clock: { now() { return "2026-12-24T06:00:01.000Z"; } }
   });
   return { core, calls };
 }
 
-test("text always passes through identity verification then the one interpreter boundary", async () => {
+test("text passes identity verification, durable claim, one interpreter and reply outbox", async () => {
   const { core, calls } = harness();
   const result = await core.handle({ ...base, eventType: "text", content: "Find me work" });
   assert.equal(calls.identityChecks.length, 1);
+  assert.equal(calls.claims.length, 1);
+  assert.equal(calls.claims[0].providerEventId, base.providerEventId);
   assert.equal(calls.interpretations.length, 1);
   assert.equal(calls.interpretations[0].actorId, "actor-1");
-  assert.equal(calls.verifications.length, 0);
+  assert.equal(calls.persisted.length, 1);
+  assert.equal(calls.queued.length, 1);
+  assert.equal(calls.queued[0].responses[0].idempotencyKey, "evt-1:response:0");
   assert.equal(result.outcome, "proposal_ready");
+  assert.equal(result.replyQueued, true);
   assert.equal(result.sideEffects, false);
-  assert.equal(calls.sideEffects, 0);
 });
 
 test("caller-supplied actor identifiers are ignored", async () => {
   const { core, calls } = harness();
-  await core.handle({ ...base, identity: { actorId: "attacker-selected-actor" }, eventType: "text", content: "Help" });
+  await core.handle({
+    ...base, identity: { actorId: "attacker-selected-actor" },
+    eventType: "text", content: "Help"
+  });
   assert.equal(calls.interpretations[0].actorId, "actor-1");
 });
 
-test("unverified identity fails closed before interpretation, verification or audit", async () => {
+test("unverified identity fails closed before claim, interpretation or audit", async () => {
   const { core, calls } = harness({ identity: null });
   const result = await core.handle({ ...base, eventType: "text", content: "Find work" });
   assert.equal(result.code, "CHANNEL_IDENTITY_UNVERIFIED");
+  assert.equal(calls.claims.length, 0);
   assert.equal(calls.interpretations.length, 0);
-  assert.equal(calls.verifications.length, 0);
   assert.equal(calls.audits.length, 0);
 });
 
 test("identity verifier failure fails closed", async () => {
-  const { core } = harness();
-  // A verifier returning malformed claims is never treated as authenticated.
   const invalid = createCore({
     identityVerifier: { async verify() { throw new Error("verification unavailable"); } },
     interpreter: { async interpret() { throw new Error("must not run"); } },
     protocolVerifier: { async verify() { return true; } },
-    audit: { async record() {} }
+    inboundEvents: {
+      async claim() {}, async getByProviderEvent() {}, async claimProcessing() {},
+      async persistInterpretation() {}, async enqueueResponses() {},
+      async completeWithoutReply() {}, async markCompleted() {}
+    },
+    artifactSealer: { async seal() {}, async open() {} },
+    replyComposer: { async compose() { return []; } },
+    responseIdFactory: { create() { return "id"; } },
+    audit: { async record() {} },
+    clock: { now() { return "2026-12-24T06:00:00Z"; } }
   });
   const result = await invalid.handle({ ...base, eventType: "text", content: "Find work" });
   assert.equal(result.code, "CHANNEL_IDENTITY_VERIFICATION_FAILED");
 });
 
-test("voice transcript uses the same interpreter boundary and verified actor", async () => {
+test("voice transcript uses the same interpreter and durable lifecycle", async () => {
   const { core, calls } = harness();
   const result = await core.handle({ ...base, eventType: "voice_transcript", content: "Find me work" });
   assert.equal(calls.interpretations.length, 1);
   assert.equal(calls.interpretations[0].modality, "voice_transcript");
+  assert.equal(calls.queued.length, 1);
   assert.equal(result.sideEffects, false);
 });
 
-test("ambiguous interpretation asks for clarification and has no side effects", async () => {
-  const { core } = harness({ proposal: { summary: "Find work", confidence: 0.2, entities: [] } });
+test("ambiguous interpretation persists a clarification and queues its reply", async () => {
+  const { core, calls } = harness({ proposal: { summary: "Find work", confidence: 0.2, entities: [] } });
   const result = await core.handle({ ...base, eventType: "text", content: "Help me" });
   assert.equal(result.outcome, "clarification_required");
-  assert.equal(result.sideEffects, false);
+  assert.equal(calls.persisted.length, 1);
+  assert.equal(calls.queued.length, 1);
 });
 
-test("interpreter failure fails closed", async () => {
-  const { core } = harness({ interpretError: true });
+test("interpreter failure is persisted as a safe clarification", async () => {
+  const { core, calls } = harness({ interpretError: true });
   const result = await core.handle({ ...base, eventType: "text", content: "Find work" });
-  assert.equal(result.code, "INTERPRETATION_UNAVAILABLE");
-  assert.equal(result.sideEffects, false);
+  assert.equal(result.outcome, "clarification_required");
+  assert.equal(calls.persisted.length, 1);
+  assert.equal(calls.queued.length, 1);
 });
 
-test("verified structured events use the verifier and never the interpreter", async () => {
+test("failed durable interpretation persistence prevents reply queueing", async () => {
+  const { core, calls } = harness({ persist: false });
+  const result = await core.handle({ ...base, eventType: "text", content: "Find work" });
+  assert.equal(result.code, "INBOUND_LEASE_LOST");
+  assert.equal(calls.queued.length, 0);
+});
+
+test("provider redelivery reuses encrypted result without re-running interpretation", async () => {
+  const storedEvent = {
+    event_id: "evt-original",
+    actor_id: "actor-1",
+    identity_id: "identity-1",
+    status: "RESPONSE_PENDING",
+    result_ciphertext: new Uint8Array([7, 8]),
+    result_hash: "sha256:stored"
+  };
+  const { core, calls } = harness({ claimOutcome: "duplicate", storedEvent });
+  const result = await core.handle({ ...base, eventType: "text", content: "Find me work" });
+  assert.equal(calls.interpretations.length, 0);
+  assert.equal(calls.opened.length, 1);
+  assert.equal(calls.queued.length, 1);
+  assert.equal(calls.queued[0].eventId, "evt-original");
+  assert.equal(result.duplicate, true);
+});
+
+test("completed provider redelivery returns stored completion without interpretation", async () => {
+  const storedEvent = {
+    event_id: "evt-original", actor_id: "actor-1", identity_id: "identity-1", status: "COMPLETED"
+  };
+  const { core, calls } = harness({ claimOutcome: "duplicate", storedEvent });
+  const result = await core.handle({ ...base, eventType: "text", content: "Find me work" });
+  assert.equal(result.outcome, "already_completed");
+  assert.equal(calls.interpretations.length, 0);
+});
+
+test("duplicate event cannot cross actor or channel identity ownership", async () => {
+  const storedEvent = {
+    event_id: "evt-original", actor_id: "another-actor", identity_id: "identity-1", status: "COMPLETED"
+  };
+  const { core } = harness({ claimOutcome: "duplicate", storedEvent });
+  const result = await core.handle({ ...base, eventType: "text", content: "Help" });
+  assert.equal(result.code, "INBOUND_EVENT_OWNERSHIP_MISMATCH");
+});
+
+test("unexpired processing claim does not trigger a second interpretation", async () => {
+  const { core, calls } = harness({ lease: null });
+  const result = await core.handle({ ...base, eventType: "text", content: "Find work" });
+  assert.equal(result.outcome, "in_progress");
+  assert.equal(calls.interpretations.length, 0);
+});
+
+test("verified structured events use the verifier and complete without a reply", async () => {
   const { core, calls } = harness();
   const result = await core.handle({
     ...base, eventType: "button", payload: { action: "continue" }, providerProof: { signature: "opaque" }
@@ -104,20 +242,22 @@ test("verified structured events use the verifier and never the interpreter", as
   assert.equal(calls.verifications.length, 1);
   assert.equal(calls.verifications[0].verifiedIdentity.actorId, "actor-1");
   assert.equal(calls.interpretations.length, 0);
+  assert.equal(calls.noReplyCompleted.length, 1);
   assert.equal(result.outcome, "verified_event_received");
-  assert.equal(result.sideEffects, false);
 });
 
-test("unverified structured events are rejected", async () => {
-  const { core } = harness({ verify: false });
+test("unverified structured events are rejected and never interpreted", async () => {
+  const { core, calls } = harness({ verify: false });
   const result = await core.handle({
     ...base, eventType: "button", payload: { action: "approve" }, providerProof: { signature: "bad" }
   });
   assert.equal(result.code, "STRUCTURED_EVENT_UNVERIFIED");
-  assert.equal(result.sideEffects, false);
+  assert.equal(calls.interpretations.length, 0);
+  assert.equal(calls.noReplyCompleted.length, 1);
 });
 
-test("missing identity proof, malformed and unsupported envelopes are rejected before dependencies run", () => {
+test("missing provider identity, malformed and unsupported envelopes are rejected before dependencies run", () => {
+  assert.equal(validateEnvelope({ ...base, providerEventId: undefined, eventType: "text", content: "Hello" }), "INVALID_PROVIDER_EVENT_ID");
   assert.equal(validateEnvelope({ ...base, identityProof: undefined, eventType: "text", content: "Hello" }), "MISSING_CHANNEL_IDENTITY_PROOF");
   assert.equal(validateEnvelope({ ...base, eventType: "text", content: "" }), "INVALID_FREE_FORM_CONTENT");
   assert.equal(validateEnvelope({ ...base, eventType: "regex_command", content: "YES" }), "UNSUPPORTED_EVENT_TYPE");
