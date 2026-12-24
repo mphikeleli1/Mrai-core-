@@ -60,3 +60,11 @@ test("appeal draft does not treat an unconfirmed notice date as the received dat
  assert.equal(result.code,"NSFAS_APPEAL_ROUTE_NOT_CONFIRMED");
  assert.equal(result.assessment.route,"CONFIRM_OUTCOME_DATE");
 });
+
+test("replaying the same NSFAS case-save event does not create a duplicate version",async()=>{
+ const h=setup();
+ assert.deepEqual(await h.service.saveCase(caseInput),{ok:true,version:1});
+ assert.deepEqual(await h.service.saveCase({...caseInput,reason:"Academic progression outcome",eventId:"event-1"}),{ok:true,version:1,replayed:true});
+ const changed=await h.service.saveCase({...caseInput,reason:"Different reason",eventId:"event-1"});
+ assert.equal(changed.code,"WORK_RECORD_EVENT_REPLAY_MISMATCH");
+});
