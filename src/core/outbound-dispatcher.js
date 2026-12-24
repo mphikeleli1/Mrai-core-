@@ -71,8 +71,9 @@ export function createOutboundDispatcher({
         if (!lease) continue;
 
         let body;
+        let opened;
         try {
-          const opened = await artifactSealer.open({
+          opened = await artifactSealer.open({
             ciphertext: lease.payload_ciphertext,
             hash: lease.payload_hash
           }, {ownerId:lease.recipient_identity_id,eventId:lease.inbound_event_id,messageId:lease.message_id,purpose:"outbound_reply"});
