@@ -17,7 +17,7 @@ export function createD1ConsentRepository(db){
    const existing=await db.prepare("SELECT request_id,actor_id,identity_id,task_id,scope,purpose_hash,status,decision_event_id,expires_at FROM consent_requests WHERE request_id=? AND actor_id=? AND identity_id=? LIMIT 1").bind(v.requestId,v.actorId,v.identityId).first();
    if(existing?.status===v.decision&&existing.decision_event_id===v.eventId){
     if(v.decision==="DENIED")return {outcome:"denied",taskId:existing.task_id};
-    const grant=await db.prepare("SELECT consent_id FROM consent_grants WHERE consent_id=? AND actor_id=? AND scope=? AND purpose_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)").bind("consent:"+v.requestId,v.actorId,existing.scope,existing.purpose_hash,v.decidedAt).first();
+    const grant=await db.prepare("SELECT consent_id FROM consent_grants WHERE consent_id=? AND actor_id=? AND scope=? AND purpose_hash=? AND revoked_at IS NULL").bind("consent:"+v.requestId,v.actorId,existing.scope,existing.purpose_hash).first();
     return grant?{outcome:"granted",consentId:grant.consent_id,taskId:existing.task_id,scope:existing.scope,purposeHash:existing.purpose_hash}:{outcome:"unavailable",code:"CONSENT_GRANT_RECOVERY_UNAVAILABLE"};
    }
    const update=db.prepare("UPDATE consent_requests SET status=?,decision_event_id=?,decided_at=? WHERE request_id=? AND actor_id=? AND identity_id=? AND status='PENDING' AND expires_at>? RETURNING request_id,actor_id,task_id,scope,purpose_hash,expires_at").bind(v.decision,v.eventId,v.decidedAt,v.requestId,v.actorId,v.identityId,v.decidedAt);
