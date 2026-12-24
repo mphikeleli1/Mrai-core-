@@ -39,3 +39,18 @@ The schema, D1 adapter and Core ingress now use provider-event claiming, duplica
 The repository reports success only when both statements report exactly one changed row. The compare-and-set checks task ID, owner, version, status, capability reference, correlation ID and creation timestamp. A stale or forged snapshot cannot overwrite the task.
 
 D1 batch transaction behavior, inbound-event uniqueness, lease fencing, outbox constraints and the SQL schema must still be verified against a local Cloudflare D1 emulator, including rollback on second-statement failure, foreign-key enforcement, concurrent CAS and duplicate provider event delivery. The inbound-event adapter and Core ingress now use the durable claim/lease/result/outbox flow. The provider-neutral dispatcher and fenced reconciliation service are implemented as ports-based components; the concrete adapter and webhook route are authored, but isolated D1 setup, runtime secret binding, live provider verification and end-to-end validation remain outstanding. Adapter tests use a mock binding. The core inbox/outbox SQL lifecycle was exercised against local SQLite, but Cloudflare D1 behavior and the full project test suite remain unverified. No production database is bound or migrated by this work.
+
+
+## Governed compounding knowledge
+
+The `knowledge_entries` table separates private owner lessons from shared platform knowledge. Content and titles are encrypted; the table retains only the minimum provenance and retrieval metadata needed for governance.
+
+- Private lessons are owner-scoped and require separate `knowledge:private:read` / `knowledge:private:write` grants.
+- Shared contributions require a separate `knowledge:share` grant, explicit owner confirmation, and a declaration that personal data is absent.
+- Shared entries remain `PENDING_REVIEW` until an independent review authority confirms source authenticity, privacy clearance and freshness. Only `VERIFIED` entries are returned by shared search.
+- Entries record source type, source reference, publisher, jurisdiction, domain, observation time, freshness limit, confidence, reviewer, review event and version.
+- Expired entries are excluded at retrieval. Verified entries cannot be overwritten by ordinary contribution updates.
+- The content-encryption event reference is immutable across review events so authenticated encryption remains decryptable after publication.
+- Private work records are not automatically converted into shared knowledge. Any reusable contribution requires a separate, explicit and reviewed process.
+
+The shared knowledge service is composed once in Core and exposed to both Professional Work OS and Trades OS. No domain-specific learning engine is created.
