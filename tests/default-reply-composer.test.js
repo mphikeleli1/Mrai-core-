@@ -65,3 +65,16 @@ test("rejected funding asks about portal appeal option before appeal ground",asy
  const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
  assert.equal(replies[0],"Does your myNSFAS account currently show an option to appeal?");
 });
+
+test("uncertain NSFAS details do not trigger a plain-text permission request",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"},
+  {type:"nsfas_rejection_reason",value:"January funding stopped"},
+  {type:"nsfas_outcome_received_date",value:"2026-12-20"}
+ ];
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ assert.match(replies[0],/What exact status does your myNSFAS account show/);
+ assert.doesNotMatch(replies[0],/May I save|Allow|permission/i);
+});
