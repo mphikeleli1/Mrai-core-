@@ -1,9 +1,10 @@
 import {calculateTradeQuote,validateTradePayment} from "./trades-os.js";
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 const optionalList=v=>v===undefined||v===null||(Array.isArray(v)&&v.length<=200&&v.every(x=>typeof x==="string"&&x.length<=1000));
-export function createTradesWorkService({workRecordService}){
+export function createTradesWorkService({workRecordService,knowledgeBaseService=null}){
  if(!workRecordService||typeof workRecordService.put!=="function"||typeof workRecordService.get!=="function"||typeof workRecordService.list!=="function")throw new TypeError("Shared encrypted work-record service is required");
  return Object.freeze({
+  async findKnowledge({jurisdiction,knowledgeType,limit=30}={}){if(!knowledgeBaseService)return{ok:true,entries:[],available:false};return knowledgeBaseService.searchShared({domain:"trades",jurisdiction,knowledgeType,limit});},
   async saveQuote({actorId,eventId,quoteId,expectedVersion=0,customerRef,jobRef,quoteInput,assumptions=[],exclusions=[],validUntil,ownerConfirmed}){
    if(!valid(actorId)||!valid(eventId)||!valid(quoteId)||!valid(customerRef)||!valid(jobRef)||!optionalList(assumptions)||!optionalList(exclusions)||!valid(validUntil)||ownerConfirmed!==true)return{ok:false,code:"QUOTE_OWNER_CONFIRMATION_REQUIRED"};
    const calculated=calculateTradeQuote(quoteInput);if(!calculated.ok)return calculated;
