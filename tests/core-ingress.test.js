@@ -25,7 +25,7 @@ function harness({
   const calls = {
     interpretations: [], verifications: [], identityChecks: [], audits: [],
     claims: [], processingClaims: [], persisted: [], queued: [],
-    completed: [], noReplyCompleted: [], opened: [], sealed: []
+    completed: [], noReplyCompleted: [], opened: [], sealed: [], taskCoordinates: []
   };
   const inboundEvents = {
     async claim(input) {
@@ -99,7 +99,8 @@ function harness({
       create({ eventId, responseIndex }) { return `${eventId}-reply-${responseIndex}`; }
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
-    clock: { now() { return "2026-12-24T06:00:01.000Z"; } }
+    clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
+    requestIntakeCoordinator: { async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -152,7 +153,8 @@ test("identity verifier failure fails closed", async () => {
     replyComposer: { async compose() { return []; } },
     responseIdFactory: { create() { return "id"; } },
     audit: { async record() {} },
-    clock: { now() { return "2026-12-24T06:00:00Z"; } }
+    clock: { now() { return "2026-12-24T06:00:00Z"; } },
+    requestIntakeCoordinator: { async coordinate() { return { outcome: "recorded", taskId: "task-invalid" }; } }
   });
   const result = await invalid.handle({ ...base, eventType: "text", content: "Find work" });
   assert.equal(result.code, "CHANNEL_IDENTITY_VERIFICATION_FAILED");
@@ -173,6 +175,7 @@ test("ambiguous interpretation persists a clarification and queues its reply", a
   assert.equal(result.outcome, "clarification_required");
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.queued.length, 1);
+  assert.equal(calls.taskCoordinates[0].outcome, "clarification_required");
 });
 
 test("interpreter failure is persisted as a safe clarification", async () => {
