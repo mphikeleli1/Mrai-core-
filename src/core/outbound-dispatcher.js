@@ -107,12 +107,13 @@ export function createOutboundDispatcher({
           sendResult = null;
         }
 
-        if (sendResult?.outcome === "accepted" && valid(sendResult.providerMessageId)) {
+        if (sendResult?.outcome === "accepted" && valid(sendResult.providerMessageId) && valid(sendResult.providerAccountId)) {
           const saved = await inboundEvents.markSent({
             messageId: lease.message_id,
             workerId,
             fencingToken: lease.fencing_token,
             providerMessageId: sendResult.providerMessageId,
+            providerAccountId: sendResult.providerAccountId,
             sentAt: clock.now()
           });
           if (saved) {
