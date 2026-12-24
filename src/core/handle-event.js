@@ -363,12 +363,14 @@ export function createCore({
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           if (proposal?.domainRef === "nsfas.student-funding-support") {
-            const activeTasks = await requestIntakeCoordinator.contextFor(identity.actorId);
+            let activeTasks;
+            try { activeTasks = await requestIntakeCoordinator.contextFor(identity.actorId); }
+            catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
             const activeTask = activeTasks.find(task => task.taskId === intake.taskId && task.domainRef === "nsfas.student-funding-support");
             const entities = activeTask?.entities ?? proposal.entities;
             const details = nsfasDetails(entities);
-            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready" && consentService) {
-              const request = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId});
+            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
+              const request = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
               if (request.outcome === "pending") {
                 directReplies = [{
                   body: "May I save these NSFAS details in your private case so I can help prepare the next steps? This does not submit an appeal.",
