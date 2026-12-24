@@ -73,6 +73,11 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
   return Object.freeze({
     resolveCapability(ref){return capMap.get(ref)??null;},
     resolveDomainPack(id){return packMap.get(id)??null;},
+    isExecutableAction({capabilityRef,actionRef,providerRef}){
+      const capability=capMap.get(capabilityRef);
+      if(!capability||!capability.actions.includes(actionRef))return false;
+      return [...packMap.values()].some(pack=>pack.capabilityRefs.includes(capabilityRef)&&pack.providerRefs.some(provider=>provider.ref===providerRef&&provider.readiness==="VERIFIED"));
+    },
     capabilitiesForDomain(id){
       const pack=packMap.get(id);
       return pack?Object.freeze(pack.capabilityRefs.map(ref=>capMap.get(ref))):Object.freeze([]);
