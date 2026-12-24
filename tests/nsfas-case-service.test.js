@@ -33,7 +33,8 @@ test("appeal evidence is linked to a case and stores a Vault reference, not raw 
  const result=await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"academic-record",description:"Official academic record",ownerConfirmed:true});
  assert.deepEqual(result,{ok:true,version:1});
  const list=await h.service.listCases({actorId:"student-1"});
- assert.equal(list.records[0].record.vaultItemRef,"vault-item-1");
+ const evidence=list.records.find(x=>x.recordType==="nsfas-evidence");
+ assert.equal(evidence.record.vaultItemRef,"vault-item-1");
 });
 test("appeal draft requires case-linked evidence and remains an unsubmitted draft",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
