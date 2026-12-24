@@ -8,6 +8,13 @@ test("rejects malformed, invented-confidence and unsupported output",async()=>{c
 test("rejects invalid channel and modality before model invocation",async()=>{const {interpreter,calls}=harness("{}");await assert.rejects(()=>interpreter.interpret({content:"hello",modality:"audio",channel:"whatsapp"}));assert.equal(calls.length,0);});
 test("requires an explicit model and AI binding",()=>{assert.throws(()=>createCloudflareAiInterpreter({ai:null,model:"model"}));assert.throws(()=>createCloudflareAiInterpreter({ai:{run(){}},model:""}));});
 
+test("passes paused task origin into the model context for exact resume",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Resume my CV",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"resume",taskId:"task-cv"}));
+ const result=await interpreter.interpret({content:"Resume my CV",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-cv",threadId:"thread-cv",status:"PAUSED",pausedFromStatus:"PREPARING",goalSummary:"Prepare my CV",entities:[]}]});
+ const prompt=calls[0].input.messages[0].content;
+ assert.equal(result.requestDisposition,"resume");assert.equal(result.taskId,"task-cv");
+ assert.match(prompt,/"status":"PAUSED"/);assert.match(prompt,/"pausedFromStatus":"PREPARING"/);
+});
 test("supplies only the bounded decrypted owner task summaries to the model",async()=>{
  const {interpreter,calls}=harness(JSON.stringify({summary:"Continue the visa application",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"continue",taskId:"task-1"}));
  await interpreter.interpret({content:"Here is my passport number",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-1",status:"NEEDS_INPUT",goalSummary:"Prepare my visa application",entities:[]}]});
