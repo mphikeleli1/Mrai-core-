@@ -35,7 +35,7 @@ CREATE TABLE inbound_events (
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
   thread_id TEXT REFERENCES request_threads(thread_id),
-  task_id TEXT REFERENCES tasks(task_id),
+  task_id TEXT,
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','RESPONSE_PENDING','COMPLETED','FAILED','UNKNOWN')),
   outcome_code TEXT,
@@ -56,7 +56,7 @@ CREATE TABLE inbound_events (
     OR
     (status <> 'PROCESSING')
   ),
-  CHECK ((result_ciphertext IS NULL AND result_hash IS NULL) OR (result_ciphertext IS NOT NULL AND result_hash IS NOT NULL))
+  CHECK ((result_ciphertext IS NULL AND result_hash IS NULL) OR (result_ciphertext IS NOT NULL AND result_hash IS NOT NULL)),\n  CHECK ((thread_id IS NULL AND task_id IS NULL) OR (thread_id IS NOT NULL AND task_id IS NOT NULL)),\n  FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)
 );
 
 CREATE INDEX inbound_events_recovery ON inbound_events(status, lease_expires_at, received_at);
@@ -123,7 +123,7 @@ CREATE TABLE tasks (
   last_event_id TEXT NOT NULL
 );
 
-CREATE INDEX tasks_owner_updated ON tasks(owner_actor_id, updated_at);
+CREATE UNIQUE INDEX tasks_task_thread ON tasks(task_id, thread_id);\nCREATE INDEX tasks_owner_updated ON tasks(owner_actor_id, updated_at);
 CREATE INDEX tasks_status_updated ON tasks(status, updated_at);
 CREATE UNIQUE INDEX tasks_correlation ON tasks(owner_actor_id, correlation_id);
 
