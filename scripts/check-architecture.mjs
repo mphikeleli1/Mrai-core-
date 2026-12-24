@@ -19,6 +19,18 @@ async function walk(directory) {
 }
 
 await walk(sourceRoot);
+const schema = await readFile("schema/core.sql", "utf8");
+const requiredThreadContracts = [
+  "CREATE TABLE request_threads",
+  "thread_id TEXT NOT NULL REFERENCES request_threads(thread_id)",
+  "FOREIGN KEY (thread_id, owner_actor_id) REFERENCES request_threads(thread_id, owner_actor_id)",
+  "FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)",
+  "CREATE UNIQUE INDEX tasks_task_thread"
+];
+for (const contract of requiredThreadContracts) {
+  if (!schema.includes(contract)) fail(`Request-thread schema contract missing: ${contract}`);
+}
+
 const source = new Map(await Promise.all(files.map(async (file) => [file, await readFile(file, "utf8")])));
 const failures = [];
 const normalized = (file) => relative(".", file).split(sep).join("/");
