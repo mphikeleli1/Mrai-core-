@@ -59,6 +59,18 @@ test("pause and resume preserve the same request task and prior state",async()=>
  assert.equal(resumed.taskId,first.taskId);assert.equal(resumed.threadId,first.threadId);assert.equal(resumed.taskStatus,"NEEDS_INPUT");
  assert.equal(tasks.size,1);assert.ok(contexts.has(first.taskId));
 });
+test("a new request can pause the exact current task without mixing its context",async()=>{
+ const {coordinator,tasks,contexts}=harness();
+ const cv=await coordinator.coordinate({actorId:"actor-1",eventId:"event-cv",outcome:"clarification_required",requestDisposition:"new"});
+ await coordinator.recordContext({actorId:"actor-1",taskId:cv.taskId,eventId:"event-cv",proposal:{summary:"Prepare my CV",entities:[]}});
+ const food=await coordinator.coordinate({actorId:"actor-1",eventId:"event-food",outcome:"proposal_ready",requestDisposition:"new",pauseTaskId:cv.taskId});
+ assert.notEqual(food.taskId,cv.taskId);assert.equal(tasks.size,2);
+ assert.equal(tasks.get("event-cv").status,"PAUSED");
+ assert.equal(tasks.get("event-food").status,"UNDERSTANDING");
+ const cvContext=await coordinator.contextFor("actor-1");
+ const pausedCv=cvContext.find(t=>t.taskId===cv.taskId);
+ assert.equal(pausedCv.goalSummary,"Prepare my CV");
+});
 test("ambiguous continuation is isolated in a clarification task, never attached to a candidate",async()=>{
  const{coordinator,tasks}=harness();
  const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-5",outcome:"clarification_required",requestDisposition:"new"});
