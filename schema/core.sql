@@ -22,7 +22,8 @@ CREATE TABLE request_threads (
   version INTEGER NOT NULL CHECK (version >= 0),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  last_event_id TEXT NOT NULL
+  last_event_id TEXT NOT NULL,
+  UNIQUE(thread_id, owner_actor_id)
 );
 
 CREATE INDEX request_threads_owner_updated ON request_threads(owner_actor_id, status, updated_at);
@@ -110,7 +111,7 @@ CREATE INDEX outbound_delivery_evidence_lookup
 
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
-  thread_id TEXT NOT NULL REFERENCES request_threads(thread_id),
+  thread_id TEXT NOT NULL,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   capability_ref TEXT NOT NULL,
   correlation_id TEXT NOT NULL,
@@ -122,7 +123,8 @@ CREATE TABLE tasks (
   version INTEGER NOT NULL CHECK (version >= 0),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  last_event_id TEXT NOT NULL
+  last_event_id TEXT NOT NULL,
+  FOREIGN KEY (thread_id, owner_actor_id) REFERENCES request_threads(thread_id, owner_actor_id)
 );
 
 CREATE UNIQUE INDEX tasks_task_thread ON tasks(task_id, thread_id);
@@ -141,6 +143,7 @@ CREATE TABLE task_events (
   from_version INTEGER,
   to_version INTEGER NOT NULL,
   occurred_at TEXT NOT NULL,
+  FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id),
   CHECK (
     (from_version IS NULL AND to_version = 0 AND from_status IS NULL)
     OR
