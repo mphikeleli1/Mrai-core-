@@ -28,6 +28,24 @@ test("normalizes single-select list replies and rejects malformed list selection
  const bad=payload("incomingMessageReceived",{messageData:{typeMessage:"listResponseMessage",listResponseMessage:{stanzaId:"x",singleSelectReply:"y",title:"Approve",listType:2}}});
  assert.equal((await handler.handle({rawBody:raw(bad),authorization:"Bearer secret"})).outcome,"unsupported_inbound");
 });
+
+test("normalizes Green API interactive reply-button selections into signed structured events",async()=>{
+ const calls=[];const {createGreenApiIdentityProofIssuer}=await import("../src/providers/green-api-webhook-handler.js");
+ const issuer=createGreenApiIdentityProofIssuer({subjectHashKey:"s".repeat(40),proofSigningKey:"p".repeat(40)});
+ const handler=createGreenApiWebhookHandler({webhookToken:"secret",expectedInstanceId:"instance-1",deliveryEvidence:{async record(){return {outcome:"recorded"};}},inboundCore:{async handle(v){calls.push(v);return {outcome:"verified_event_received"};}},identityProofIssuer:issuer,eventIdFactory:{create:()=>"event-interactive-button-1"},clock:{now:()=>"2026-12-24T06:00:01.000Z"},hash:async()=>"sha256:"+"d".repeat(64)});
+ const body=payload("incomingMessageReceived",{messageData:{typeMessage:"templateButtonReplyMessage",templateButtonReplyMessage:{stanzaId:"consent-prompt-1",selectedIndex:0,selectedId:"consent:grant:request-1",selectedDisplayText:"Allow saving"}}});
+ assert.equal((await handler.handle({rawBody:raw(body),authorization:"Bearer secret"})).outcome,"accepted");
+ assert.equal(calls[0].eventType,"button");assert.equal(calls[0].payload.selectionId,"consent:grant:request-1");assert.equal(calls[0].payload.selectionLabel,"Allow saving");assert.equal(calls[0].payload.stanzaId,"consent-prompt-1");
+ assert.equal(calls[0].providerProof.payloadHash,calls[0].payloadHash);
+});
+
+test("rejects malformed Green API interactive reply-button selections",async()=>{
+ const {createGreenApiIdentityProofIssuer}=await import("../src/providers/green-api-webhook-handler.js");
+ const issuer=createGreenApiIdentityProofIssuer({subjectHashKey:"s".repeat(40),proofSigningKey:"p".repeat(40)});
+ const handler=createGreenApiWebhookHandler({webhookToken:"secret",expectedInstanceId:"instance-1",deliveryEvidence:{async record(){return {outcome:"recorded"};}},inboundCore:{async handle(){return {outcome:"verified_event_received"};}},identityProofIssuer:issuer,eventIdFactory:{create:()=>"event-interactive-button-bad"},clock:{now:()=>"2026-12-24T06:00:01.000Z"},hash:async()=>"sha256:"+"e".repeat(64)});
+ const body=payload("incomingMessageReceived",{messageData:{typeMessage:"templateButtonReplyMessage",templateButtonReplyMessage:{stanzaId:"consent-prompt-1",selectedId:"",selectedDisplayText:"Allow saving"}}});
+ assert.equal((await handler.handle({rawBody:raw(body),authorization:"Bearer secret"})).outcome,"unsupported_inbound");
+});
 test("structured identity proof is bound to event type and normalized payload hash",async()=>{
  const {createGreenApiIdentityProofIssuer,createGreenApiIdentityProofVerifier}=await import("../src/providers/green-api-webhook-handler.js");
  const issuer=createGreenApiIdentityProofIssuer({subjectHashKey:"s".repeat(40),proofSigningKey:"p".repeat(40)}),verifier=createGreenApiIdentityProofVerifier({proofSigningKey:"p".repeat(40)});
