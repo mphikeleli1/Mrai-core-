@@ -4,11 +4,6 @@ const CHUNK_BYTES=64*1024;
 const encoder=new TextEncoder();
 const decoder=new TextDecoder();
 
-function validTimestamp(value){
- if(typeof value!=="string")return false;
- const time=Date.parse(value);
- return Number.isFinite(time);
-}
 function hex(bytes){return Array.from(bytes,v=>v.toString(16).padStart(2,"0")).join("");}
 async function sha256(bytes){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));}
 function frameLength(size){
@@ -32,9 +27,7 @@ async function readReply(socket,timeoutMs){
   for(const part of parts){joined.set(part,offset);offset+=part.length;}
   return decoder.decode(joined).replace(/\0/g,"").trim();
  };
- let timer;
- try{return await withTimeout(read(),timeoutMs,"ClamAV reply timeout");}
- finally{if(timer)clearTimeout(timer);}
+ return withTimeout(read(),timeoutMs,"ClamAV reply timeout");
 }
 async function command(socketBinding,command,writeBody,timeoutMs){
  const socket=socketBinding.connect("clamav.internal:3310");
@@ -44,7 +37,7 @@ async function command(socketBinding,command,writeBody,timeoutMs){
   try{
    await writer.write(encoder.encode("z"+command+"\0"));
    if(writeBody)await writeBody(writer);
-  }finally{await writer.close();writer.releaseLock();}
+  }finally{await withTimeout(writer.close(),timeoutMs,"ClamAV socket write close timeout");writer.releaseLock();}
   return await readReply(socket,timeoutMs);
  }finally{try{socket.close();}catch{}}
 }
@@ -63,10 +56,10 @@ export function createClamAvVpcScanner({socketBinding,clock=()=>new Date().toISO
    const reply=await command(socketBinding,"INSTREAM",async writer=>{
     for(let offset=0;offset<bytes.length;offset+=CHUNK_BYTES){
      const chunk=bytes.subarray(offset,Math.min(offset+CHUNK_BYTES,bytes.length));
-     await writer.write(frameLength(chunk.length));
-     await writer.write(chunk);
+     await withTimeout(writer.write(frameLength(chunk.length)),timeoutMs,"ClamAV chunk write timeout");
+     await withTimeout(writer.write(chunk),timeoutMs,"ClamAV data write timeout");
     }
-    await writer.write(frameLength(0));
+    await withTimeout(writer.write(frameLength(0)),timeoutMs,"ClamAV stream close timeout");
    },timeoutMs);
    if(/\bFOUND\b/i.test(reply))return{outcome:"infected",engine:"ClamAV "+match[1],signatureVersion:match[2],signatureUpdatedAt,scannedAt:clock(),sha256:await sha256(bytes)};
    if(!/^stream:\s*OK$/i.test(reply))throw new Error("ClamAV returned an ambiguous scan result");
