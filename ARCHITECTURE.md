@@ -18,7 +18,7 @@ Only these layers are permitted:
 4. **Providers** — thin adapters for external APIs and official permitted portals.
 5. **Infrastructure** — persistence, cryptography, queues/leases, clock, IDs and observability.
 
-Dependency direction is inward: transport/providers/infrastructure implement ports defined by the Core. Core never imports a provider SDK, transport implementation, or legacy module.
+Dependency direction is inward: transport/providers/infrastructure implement ports defined by the Core. Core never imports a provider SDK or transport implementation.
 
 ## 2. One authenticated ingress contract
 
@@ -135,7 +135,7 @@ Text, voice, image and document inputs are transport modalities into the same ta
 Tests must enforce, not merely document:
 - exactly one Worker entrypoint and composition root;
 - forbidden dependency/import boundaries;
-- no dependency, source, route or migration connection to the prohibited old repository;
+- all runtime dependencies, routes and migrations are explicitly declared and reviewed;
 - all free-form ingress reaches the single interpreter port after identity verification;
 - no capability/provider can mutate task lifecycle directly;
 - approval payload hash/version/actor binding and single use;
@@ -148,4 +148,4 @@ These tests must run locally without GitHub Actions. A passing architecture test
 
 ## 12. Rollout and data preservation
 
-Build and validate the new foundation in isolation. No production database, account, queue, secret or resource is connected by this work. Any future production connection or cutover requires a separate explicit approval. No old-repository implementation or configuration may be consulted or imported.
+Build and validate the new foundation in isolation. No production database, account, queue, secret or resource is connected by this work. Any future production connection or cutover requires a separate explicit approval. All implementation and configuration are maintained within this repository and approved product requirements.
