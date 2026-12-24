@@ -324,6 +324,7 @@ export function createCore({
           result = { outcome: "clarification_required", code: "INTERPRETATION_UNAVAILABLE", sideEffects: false };
         }
 
+        let directReplies = null;
         let intake;
         try {
           intake = await requestIntakeCoordinator.coordinate({
@@ -359,6 +360,25 @@ export function createCore({
             return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+          if (proposal?.domainRef === "nsfas.student-funding-support" && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready" && consentService) {
+            const activeTasks = await requestIntakeCoordinator.contextFor(identity.actorId);
+            const activeTask = activeTasks.find(task => task.taskId === intake.taskId && task.domainRef === "nsfas.student-funding-support");
+            const details = activeTask ? nsfasDetails(activeTask.entities) : null;
+            if (details) {
+              const request = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId});
+              if (request.outcome === "pending") {
+                directReplies = [{
+                  body: "May I save these NSFAS details in your private case so I can help prepare the next steps? This does not submit an appeal.",
+                  buttons: [
+                    {type:"reply",buttonId:"consent:grant:"+request.requestId,buttonText:"Allow"},
+                    {type:"reply",buttonId:"consent:deny:"+request.requestId,buttonText:"No"}
+                  ]
+                }];
+              } else {
+                directReplies = ["I couldn't ask for permission just now, so I haven't saved anything. Please try again."];
+              }
+            }
+          }
         }
 
         let sealed;
@@ -388,7 +408,7 @@ export function createCore({
         }
 
         try {
-          const queued = await queueReplies({ eventId, identity, result });
+          const queued = await queueReplies({ eventId, identity, result, repliesOverride: directReplies });
           return Object.freeze({
             outcome: result.outcome,
             ...(result.code ? { code: result.code } : {}),
