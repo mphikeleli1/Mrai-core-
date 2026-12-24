@@ -76,7 +76,7 @@ export function createWhatsAppStatusWebhookHandler({
           ? Number(status.timestamp) : NaN;
         if (!valid(idempotencyKey, 512) || !valid(providerMessageId) ||
             !["sent", "delivered", "read", "failed"].includes(state) ||
-            !Number.isSafeInteger(seconds) || seconds < 1) {
+            !Number.isSafeInteger(seconds) || seconds < 1 || seconds > 253402300799) {
           ignored += 1;
           continue;
         }
@@ -108,6 +108,7 @@ export function createWhatsAppStatusWebhookHandler({
         }
         if (result?.outcome === "recorded") recorded += 1;
         else if (result?.outcome === "duplicate") duplicates += 1;
+        else if (result?.outcome === "unmatched") ignored += 1;
         else return Object.freeze({ outcome: "rejected", code: result?.code ?? "EVIDENCE_REJECTED" });
       }
 
