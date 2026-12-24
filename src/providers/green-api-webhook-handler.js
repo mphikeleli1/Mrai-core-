@@ -48,6 +48,8 @@ function textFromMessage(data){
 function structuredSelection(data){
  if(data?.typeMessage==="buttonsResponseMessage"){const v=data.buttonsResponseMessage;if(!valid(v?.selectedButtonId,256)||!valid(v?.stanzaId,200))return null;return {eventType:"button",payload:{selectionKind:"button",selectionId:v.selectedButtonId,selectionLabel:valid(v.selectedButtonText,256)?v.selectedButtonText:null,stanzaId:v.stanzaId}};}
  if(data?.typeMessage==="listResponseMessage"){const v=data.listResponseMessage;if(v?.listType!==1||!valid(v?.singleSelectReply,256)||!valid(v?.stanzaId,200))return null;return {eventType:"list",payload:{selectionKind:"list",selectionId:v.singleSelectReply,selectionLabel:valid(v.title,256)?v.title:null,stanzaId:v.stanzaId}};}
+ // Green API's documented reply-button selection webhook uses templateButtonReplyMessage.
+ if(data?.typeMessage==="templateButtonReplyMessage"){const v=data.templateButtonReplyMessage;if(!valid(v?.selectedId,256)||!valid(v?.stanzaId,200))return null;return {eventType:"button",payload:{selectionKind:"button",selectionId:v.selectedId,selectionLabel:valid(v.selectedDisplayText,256)?v.selectedDisplayText:null,stanzaId:v.stanzaId}};}
  return null;
 }
 
