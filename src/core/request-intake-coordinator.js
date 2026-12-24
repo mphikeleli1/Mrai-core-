@@ -5,7 +5,7 @@ function isRecord(value){return value!==null&&typeof value==="object"&&!Array.is
 function validText(value,max=1200){return typeof value==="string"&&value.trim().length>0&&value.length<=max;}
 
 export function createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository,artifactSealer,clock,continuityResolver=createRequestContinuityResolver()}){
- if(!taskService||typeof taskService.create!=="function"||typeof taskService.transition!=="function"||typeof taskService.listResumable!=="function")throw new TypeError("Shared task service with resumable context is required");
+ if(!taskService||typeof taskService.create!=="function"||typeof taskService.transition!=="function")throw new TypeError("Shared task service with resumable context is required");
  if(!capabilityRegistry||typeof capabilityRegistry.resolveCapability!=="function"||!capabilityRegistry.resolveCapability(CORE_INTAKE_CAPABILITY_REF))throw new TypeError("Core intake capability is not registered");
  if(!contextRepository||typeof contextRepository.listForOwner!=="function"||typeof contextRepository.getByTask!=="function"||typeof contextRepository.save!=="function")throw new TypeError("Encrypted task context repository is required");
  if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Task context artifact sealer is required");
