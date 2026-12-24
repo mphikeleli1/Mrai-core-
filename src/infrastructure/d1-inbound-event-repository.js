@@ -106,7 +106,7 @@ export function createD1InboundEventRepository(db) {
           "SELECT ?,?,?,?,?,?,?,?,'READY',?,? FROM inbound_events WHERE event_id=? AND status='RESPONSE_PENDING' AND channel=? AND identity_id=? " +
           "ON CONFLICT(inbound_event_id,response_index) DO NOTHING",
           [response.messageId, eventId, i, channel, recipientIdentityId, response.payloadCiphertext,
-            response.payloadHash, response.idempotencyKey, createdAt, createdAt, eventId]
+            response.payloadHash, response.idempotencyKey, createdAt, createdAt, eventId, channel, recipientIdentityId]
         ));
       }
 
