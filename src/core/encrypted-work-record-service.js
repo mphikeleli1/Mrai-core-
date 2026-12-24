@@ -1,0 +1,32 @@
+const TYPES=Object.freeze({
+ "professional-work":new Set(["project","engagement","client","work-package","work-item","deliverable","meeting","action","dependency","decision","assumption","risk","issue","control","knowledge-source","evidence","review","approval","change-request","handover","time-entry","capacity-plan","communication","practice-report"]),
+ trades:new Set(["trade-business-profile","trade-customer","trade-site","trade-job","trade-work-order","trade-boq","trade-quote","trade-variation","trade-invoice","trade-payment","trade-compliance-check","trade-inspection","trade-completion","trade-dispute"])
+});
+const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
+const safeRecord=v=>v&&typeof v==="object"&&!Array.isArray(v)&&JSON.stringify(v).length<=200000;
+export function createEncryptedWorkRecordService({repository,consentRepository,artifactSealer,clock=()=>new Date().toISOString()}){
+ if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function")throw new TypeError("Work-record repository is required");
+ if(!consentRepository||typeof consentRepository.hasActiveGrant!=="function")throw new TypeError("Consent repository is required");
+ if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Artifact sealer is required");
+ const scope=(domain,mode)=>domain==="professional-work"?(mode==="read"?"professional-work:read":"professional-work:write"):(mode==="read"?"trades:read":"trades:write");
+ async function allowed(actorId,domain,mode){return consentRepository.hasActiveGrant({actorId,scope:scope(domain,mode),now:clock()});}
+ return Object.freeze({
+  async get({actorId,domain,recordType,recordId}){
+   if(!valid(actorId)||!TYPES[domain]?.has(recordType)||!valid(recordId))return{ok:false,code:"WORK_RECORD_REFERENCE_INVALID"};
+   if(!await allowed(actorId,domain,"read"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
+   const row=await repository.get({ownerActorId:actorId,domain,recordType,recordId});
+   if(!row)return{ok:false,code:"WORK_RECORD_NOT_FOUND"};
+   const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+recordType+":"+recordId});
+   return{ok:true,record,version:row.version};
+  },
+  async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record}){
+   if(!valid(actorId)||!valid(eventId)||!TYPES[domain]?.has(recordType)||!valid(recordId)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||!safeRecord(record))return{ok:false,code:"WORK_RECORD_REQUEST_INVALID"};
+   if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
+   if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
+   const purpose="work-record:"+domain+":"+recordType+":"+recordId;
+   const sealed=await artifactSealer.seal(record,{ownerId:actorId,eventId,purpose});
+   const saved=await repository.put({ownerActorId:actorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock()});
+   return saved?{ok:true,version:expectedVersion+1}:{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};
+  }
+ });
+}
