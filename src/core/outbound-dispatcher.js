@@ -74,7 +74,7 @@ export function createOutboundDispatcher({
           const opened = await artifactSealer.open({
             ciphertext: lease.payload_ciphertext,
             hash: lease.payload_hash
-          });
+          }, {ownerId:lease.recipient_identity_id,eventId:lease.inbound_event_id,messageId:lease.message_id,purpose:"outbound_reply"});
           if (!opened || typeof opened.body !== "string" ||
               opened.body.length === 0 || opened.body.length > 12000) {
             throw new Error("Invalid sealed reply");
