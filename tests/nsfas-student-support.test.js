@@ -46,7 +46,7 @@ test("no portal appeal button means no appeal submission is represented as avail
 });
 test("N+ appeals identify the institution propensity form as required evidence",()=>{
  const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"N_PLUS_RULE"});
- assert.deepEqual(r.evidenceRequired,["institution-completed-and-signed-propensity-form"]);
+ assert.deepEqual(r.evidenceRequired,["university-completed-and-signed-propensity-form"]);
 });
 test("unknown student category does not produce an invented deadline",()=>{
  const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"UNKNOWN",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",appealGround:"SASSA_GRANT_RECIPIENT"});
@@ -83,4 +83,13 @@ test("new applicants retain the financial appeal grounds",()=>{
  const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"NEW_APPLICANT",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"HOUSEHOLD_INCOME_DROPPED"});
  assert.equal(r.deadline.windowCalendarDays,15);
  assert.equal(r.route,"PREPARE_APPEAL_FOR_STUDENT_REVIEW");
+});
+
+test("TVET N+ appeals require the college propensity form",()=>{
+ const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"CONTINUING_TVET",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"N_PLUS_RULE"});
+ assert.deepEqual(r.evidenceRequired,["TVET-college-completed-and-signed-propensity-form"]);
+});
+test("few remaining TVET subjects is not applied to university students",()=>{
+ const r=assessNsfasFundingCase({portalStatus:"REJECTED",appealButtonVisible:true,academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",outcomeReceivedAt:"2026-12-24T10:00:00.000Z",checkedAt:"2026-12-25T10:00:00.000Z",appealGround:"FEW_TVET_SUBJECTS_LEFT"});
+ assert.equal(r.route,"TVET_GROUND_REQUIRES_TVET_STUDENT");
 });
