@@ -47,15 +47,15 @@ export function createEncryptedWhatsAppRecipientResolver({routeRepository,artifa
 /** Internal onboarding port: only an already-active identity whose HMAC matches the exact WhatsApp chat may receive a route. */
 export function createEncryptedWhatsAppRouteProvisioner({routeRepository,identityRepository,artifactSealer,subjectHashKey,providerAccountId,audit,clock}){
  if(!routeRepository||typeof routeRepository.registerVerifiedRoute!=="function"||typeof identityRepository?.findActiveIdentity!=="function"||typeof artifactSealer?.seal!=="function"||!valid(subjectHashKey,4096)||!valid(providerAccountId)||typeof audit?.record!=="function"||typeof clock?.now!=="function")throw new TypeError("Verified route provisioning dependencies are required");
- return Object.freeze({async provision({identityId,chatId,actorId,verificationRef}){
-  if(!valid(identityId)||!valid(actorId)||!valid(verificationRef,512)||typeof chatId!=="string"||!/^\\d{6,20}@c\\.us$/.test(chatId))return {outcome:"rejected",code:"INVALID_VERIFIED_ROUTE"};
+ return Object.freeze({async provision({identityId,chatId,actorId,provisioningEventId}){
+  if(!valid(identityId)||!valid(actorId)||!valid(provisioningEventId,512)||typeof chatId!=="string"||!/^\\d{6,20}@c\\.us$/.test(chatId))return {outcome:"rejected",code:"INVALID_VERIFIED_ROUTE"};
   const hash=await subjectHash(subjectHashKey,chatId);
   const identity=await identityRepository.findActiveIdentity({channel:"whatsapp",subjectHash:hash});
   if(!identity||identity.identityId!==identityId||identity.actorId!==actorId)return {outcome:"rejected",code:"IDENTITY_ROUTE_MISMATCH"};
   const sealedRoute=await artifactSealer.seal({chatId},{ownerId:identityId,eventId:identityId,purpose:"channel_route"});
   const createdAt=clock.now();
   await routeRepository.registerVerifiedRoute({identityId,channel:"whatsapp",providerAccountId,sealedRoute,createdAt});
-  await audit.record({kind:"WHATSAPP_ROUTE_PROVISIONED",eventId:"route:"+identityId+":"+providerAccountId,actorId,identityId,eventType:"identity_route"});
+  await audit.record({kind:"WHATSAPP_ROUTE_PROVISIONED",eventId:provisioningEventId,actorId,identityId,eventType:"identity_route"});
   return {outcome:"provisioned"};
  }});
 }
