@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {createGreenApiMediaIntakeService} from "../src/providers/green-api-media-intake.js";
 
 const purposeHash="sha256:"+"a".repeat(64);
-const pdf=new TextEncoder().encode("%PDF-1.7\nfile");
+const pdf=new TextEncoder().encode("%PDF-1.7
+file");
 function harness({grant=true,fetchImpl}={}){
  const calls=[];
  const service=createGreenApiMediaIntakeService({
@@ -29,7 +30,10 @@ test("does not download or store without exact active task consent",async()=>{
  assert.equal(result.code,"MEDIA_EXACT_TASK_CONSENT_REQUIRED");assert.equal(h.calls.length,1);
 });
 test("rejects untrusted URLs, redirects, mismatched MIME and oversized media",async()=>{
- const bad=harness();assert.equal((await bad.service.ingest({...input,downloadUrl:"http://127.0.0.1/private"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://evil.api.greenapi.com/waInstance1/downloadFile/x"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://api.greenapi.com/waInstance1/downloadFile/x?redirect=https://evil.test"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await bad.service.ingest({...input,downloadUrl:"https://sw-media.storage.greenapi.net/123/file.pdf"})).ok,true);
+ const bad=harness();assert.equal((await bad.service.ingest({...input,downloadUrl:"http://127.0.0.1/private"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ assert.equal((await bad.service.ingest({...input,downloadUrl:"https://evil.api.greenapi.com/waInstance1/downloadFile/x"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ assert.equal((await bad.service.ingest({...input,downloadUrl:"https://api.greenapi.com/waInstance1/downloadFile/x?redirect=https://evil.test"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ assert.equal((await bad.service.ingest({...input,downloadUrl:"https://sw-media.storage.greenapi.net/123/file.pdf"})).ok,true);
  const redirect=harness({fetchImpl:async()=>new Response(null,{status:302,headers:{location:"https://api.greenapi.com/elsewhere"}})});
  assert.equal((await redirect.service.ingest(input)).code,"MEDIA_REDIRECT_REJECTED");
  const mismatch=harness({fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"image/png"}})});
@@ -40,5 +44,8 @@ test("rejects untrusted URLs, redirects, mismatched MIME and oversized media",as
 test("fails closed on download errors and invalid request metadata",async()=>{
  const offline=harness({fetchImpl:async()=>{throw new Error("offline");}});
  assert.equal((await offline.service.ingest(input)).code,"MEDIA_DOWNLOAD_UNAVAILABLE");
- const h=harness();assert.equal((await h.service.ingest({...input,scope:"vault:write"})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n assert.equal((await h.service.ingest({...input,nsfasEvidence:{...input.nsfasEvidence,ownerConfirmed:false}})).code,"MEDIA_INTAKE_REQUEST_INVALID");\n const failedLink=harness();failedLink.service= createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"consent-1"};}},vaultService:{async upload(){return{ok:true,itemRef:"vault:1"};}},nsfasCaseService:{async addEvidenceReference(){return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};}},fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}})});\n const pending=await failedLink.service.ingest(input);assert.equal(pending.code,"MEDIA_EVIDENCE_LINK_PENDING");assert.equal(pending.itemRef,"vault:1");
+ const h=harness();assert.equal((await h.service.ingest({...input,scope:"vault:write"})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ assert.equal((await h.service.ingest({...input,nsfasEvidence:{...input.nsfasEvidence,ownerConfirmed:false}})).code,"MEDIA_INTAKE_REQUEST_INVALID");
+ const failedLink=harness();failedLink.service= createGreenApiMediaIntakeService({consentService:{async activeGrantForTask(v){return{...v,consentId:"consent-1"};}},vaultService:{async upload(){return{ok:true,itemRef:"vault:1"};}},nsfasCaseService:{async addEvidenceReference(){return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};}},fetchImpl:async()=>new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}})});
+ const pending=await failedLink.service.ingest(input);assert.equal(pending.code,"MEDIA_EVIDENCE_LINK_PENDING");assert.equal(pending.itemRef,"vault:1");
 });
