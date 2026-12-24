@@ -31,6 +31,11 @@ test("refuses cross-owner and non-resumable candidates",()=>{
  assert.equal(executing.code,"REQUEST_CONTEXT_UNTRUSTED");
 });
 
+test("rejects duplicate candidate task identities rather than choosing one",()=>{
+ const candidate=task("task-a");
+ const result=createRequestContinuityResolver().resolve({actorId:"actor-1",proposal:{requestDisposition:"continue",taskId:"task-a"},candidates:[candidate,candidate]});
+ assert.equal(result.code,"REQUEST_CONTEXT_DUPLICATE_TASK");
+});
 test("ambiguous disposition never attaches the message to an existing task",()=>{
  const result=createRequestContinuityResolver().resolve({actorId:"actor-1",proposal:{requestDisposition:"maybe",taskId:"task-a"},candidates:[task("task-a")]});
  assert.equal(result.outcome,"clarification_required");
