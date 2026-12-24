@@ -119,6 +119,13 @@ export function createCore({
       createdAt: clock.now()
     });
     if (queued !== true) throw new Error("Outbound replies could not be durably queued");
+    // This succeeds only when every outbox row already has verified SENT state.
+    // A false result is expected while any reply remains READY or UNKNOWN.
+    await inboundEvents.markCompleted({
+      eventId,
+      outcomeCode: resultCode(result),
+      completedAt: clock.now()
+    });
     return responses.length;
   }
 
