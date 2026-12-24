@@ -14,6 +14,7 @@ export function createGreenApiWhatsAppDeliveryPort({
   if (!deliveryEvidence || typeof deliveryEvidence.findByIdempotencyKey !== "function") throw new TypeError("deliveryEvidence.findByIdempotencyKey is required");
   const base = apiUrl.replace(/\/+$/, "");
   const endpoint = `${base}/waInstance${encodeURIComponent(instanceId)}/sendMessage/${encodeURIComponent(apiToken)}`;
+  const replyButtonsEndpoint = `${base}/waInstance${encodeURIComponent(instanceId)}/sendInteractiveButtonsReply/${encodeURIComponent(apiToken)}`;
   return Object.freeze({
     async readiness() {
       try {
@@ -21,9 +22,12 @@ export function createGreenApiWhatsAppDeliveryPort({
         return ["VERIFIED","CONFIGURED","PREPARATION_ONLY","NOT_CONFIGURED","UNAVAILABLE","RETIRED"].includes(status) ? status : "NOT_CONFIGURED";
       } catch { return "UNAVAILABLE"; }
     },
-    async send({ channel, recipientIdentityId, body, idempotencyKey }) {
+    async send({ channel, recipientIdentityId, body, buttons, idempotencyKey }) {
+      const validButtons = buttons === undefined || (Array.isArray(buttons) && buttons.length >= 1 && buttons.length <= 3 &&
+        buttons.every(button => button && button.type === "reply" && valid(button.buttonId,256) &&
+          valid(button.buttonText,25)));
       if (channel !== "whatsapp" || !valid(recipientIdentityId) || typeof body !== "string" ||
-          body.length < 1 || body.length > 12000 || !valid(idempotencyKey,512)) {
+          body.length < 1 || body.length > 12000 || !valid(idempotencyKey,512) || !validButtons) {
         return { outcome:"definitely_not_sent", definitive:true, code:"INVALID_WHATSAPP_MESSAGE" };
       }
       let recipient;
@@ -32,7 +36,13 @@ export function createGreenApiWhatsAppDeliveryPort({
       if (!valid(recipient?.chatId,120)) return { outcome:"definitely_not_sent",definitive:true,code:"GREEN_API_CHAT_ID_UNAVAILABLE" };
       let response;
       try {
-        response = await fetchImpl(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chatId:recipient.chatId,message:body})});
+        const interactive = buttons !== undefined;
+        response = await fetchImpl(interactive ? replyButtonsEndpoint : endpoint,{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(interactive
+            ? {chatId:recipient.chatId,body,buttons}
+            : {chatId:recipient.chatId,message:body})
+        });
       } catch { return { outcome:"unknown" }; }
       let payload;
       try { payload = await response.json(); } catch { return { outcome:"unknown" }; }
