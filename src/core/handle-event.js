@@ -3,6 +3,8 @@ const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
 const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
 const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
+const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
+const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_REQUIRED_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date","nsfas_appeal_option_visible","nsfas_appeal_ground"];
 function hasAllNsfasFields(entities) { return Array.isArray(entities) && NSFAS_REQUIRED_FIELDS.every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
@@ -372,7 +374,30 @@ export function createCore({
             if (activeTask?.domainRef !== "nsfas.student-funding-support") activeTask = null;
             const entities = activeTask?.entities ?? proposal.entities;
             const details = nsfasDetails(entities);
-            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
+            const activeEntities = activeTask?.entities ?? [];
+            const details = nsfasDetails(activeEntities);
+            const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
+            const requestedOutcome = activeEntities.find(item => item?.type === "nsfas_requested_outcome")?.value;
+            if (details && typeof studentStatement === "string" && studentStatement.trim() &&
+                typeof requestedOutcome === "string" && requestedOutcome.trim() &&
+                consentService && typeof consentService.activeGrantForTask === "function" &&
+                nsfasCaseService && typeof nsfasCaseService.saveAppealDraft === "function") {
+              const grant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH});
+              if (grant) {
+                const draft = await nsfasCaseService.saveAppealDraft({
+                  actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,
+                  draftId:"nsfas-appeal:"+intake.taskId,appealGround:details.appealGround,
+                  studentStatement,requestedOutcome,evidenceRefs:[],ownerConfirmed:true,
+                  consentId:grant.consentId,purposeHash:grant.purposeHash,consentScope:NSFAS_APPEAL_SCOPE
+                });
+                if (draft?.ok) {
+                  directReplies = ["I've prepared an NSFAS appeal draft from your own words. It still needs supporting documents and your review. Nothing has been submitted.\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
+                } else {
+                  directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
+                }
+              }
+            }
+            if (!directReplies && details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready") {
               const request = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
               if (request.outcome === "pending") {
                 directReplies = [{
@@ -385,7 +410,7 @@ export function createCore({
               } else {
                 directReplies = ["I couldn't ask for permission just now, so I haven't saved anything. Please try again."];
               }
-            } else if (hasAllNsfasFields(entities)) {
+            } else if (!directReplies && hasAllNsfasFields(activeEntities)) {
               directReplies = ["One of the details isn't clear enough to save safely. Could you check it and tell me the exact wording?"];
             }
           }
@@ -499,7 +524,11 @@ export function createCore({
         let saved = false;
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
-        if (consentDecision.outcome === "granted") {
+        if (consentDecision.outcome === "granted" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+            consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
+          outcome = "nsfas_appeal_preparation_allowed";
+          message = "I can prepare the draft for you. In your own words, what happened that makes you believe NSFAS should reconsider its decision?";
+        } else if (consentDecision.outcome === "granted") {
           outcome = "nsfas_case_not_saved";
           message = "I couldn't safely save your NSFAS case. Nothing was changed. Please try again or send the details again.";
           const details = consentTask?.domainRef === "nsfas.student-funding-support" ? nsfasDetails(consentTask.entities) : null;
@@ -507,7 +536,7 @@ export function createCore({
               nsfasCaseService && typeof nsfasCaseService.saveCase === "function") {
             try {
               const result = await nsfasCaseService.saveCase({
-                actorId:identity.actorId,eventId,caseId:"nsfas:"+consentDecision.taskId,
+                actorId:identity.actorId,eventId,taskId:consentDecision.taskId,caseId:"nsfas:"+consentDecision.taskId,
                 ...details,ownerConfirmed:true,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash
               });
               saved = result?.ok === true;
@@ -515,7 +544,19 @@ export function createCore({
           }
           if (saved) {
             outcome = "nsfas_case_saved";
-            message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal. We can now check the correct next step.";
+            message = "Your NSFAS details have been saved in your private case. I haven't submitted an appeal.";
+            const appealRequest = consentService ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:consentDecision.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_APPEAL_PURPOSE_HASH,eventId}) : {outcome:"unavailable"};
+            if (appealRequest.outcome === "pending") {
+              result.replyOverride = [{
+                body:"May I use these details to prepare an appeal draft for you to review? This is separate permission. I will not submit it.",
+                buttons:[
+                  {type:"reply",buttonId:"consent:grant:"+appealRequest.requestId,buttonText:"Allow"},
+                  {type:"reply",buttonId:"consent:deny:"+appealRequest.requestId,buttonText:"No"}
+                ]
+              }];
+            } else {
+              result.replyOverride = ["Your private case is saved. I couldn't request appeal-preparation permission just now, so I haven't prepared a draft. You can ask me to continue when ready."];
+            }
           }
         }
         const result = {outcome,replyOverride:[message]};
