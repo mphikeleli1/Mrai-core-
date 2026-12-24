@@ -60,7 +60,7 @@ Terminal/exception states include `CANCELLED`, `REJECTED`, `FAILED`, and `UNKNOW
 
 - A task has an opaque ID, owner actor, current version, capability reference, status, timestamps and audit sequence.
 - State changes use atomic compare-and-set against the expected version.
-- Each inbound event must be deduplicated by authenticated source and stable provider event ID before any state transition or side effect. The schema, D1 adapter and Core ingress now use fenced inbox processing, encrypted interpretation-result persistence, durable outbox insertion and fenced outbound dispatch claims. Provider-message sending, authoritative UNKNOWN reconciliation, Cloudflare D1 validation and full end-to-end tests remain outstanding. The Core queues replies but does not send them.
+- Each inbound event must be deduplicated by authenticated source and stable provider event ID before any state transition or side effect. The schema, D1 adapter and Core ingress use fenced inbox processing, encrypted interpretation-result persistence and durable outbox insertion. A provider-neutral dispatcher sends only when a delivery adapter reports VERIFIED readiness. A separate reconciler resolves UNKNOWN outcomes through authoritative lookup; only final proof of non-delivery makes the same idempotency key retryable. Real WhatsApp transport integration, provider-specific lookup guarantees, Cloudflare D1 validation and full end-to-end tests remain outstanding.
 - Task ownership is checked on every read, mutation, approval and recovery operation.
 - Switching tasks never silently transfers context, approval or provider selection.
 
@@ -87,7 +87,7 @@ Every operation has a stable idempotency key scoped to the provider and action. 
 - `SUCCEEDED` requires authoritative provider verification.
 - `FAILED` requires definitive evidence that the provider did not complete the operation.
 - Timeout, worker crash, malformed response, or uncertain acknowledgement becomes `UNKNOWN`.
-- `UNKNOWN` is reconciled by provider lookup before any retry. The provider-neutral outbox dispatcher sends only encrypted replies already persisted by Core, requires VERIFIED provider readiness, and records accepted acknowledgements as SENT. It records transport ambiguity as UNKNOWN and definitive pre-send failure as FAILED; it never retries UNKNOWN automatically.
+- `UNKNOWN` is reconciled by provider lookup before any retry. The provider-neutral dispatcher sends only encrypted replies already persisted by Core and requires VERIFIED readiness. The reconciler records SENT only from authoritative delivery evidence, returns a message to READY only when the provider proves final non-delivery, and otherwise leaves it UNKNOWN. It never sends during reconciliation.
 - Retry is allowed only when the adapter proves no effect occurred or supports provider-enforced idempotency with a verified lookup contract.
 - Recovery uses expiring ownership leases and fencing tokens; stale workers cannot finalise newer claims.
 
