@@ -8,7 +8,7 @@ export function createD1ExecutionRepository(db){
  return Object.freeze({
   async listReady({limit=25}={}){
    if(!Number.isSafeInteger(limit)||limit<1||limit>100)return [];
-   return await db.prepare("SELECT intent_id,provider_ref FROM execution_intents WHERE status='READY' ORDER BY created_at,intent_id LIMIT ?").bind(limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
+   return await db.prepare("SELECT x.intent_id,x.provider_ref,x.action_ref,g.capability_ref FROM execution_intents x JOIN approval_grants g ON g.approval_id=x.approval_id WHERE x.status='READY' ORDER BY x.created_at,x.intent_id LIMIT ?").bind(limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
   },
   async listExpiredDispatching({now,limit=25}={}){
    if(!valid(now)||!Number.isSafeInteger(limit)||limit<1||limit>100)return [];
