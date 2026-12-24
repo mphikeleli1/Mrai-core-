@@ -50,7 +50,7 @@ export function createClamAvVpcScanner({socketBinding,clock=()=>new Date().toISO
    const version=await command(socketBinding,"VERSION",null,timeoutMs);
    const match=/^ClamAV\s+([^/]+)\/(\d+)\/(.+)$/i.exec(version);
    if(!match)throw new Error("ClamAV version or signature date unavailable");
-   const signatureUpdatedAt=new Date(match[3]).toISOString();
+   const signatureUpdatedAt=new Date(`${match[3]} UTC`).toISOString();
    const signatureAge=Date.parse(clock())-Date.parse(signatureUpdatedAt);
    if(!Number.isFinite(signatureAge)||signatureAge< -5*60*1000||signatureAge>48*60*60*1000)throw new Error("ClamAV signatures are stale or clock is invalid");
    const reply=await command(socketBinding,"INSTREAM",async writer=>{
