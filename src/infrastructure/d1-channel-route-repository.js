@@ -9,10 +9,10 @@ async function subjectHash(key,value){
 export function createD1ChannelRouteRepository(db){
  if(!db||typeof db.prepare!=="function")throw new TypeError("A Cloudflare D1 database binding is required");
  return Object.freeze({
-  async registerVerifiedRoute({identityId,channel,providerAccountId,sealedRoute,createdAt}){
-   if(!valid(identityId)||channel!=="whatsapp"||!valid(providerAccountId)||!(sealedRoute?.ciphertext instanceof Uint8Array)||!valid(sealedRoute.hash,128)||!valid(createdAt,80)||Number.isNaN(Date.parse(createdAt)))throw new TypeError("Invalid verified channel route");
-   const result=await statement(db,"INSERT INTO channel_routes (identity_id,channel,provider_account_id,route_ciphertext,route_hash,route_version,created_at,revoked_at) VALUES (?,?,?,?,?,1,?,NULL) ON CONFLICT(identity_id,channel,provider_account_id) DO UPDATE SET route_ciphertext=excluded.route_ciphertext,route_hash=excluded.route_hash,route_version=channel_routes.route_version+1,created_at=excluded.created_at,revoked_at=NULL",[identityId,channel,providerAccountId,sealedRoute.ciphertext,sealedRoute.hash,createdAt]).run();
-   if(result?.success===false||![0,1].includes(result?.meta?.changes))throw new Error("Channel route write failed or ambiguous");
+  async registerVerifiedRoute({identityId,actorId,subjectHash,channel,providerAccountId,sealedRoute,createdAt}){
+   if(!valid(identityId)||!valid(actorId)||!valid(subjectHash,128)||channel!=="whatsapp"||!valid(providerAccountId)||!(sealedRoute?.ciphertext instanceof Uint8Array)||!valid(sealedRoute.hash,128)||!valid(createdAt,80)||Number.isNaN(Date.parse(createdAt)))throw new TypeError("Invalid verified channel route");
+   const result=await statement(db,"INSERT INTO channel_routes (identity_id,channel,provider_account_id,route_ciphertext,route_hash,route_version,created_at,revoked_at) SELECT ?,?,?, ?,?,1,?,NULL WHERE EXISTS (SELECT 1 FROM channel_identities WHERE identity_id=? AND actor_id=? AND channel=? AND subject_hash=? AND revoked_at IS NULL) ON CONFLICT(identity_id,channel,provider_account_id) DO UPDATE SET route_ciphertext=excluded.route_ciphertext,route_hash=excluded.route_hash,route_version=channel_routes.route_version+1,created_at=excluded.created_at,revoked_at=NULL",[identityId,channel,providerAccountId,sealedRoute.ciphertext,sealedRoute.hash,createdAt,identityId,actorId,channel,subjectHash]).run();
+   if(result?.success===false||result?.meta?.changes!==1)throw new Error("Active identity route write failed or was ambiguous");
    return true;
   },
   async revokeRoute({identityId,channel,providerAccountId,revokedAt}){
@@ -54,7 +54,7 @@ export function createEncryptedWhatsAppRouteProvisioner({routeRepository,identit
   if(!identity||identity.identityId!==identityId||identity.actorId!==actorId)return {outcome:"rejected",code:"IDENTITY_ROUTE_MISMATCH"};
   const sealedRoute=await artifactSealer.seal({chatId},{ownerId:identityId,eventId:identityId,purpose:"channel_route"});
   const createdAt=clock.now();
-  await routeRepository.registerVerifiedRoute({identityId,channel:"whatsapp",providerAccountId,sealedRoute,createdAt});
+  await routeRepository.registerVerifiedRoute({identityId,actorId,subjectHash:hash,channel:"whatsapp",providerAccountId,sealedRoute,createdAt});
   await audit.record({kind:"WHATSAPP_ROUTE_PROVISIONED",eventId:provisioningEventId,actorId,identityId,eventType:"identity_route"});
   return {outcome:"provisioned"};
  }});
