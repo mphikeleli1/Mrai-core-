@@ -4,7 +4,7 @@ import {createClamAvVpcScanner} from "./clamav-vpc-scanner.js";
 const MAX_SCAN_BYTES=10*1024*1024;
 const CONTAINER_INSTANCE="standard-1";
 const CONTAINER_START_RETRY_MS=1000;
-const CONTAINER_START_RETRIES=30;
+const CONTAINER_START_RETRIES=3;
 
 /**
  * Private Durable Object front door for the ClamAV Container.
@@ -27,7 +27,7 @@ export class MraiClamAvContainer extends DurableObject {
    if(!container.running){
     container.start({image:container.images.base,instance:CONTAINER_INSTANCE,enableInternet:true});
    }
-   const scanner=createClamAvVpcScanner({socketBinding:container.getTcpPort(3310)});
+   const scanner=createClamAvVpcScanner({socketBinding:container.getTcpPort(3310),timeoutMs:5000});
    let lastError;
    for(let attempt=0;attempt<CONTAINER_START_RETRIES;attempt++){
     try{
