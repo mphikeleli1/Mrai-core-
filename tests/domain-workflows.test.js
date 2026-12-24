@@ -138,9 +138,7 @@ test("trade job completion requires independent inspection and customer acceptan
  assert.equal(job.record.status,"COMPLETED");assert.equal(job.record.inspectionRef,"inspection-1");assert.equal(job.record.customerAcceptanceRef,"acceptance-1");
 });
 test("trade job cannot complete when inspection or customer acceptance is missing",async()=>{
- const{workflows}=setup();
- workflows.trades.completeJob;
- const{workRecordService}=setup();
+ const{workflows,workRecordService}=setup();
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"AWAITING_ACCEPTANCE",customerRef:"c1",siteRef:"s1"}});
  const result=await workflows.trades.completeJob({actorId:"a1",eventId:"e1",jobId:"j1",expectedVersion:1,evidenceRefs:["photo-1"]});
  assert.equal(result.code,"INSPECTION_AND_CUSTOMER_ACCEPTANCE_REQUIRED");
