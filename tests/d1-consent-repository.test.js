@@ -33,3 +33,25 @@ test("consent request insertion refuses a second active request for the same tas
  assert.match(query,/WHERE NOT EXISTS/);
  assert.equal(values.length,15);
 });
+
+test("grant consumption atomically binds the grant to its request and decision event",async()=>{
+ const calls=[];
+ const db={
+  prepare(sql){return{sql,bind(...values){return{sql,values,async first(){calls.push({kind:"first",sql,values});return null;}};}},
+  async batch(statements){calls.push({kind:"batch",statements:statements.map(x=>({sql:x.sql,values:x.values}))});return[{results:[{request_id:"request-1",actor_id:"actor-1",task_id:"task-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"a".repeat(64)}]},{meta:{changes:1}}];}
+ };
+ const repository=createD1ConsentRepository(db);
+ const result=await repository.consumeRequest({requestId:"request-1",actorId:"actor-1",identityId:"identity-1",decision:"GRANTED",eventId:"decision-1",decidedAt:"2026-12-24T12:01:00.000Z"});
+ assert.deepEqual(result,{outcome:"granted",consentId:"consent:request-1",taskId:"task-1",scope:"nsfas:case:write",purposeHash:"sha256:"+"a".repeat(64)});
+ assert.equal(calls.filter(x=>x.kind==="batch").length,1);
+ assert.equal(calls[1].statements.length,2);
+});
+test("the same grant decision event can recover its existing exact grant",async()=>{
+ let selects=0;
+ const db={prepare(sql){return{sql,bind(...values){return{sql,values,async first(){selects++;if(selects===1)return{request_id:"request-1",actor_id:"actor-1",identity_id:"identity-1",task_id:"task-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"a".repeat(64),status:"GRANTED",decision_event_id:"decision-1"};return{consent_id:"consent:request-1"};}};}};}};
+ const repository=createD1ConsentRepository(db);
+ const result=await repository.consumeRequest({requestId:"request-1",actorId:"actor-1",identityId:"identity-1",decision:"GRANTED",eventId:"decision-1",decidedAt:"2026-12-24T12:02:00.000Z"});
+ assert.equal(result.outcome,"granted");
+ assert.equal(result.taskId,"task-1");
+ assert.equal(selects,2);
+});
