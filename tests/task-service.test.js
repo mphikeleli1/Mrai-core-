@@ -6,7 +6,7 @@ function harness({createResult=true,casResult=true,policyResult=true}={}){
  const repository={
   async getTaskByCorrelation({ownerActorId,correlationId}){return [...stored.values()].find(t=>t.ownerActorId===ownerActorId&&t.correlationId===correlationId)??null;},
   async createTask(task,thread,event){if(!createResult||stored.has(task.taskId)||[...stored.values()].some(t=>t.ownerActorId===task.ownerActorId&&t.correlationId===task.correlationId))return false;stored.set(task.taskId,task);events.push(event);return true;},
-  async compareAndSetTask({taskId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
+  async compareAndSetTask({taskId,threadId,ownerActorId,expectedVersion,expectedStatus,expectedCapabilityRef,expectedCorrelationId,expectedCreatedAt,nextTask,event}){
    const current=stored.get(taskId);
    if(!casResult||!current||current.ownerActorId!==ownerActorId||current.threadId!==threadId||current.version!==expectedVersion||current.status!==expectedStatus||current.capabilityRef!==expectedCapabilityRef||current.correlationId!==expectedCorrelationId||current.createdAt!==expectedCreatedAt)return false;
    stored.set(taskId,nextTask);events.push(event);return true;
