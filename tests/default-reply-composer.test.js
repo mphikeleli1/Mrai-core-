@@ -59,8 +59,9 @@ test("rejected funding asks about portal appeal option before appeal ground",asy
   {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
   {type:"nsfas_academic_year",value:"2027"},
   {type:"nsfas_portal_status",value:"REJECTED"},
-  {type:"nsfas_rejection_reason",value:"Academic progression"}
+  {type:"nsfas_rejection_reason",value:"Academic progression"},
+  {type:"nsfas_outcome_received_date",value:"2026-12-20"}
  ];
  const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
- assert.equal(replies[0],"When did you receive the message or notice about this outcome?");
+ assert.equal(replies[0],"Does your myNSFAS account currently show an option to appeal?");
 });
