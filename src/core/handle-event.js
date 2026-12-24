@@ -376,7 +376,8 @@ export function createCore({
             const details = nsfasDetails(activeEntities);
             const studentStatement = activeEntities.find(item => item?.type === "nsfas_student_statement")?.value;
             const requestedOutcome = activeEntities.find(item => item?.type === "nsfas_requested_outcome")?.value;
-            if (details && typeof studentStatement === "string" && studentStatement.trim() &&
+            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true &&
+                result.outcome === "proposal_ready" && typeof studentStatement === "string" && studentStatement.trim() &&
                 typeof requestedOutcome === "string" && requestedOutcome.trim() &&
                 consentService && typeof consentService.activeGrantForTask === "function" &&
                 nsfasCaseService && typeof nsfasCaseService.saveAppealDraft === "function") {
