@@ -57,11 +57,12 @@ export function createExecutionService({repository,consentRepository,artifactSea
    if(!valid(workerId)||!Number.isSafeInteger(limit)||limit<1||limit>100)return reject("INVALID_EXECUTION_BATCH");
    let ready;try{ready=await repository.listReady({limit});}catch{return reject("EXECUTION_QUEUE_UNAVAILABLE");}
    if(!Array.isArray(ready))return reject("EXECUTION_QUEUE_INVALID");
-   const counts={claimed:0,verified:0,unknown:0,failed:0,notConfigured:0,leaseLost:0,consentRejected:0};
+   const counts={claimed:0,verified:0,unknown:0,failed:0,notConfigured:0,notAuthorized:0,leaseLost:0,consentRejected:0};
    for(const item of ready){
     if(!item||!valid(item.intent_id)||!valid(item.provider_ref))continue;
     const adapter=adapterMap.get(item.provider_ref);
     if(!adapter){counts.notConfigured++;continue;}
+    if(!capabilityRegistry.isExecutableAction({capabilityRef:item.capability_ref,actionRef:item.action_ref,providerRef:item.provider_ref})){counts.notAuthorized++;continue;}
     const now=clock.now();let eventId,resultEventId,completionEventId,evidenceId,lease;
     try{eventId=idGenerator.next({kind:"execution_claim",intentId:item.intent_id});resultEventId=idGenerator.next({kind:"execution_result",intentId:item.intent_id});completionEventId=idGenerator.next({kind:"execution_success",intentId:item.intent_id});evidenceId=idGenerator.next({kind:"provider_evidence",intentId:item.intent_id});}catch{continue;}
     try{lease=await repository.claim({intentId:item.intent_id,workerId,now,leaseExpiresAt:new Date(Date.parse(now)+30000).toISOString(),eventId});}catch{continue;}
