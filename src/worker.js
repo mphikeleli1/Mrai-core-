@@ -24,6 +24,8 @@ function compose(env){
   subjectHashKey:env.MRAI_SUBJECT_HASH_KEY,
   proofSigningKey:env.MRAI_PROOF_SIGNING_KEY,
   artifactKeyHex:env.MRAI_ARTIFACT_KEY_HEX,
+  vaultBucket:env.MRAI_VAULT_BUCKET??null,
+  vaultKeyHex:env.MRAI_VAULT_KEY_HEX??null,
   ai:env.AI,
   interpreterModel:env.MRAI_INTERPRETER_MODEL,
   clock:{now:()=>new Date().toISOString()}
