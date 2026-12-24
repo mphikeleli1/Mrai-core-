@@ -14,6 +14,7 @@ async function sha256(bytes){return hex(new Uint8Array(await crypto.subtle.diges
 function frameLength(size){
  return new Uint8Array([(size>>>24)&255,(size>>>16)&255,(size>>>8)&255,size&255]);
 }
+async function withTimeout(promise,timeoutMs,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),timeoutMs);})]);}finally{if(timer)clearTimeout(timer);}}
 async function readReply(socket,timeoutMs){
  const read=async()=>{
   const reader=socket.readable.getReader();
@@ -32,13 +33,13 @@ async function readReply(socket,timeoutMs){
   return decoder.decode(joined).replace(/\0/g,"").trim();
  };
  let timer;
- try{return await Promise.race([read(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("ClamAV reply timeout")),timeoutMs);})]);}
+ try{return await withTimeout(read(),timeoutMs,"ClamAV reply timeout");}
  finally{if(timer)clearTimeout(timer);}
 }
 async function command(socketBinding,command,writeBody,timeoutMs){
  const socket=socketBinding.connect("clamav.internal:3310");
  try{
-  await Promise.race([socket.opened,new Promise((_,reject)=>setTimeout(()=>reject(new Error("ClamAV connection timeout")),timeoutMs))]);
+  await withTimeout(socket.opened,timeoutMs,"ClamAV connection timeout");
   const writer=socket.writable.getWriter();
   try{
    await writer.write(encoder.encode("z"+command+"\0"));
