@@ -28,7 +28,13 @@ const requiredThreadContracts = [
   "thread_id TEXT REFERENCES request_threads(thread_id)",
   "FOREIGN KEY (thread_id, owner_actor_id) REFERENCES request_threads(thread_id, owner_actor_id)",
   "FOREIGN KEY (task_id, thread_id) REFERENCES tasks(task_id, thread_id)",
-  "CREATE UNIQUE INDEX tasks_task_thread"
+  "CREATE UNIQUE INDEX tasks_task_thread",
+  "action_snapshot_ciphertext BLOB NOT NULL",
+  "consent_version INTEGER NOT NULL CHECK (consent_version > 0)",
+  "CREATE INDEX execution_intents_claim",
+  "CREATE TRIGGER approval_action_snapshot_immutable",
+  "CREATE TRIGGER execution_action_snapshot_immutable",
+  "UNIQUE(approval_id)"
 ];
 for (const contract of requiredThreadContracts) {
   if (!schema.includes(contract)) fail(`Request-thread schema contract missing: ${contract}`);
