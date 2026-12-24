@@ -17,10 +17,10 @@ Early foundation. No production deployment, production database connection, migr
 - Ambiguous provider outcomes remain UNKNOWN until reconciled; never blindly replay.
 - Provider adapters contain provider-specific API details, not business lifecycle authority.
 - Personal documents and secrets stay behind an encrypted, owner-scoped Vault boundary.
-- This repository is the sole implementation source. No external legacy repository, runtime, orchestration, session engine, workflow engine or database schema is a source or dependency.
+- All implementation and validation are maintained within this repository and its approved product requirements.
 
 ## Development rule
 
-Build from the approved product requirements, independently implemented Core contracts, and current authoritative provider documentation. Every rule and integration must carry its own evidence and readiness status. Do not import historical implementation assumptions.
+Build from the approved product requirements, independently implemented Core contracts, and current authoritative provider documentation. Every rule and integration must carry its own evidence and readiness status.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [TASK-LIFECYCLE.md](TASK-LIFECYCLE.md), and [PERSISTENCE.md](PERSISTENCE.md).
