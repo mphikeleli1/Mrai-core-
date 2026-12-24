@@ -124,9 +124,9 @@ export const PROFESSIONAL_WORKSPACE_MODULES = Object.freeze([
   "handover-and-continuity", "practice-and-performance"
 ]);
 export const PROFESSIONAL_WORK_RECORD_TYPES = Object.freeze([
-  "project", "engagement", "work-package", "work-item", "deliverable", "meeting",
+  "project", "engagement", "client", "work-package", "work-item", "deliverable", "meeting",
   "action", "dependency", "decision", "assumption", "risk", "issue", "control",
-  "knowledge-source", "evidence", "review", "approval", "change-request", "handover"
+  "knowledge-source", "evidence", "review", "approval", "change-request", "handover", "time-entry", "capacity-plan", "communication", "practice-report"
 ]);
 export const PROFESSIONAL_WORK_GUARDRAILS = Object.freeze([
   "Specialist claims, standards, regulations and calculations require traceable sources and applicable jurisdiction.",
