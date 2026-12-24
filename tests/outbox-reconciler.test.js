@@ -52,7 +52,7 @@ test("requires VERIFIED provider readiness before reconciliation lookup", async 
 
 test("authoritative delivered result marks SENT and attempts event finalisation", async () => {
   const { reconciler, calls } = harness({
-    result: { outcome: "delivered", authoritative: true, providerMessageId: "wamid.123" }
+    result: { outcome: "delivered", authoritative: true, providerMessageId: "wamid.123", providerAccountId: "instance-1" }
   });
   const result = await reconciler.reconcileBatch({ workerId: "reconciler-1" });
   assert.equal(result.confirmedSent, 1);
