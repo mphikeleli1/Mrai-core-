@@ -12,7 +12,7 @@ export function createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKe
  if(!validKey(subjectHashKey)||!validKey(proofSigningKey)||subjectHashKey===proofSigningKey)throw new TypeError("Separate Green API identity and proof keys are required");
  const subjectKey=new TextEncoder().encode(subjectHashKey),signingKey=new TextEncoder().encode(proofSigningKey);
  return Object.freeze({async issue({subject,context}){
-  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||!["text","button","list"].includes(context.eventType)||!validTime(context.receivedAt)||!/^sha256:[a-f0-9]{64}$/i.test(context.payloadHash||""))throw new TypeError("Invalid Green API identity proof input");
+  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||!["text","button","list"].includes(context.eventType)||!validTime(context.receivedAt)||(context.eventType!=="text"&&!/^sha256:[a-f0-9]{64}$/i.test(context.payloadHash||"")))throw new TypeError("Invalid Green API identity proof input");
   const subjectHash=hex(await hmac(subjectKey,"whatsapp:"+subject));
   const claims={channel:"whatsapp",subjectHash};
   const signature=hex(await hmac(signingKey,canonicalProof(claims,context)));

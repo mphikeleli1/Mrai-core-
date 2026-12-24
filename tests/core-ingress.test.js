@@ -265,7 +265,7 @@ test("unexpired processing claim does not trigger a second interpretation", asyn
 test("verified structured events use the verifier and complete without a reply", async () => {
   const { core, calls } = harness();
   const result = await core.handle({
-    ...base, eventType: "button", payload: { action: "continue" }, providerProof: { signature: "opaque" }
+    ...base, eventType: "button", payload: { action: "continue" }, payloadHash: "sha256:" + "a".repeat(64), providerProof: { payloadHash: "sha256:" + "a".repeat(64), signature: "opaque" }
   });
   assert.equal(calls.verifications.length, 1);
   assert.equal(calls.verifications[0].verifiedIdentity.actorId, "actor-1");
@@ -277,7 +277,7 @@ test("verified structured events use the verifier and complete without a reply",
 test("unverified structured events are rejected and never interpreted", async () => {
   const { core, calls } = harness({ verify: false });
   const result = await core.handle({
-    ...base, eventType: "button", payload: { action: "approve" }, providerProof: { signature: "bad" }
+    ...base, eventType: "button", payload: { action: "approve" }, payloadHash: "sha256:" + "a".repeat(64), providerProof: { payloadHash: "sha256:" + "a".repeat(64), signature: "bad" }
   });
   assert.equal(result.code, "STRUCTURED_EVENT_UNVERIFIED");
   assert.equal(calls.interpretations.length, 0);

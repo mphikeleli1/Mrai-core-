@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createGreenApiWebhookHandler} from "../src/providers/green-api-webhook-handler.js";
 const raw=value=>new TextEncoder().encode(JSON.stringify(value));
-function payload(typeWebhook="outgoingMessageStatus",extra={}){return {typeWebhook,instanceData:{idInstance:"instance-1"},idMessage:"green-id-1",status:"delivered",chatId:"27820000000@c.us",timestamp:1798092000,sendByApi:true,...extra};}
+function payload(typeWebhook="outgoingMessageStatus",extra={}){return {typeWebhook,instanceData:{idInstance:"instance-1"},idMessage:"green-id-1",status:"delivered",chatId:"27820000000@c.us",senderData:{chatId:"27820000000@c.us",sender:"27820000000@c.us"},timestamp:1798092000,sendByApi:true,...extra};}
 function harness({recordOutcome="recorded"}={}){const calls=[];const handler=createGreenApiWebhookHandler({webhookToken:"secret",expectedInstanceId:"instance-1",deliveryEvidence:{async record(value){calls.push(value);return {outcome:recordOutcome};}},clock:{now:()=>"2026-12-24T06:00:01.000Z"},hash:async()=>"sha256:stable"});return {handler,calls};}
 test("requires configured bearer webhook token",async()=>{const {handler,calls}=harness();assert.equal((await handler.handle({rawBody:raw(payload()),authorization:"Bearer wrong"})).outcome,"unauthorized");assert.equal(calls.length,0);});
 test("persists minimal outgoing status evidence for matching instance",async()=>{const {handler,calls}=harness();const result=await handler.handle({rawBody:raw(payload()),authorization:"Bearer secret"});assert.equal(result.outcome,"accepted");assert.equal(calls[0].providerMessageId,"green-id-1");assert.equal(calls[0].providerAccountId,"instance-1");assert.equal(calls[0].status,"delivered");});
