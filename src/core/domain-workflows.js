@@ -15,7 +15,8 @@ export function createDomainWorkflows({workRecordService,reviewAuthority,coreApp
  const get=(actorId,domain,recordType,recordId)=>workRecordService.get({actorId,domain,recordType,recordId});
  async function transition({actorId,eventId,domain,recordType,recordId,expectedVersion,nextStatus,allowedStates,requiredEvidence=[]}){
   const found=await get(actorId,domain,recordType,recordId);if(!found.ok)return found;
-  const current=found.record.status;const transitionMap=domain==="professional-work"?transitions.professional:transitions.trades;\n  if(!allowedStates.has(current)||!(transitionMap[current]||[]).includes(nextStatus))return{ok:false,code:"WORKFLOW_TRANSITION_NOT_ALLOWED",from:current,to:nextStatus};
+  const current=found.record.status;const transitionMap=domain==="professional-work"?transitions.professional:transitions.trades;
+  if(!allowedStates.has(current)||!(transitionMap[current]||[]).includes(nextStatus))return{ok:false,code:"WORKFLOW_TRANSITION_NOT_ALLOWED",from:current,to:nextStatus};
   if(nextStatus==="COMPLETED"&&(!list(requiredEvidence,100)||requiredEvidence.length===0))return{ok:false,code:"COMPLETION_EVIDENCE_REQUIRED"};
   const updated={...found.record,status:nextStatus, ...(nextStatus==="COMPLETED"?{completionEvidence:[...requiredEvidence],completedAt:clock()}:{}),updatedAt:clock()};
   return save(actorId,eventId,domain,recordType,recordId,expectedVersion,updated);
