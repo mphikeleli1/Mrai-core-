@@ -14,15 +14,15 @@ export function createNsfasMediaConfirmationService({repository,artifactSealer,c
  if(!repository||typeof repository.createPending!=="function"||typeof repository.consume!=="function"||typeof artifactSealer?.seal!=="function"||typeof artifactSealer?.open!=="function"||typeof clock?.now!=="function"||typeof idGenerator?.next!=="function")throw new TypeError("Media confirmation persistence dependencies are required");
  if(!Number.isSafeInteger(ttlMs)||ttlMs<60000||ttlMs>30*60*1000)throw new TypeError("Media confirmation lifetime is invalid");
  return Object.freeze({
-  async prepare({actorId,identityId,taskId,eventId,providerEventId,downloadUrl,fileName,contentType}={}){
-   if(![actorId,identityId,taskId,eventId,providerEventId,fileName,downloadUrl].every(value=>valid(value))||fileName.length>180||!TYPES.has(contentType))return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
+  async prepare({actorId,identityId,taskId,eventId,providerEventId,downloadUrl,fileName,contentType,consentId,consentScope,consentPurposeHash}={}){
+   if(![actorId,identityId,taskId,eventId,providerEventId,fileName,downloadUrl].every(value=>valid(value))||fileName.length>180||!TYPES.has(contentType)||!valid(consentId)||consentScope!=="nsfas:appeal:prepare"||consentPurposeHash!=="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5")return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
    let url;try{url=new URL(downloadUrl);}catch{return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};}
    const host=url.hostname.toLowerCase(),parts=url.pathname.split("/");const trusted=(host==="api.greenapi.com"&&parts.length===4&&/^waInstance[0-9]+$/.test(parts[1])&&parts[2]==="downloadFile"&&/^[A-Za-z0-9_-]+$/.test(parts[3]))||(host.endsWith(".storage.greenapi.net")&&host.length>".storage.greenapi.net".length&&parts.length>=2&&parts.slice(1,-1).every(part=>/^[A-Za-z0-9_-]+$/.test(part)));if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443"||url.search||url.hash||!trusted)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_INVALID"};
    const confirmationId=idGenerator.next({kind:"media_confirmation",taskId});
    const selectionToken=token(),selectionHash=await digest(selectionToken),now=clock.now();
    if(!valid(confirmationId)||!valid(now)||Number.isNaN(Date.parse(now)))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_CLOCK_UNAVAILABLE"};
    const expiresAt=new Date(Date.parse(now)+ttlMs).toISOString();
-   const metadata={downloadUrl,fileName,contentType,providerEventId,eventId};
+   const metadata={downloadUrl,fileName,contentType,providerEventId,eventId,consentId,consentScope,consentPurposeHash};
    const sealed=await artifactSealer.seal(metadata,{ownerId:actorId,eventId:confirmationId,purpose:"nsfas_media_confirmation:v1"});
    if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||!sealed.ciphertext.length||!valid(sealed.hash,256))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_SEAL_FAILED"};
    let saved;try{saved=await repository.createPending({confirmationId,actorId,identityId,taskId,providerEventId,selectionHash,metadataCiphertext:sealed.ciphertext,metadataHash:sealed.hash,createdAt:now,expiresAt});}catch{return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_PERSISTENCE_UNAVAILABLE"};}
@@ -38,8 +38,8 @@ export function createNsfasMediaConfirmationService({repository,artifactSealer,c
    if(consumed?.outcome!=="consumed")return{outcome:consumed?.outcome==="unavailable"?"unavailable":"rejected",code:consumed?.code??"MEDIA_CONFIRMATION_NOT_ACTIVE"};
    if(decision==="DECLINED")return{outcome:"declined",taskId,sideEffects:false};
    let metadata;try{metadata=await artifactSealer.open({ciphertext:consumed.metadataCiphertext,hash:consumed.metadataHash},{ownerId:actorId,eventId:consumed.confirmationId,purpose:"nsfas_media_confirmation:v1"});}catch{return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_METADATA_UNAVAILABLE"};}
-   if(!record(metadata)||metadata.providerEventId!==consumed.providerEventId||!valid(metadata.downloadUrl)||!valid(metadata.fileName)||!TYPES.has(metadata.contentType))return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_METADATA_INVALID"};
-   return{outcome:"confirmed",confirmationId:consumed.confirmationId,taskId,providerEventId:consumed.providerEventId,metadata,sideEffects:false};
+   if(!record(metadata)||metadata.providerEventId!==consumed.providerEventId||!valid(metadata.downloadUrl)||!valid(metadata.fileName)||!TYPES.has(metadata.contentType)||!valid(metadata.consentId)||metadata.consentScope!=="nsfas:appeal:prepare"||metadata.consentPurposeHash!=="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5")return{outcome:"unavailable",code:"MEDIA_CONFIRMATION_METADATA_INVALID"};
+   return{outcome:"confirmed",confirmationId:consumed.confirmationId,taskId,providerEventId:consumed.providerEventId,consentId:metadata.consentId,consentScope:metadata.consentScope,consentPurposeHash:metadata.consentPurposeHash,metadata,sideEffects:false};
   }
  });
 }
