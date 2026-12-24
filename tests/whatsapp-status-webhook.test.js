@@ -106,3 +106,12 @@ test("Meta HMAC verifier checks the exact raw bytes", async () => {
   assert.equal(await verifier.verify({ rawBody, signatureHeader: signature }), true);
   assert.equal(await verifier.verify({ rawBody, signatureHeader: "sha256=" + "0".repeat(64) }), false);
 });
+
+test("ignores a signed status from another WhatsApp phone number", async () => {
+  const { handler, calls } = harness();
+  const otherAccount = payload();
+  otherAccount.entry[0].changes[0].value.metadata.phone_number_id = "different-phone-id";
+  const result = await handler.handle({ rawBody: raw(otherAccount), signatureHeader: "sha256=verified" });
+  assert.deepEqual(result, { outcome: "accepted", recorded: 0, duplicates: 0, ignored: 0 });
+  assert.equal(calls.records.length, 0);
+});
