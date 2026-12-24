@@ -42,6 +42,7 @@ export default {
   const run=(async()=>{
    const composition=compose(env);
    await composition.outboxReconciler.reconcileBatch({workerId:"green-api-scheduled",limit:25});
+   await composition.executionService.recoverExpiredBatch({limit:25});
    await composition.executionService.dispatchBatch({workerId:"green-api-scheduled",limit:25});
    await composition.outboundDispatcher.dispatchBatch({workerId:"green-api-scheduled",limit:25});
   })();
