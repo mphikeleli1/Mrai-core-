@@ -1,7 +1,7 @@
 function valid(value){return typeof value==="string"&&value.trim().length>0;}
 const HASH=/^sha256:[a-f0-9]{64}$/i;
 export function createD1ConsentRepository(db){
- if(!db||typeof db.prepare!=="function"throw new TypeError("A Cloudflare D1 database binding is required");
+ if(!db||typeof db.prepare!=="function")throw new TypeError("A Cloudflare D1 database binding is required");
  return Object.freeze({
   async hasActiveGrant({actorId,scope,now}){if(!valid(actorId)||!valid(scope)||!valid(now))return false;const row=await db.prepare("SELECT consent_id FROM consent_grants WHERE actor_id=? AND scope=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) ORDER BY granted_at DESC LIMIT 1").bind(actorId,scope,now).first();return Boolean(row?.consent_id);},
   async getActiveGrant({actorId,consentId,scope,purposeHash,now}){if(!valid(actorId)||!valid(consentId)||!valid(scope)||!HASH.test(purposeHash||"")||!valid(now))return null;const row=await db.prepare("SELECT consent_id,actor_id,scope,purpose_hash,version,granted_at,expires_at FROM consent_grants WHERE consent_id=? AND actor_id=? AND scope=? AND purpose_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) LIMIT 1").bind(consentId,actorId,scope,purposeHash,now).first();return row?{consentId:row.consent_id,actorId:row.actor_id,scope:row.scope,purposeHash:row.purpose_hash,version:row.version,grantedAt:row.granted_at,expiresAt:row.expires_at??null}:null;},
