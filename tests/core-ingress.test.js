@@ -102,7 +102,7 @@ function harness({
     },
     audit: { async record(entry) { calls.audits.push(entry); } },
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
-    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
+    requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } }
   });
   return { core, calls };
 }
@@ -119,6 +119,7 @@ test("text passes identity verification, durable claim, one interpreter and repl
   assert.deepEqual(calls.interpretations[0].requestContext, []);
   assert.equal(calls.persisted.length, 1);
   assert.equal(calls.persisted[0].taskId, "task-" + base.eventId);
+  assert.equal(calls.persisted[0].threadId, "thread-" + base.eventId);
   assert.equal(calls.contextSaved.taskId, "task-" + base.eventId);
   assert.equal(calls.queued.length, 1);
   assert.equal(calls.taskCoordinates.length, 1);
@@ -293,6 +294,7 @@ test("Core binds a clear follow-up to the exact encrypted-context candidate",asy
  assert.equal(calls.taskCoordinates[0].requestDisposition,"continue");
  assert.equal(calls.taskCoordinates[0].taskId,"task-existing");
  assert.equal(calls.persisted[0].taskId,"task-existing");
+ assert.equal(calls.persisted[0].threadId,"thread-existing");
 });
 
 test("ambiguous request association is returned as a clarification, not a false ready proposal",async()=>{
