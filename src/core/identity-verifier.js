@@ -29,6 +29,8 @@ export function createIdentityVerifier({ proofVerifier, identityRepository }) {
       try {
         claims = await proofVerifier.verify(envelope.identityProof, {
           eventId: envelope.eventId,
+          providerEventId: envelope.providerEventId,
+          eventType: envelope.eventType,
           receivedAt: envelope.receivedAt
         });
       } catch {
