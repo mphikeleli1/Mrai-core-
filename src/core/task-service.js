@@ -18,7 +18,7 @@ function reject(code){return Object.freeze({outcome:"rejected",code,sideEffects:
 
 /** Repository methods must atomically persist task + event and return true only after commit. */
 export function createTaskService({repository,clock,idGenerator,transitionPolicy}){
-  if(!repository||typeof repository.createTask!=="function"||typeof repository.compareAndSetTask!=="function")throw new TypeError("Atomic task repository is required");
+  if(!repository||typeof repository.createTask!=="function"||typeof repository.getTaskByCorrelation!=="function"||typeof repository.compareAndSetTask!=="function")throw new TypeError("Atomic, idempotent task repository is required");
   if(!clock||typeof clock.now!=="function")throw new TypeError("clock.now is required");
   if(!idGenerator||typeof idGenerator.next!=="function")throw new TypeError("idGenerator.next is required");
   if(!transitionPolicy||typeof transitionPolicy.authorize!=="function")throw new TypeError("transitionPolicy.authorize is required");
@@ -27,14 +27,32 @@ export function createTaskService({repository,clock,idGenerator,transitionPolicy
       if(!nonEmpty(actorId))return reject("INVALID_ACTOR");
       if(!nonEmpty(capabilityRef))return reject("INVALID_CAPABILITY_REFERENCE");
       if(!nonEmpty(correlationId))return reject("INVALID_CORRELATION_ID");
+      let existing;
+      try{existing=await repository.getTaskByCorrelation({ownerActorId:actorId,correlationId});}
+      catch{return reject("TASK_LOOKUP_UNAVAILABLE");}
+      if(existing){
+        if(existing.ownerActorId!==actorId||existing.correlationId!==correlationId||existing.capabilityRef!==capabilityRef)return reject("TASK_CORRELATION_CONFLICT");
+        return Object.freeze({outcome:"existing",task:frozen(existing),sideEffects:false});
+      }
       let taskId,now,eventId;
-      try{taskId=idGenerator.next();now=clock.now();eventId=idGenerator.next();}
+      try{taskId=idGenerator.next({kind:"task",correlationId});now=clock.now();eventId=idGenerator.next({kind:"task_event",correlationId});}
       catch{return reject("CORE_ID_OR_CLOCK_UNAVAILABLE");}
       if(!nonEmpty(taskId)||!nonEmpty(eventId)||typeof now!=="string"||Number.isNaN(Date.parse(now)))return reject("CORE_ID_OR_CLOCK_UNAVAILABLE");
       const task=frozen({taskId,ownerActorId:actorId,capabilityRef,correlationId,status:"RECEIVED",version:0,createdAt:now,updatedAt:now});
-      const event=frozen({eventId,taskId,actorId,type:"TASK_CREATED",fromVersion:null,toVersion:0,occurredAt:now});
-      try{if(await repository.createTask(task,event)!==true)return reject("TASK_CREATE_NOT_CONFIRMED");}
-      catch{return reject("TASK_CREATE_UNAVAILABLE");}
+      const event=frozen({eventId,taskId,actorId,type:"TASK_CREATED",fromStatus:null,toStatus:"RECEIVED",fromVersion:null,toVersion:0,occurredAt:now});
+      try{
+        if(await repository.createTask(task,event)!==true){
+          const raced=await repository.getTaskByCorrelation({ownerActorId:actorId,correlationId});
+          if(raced&&raced.ownerActorId===actorId&&raced.capabilityRef===capabilityRef&&raced.correlationId===correlationId)return Object.freeze({outcome:"existing",task:frozen(raced),sideEffects:false});
+          return reject("TASK_CREATE_NOT_CONFIRMED");
+        }
+      }catch{
+        try{
+          const raced=await repository.getTaskByCorrelation({ownerActorId:actorId,correlationId});
+          if(raced&&raced.ownerActorId===actorId&&raced.capabilityRef===capabilityRef&&raced.correlationId===correlationId)return Object.freeze({outcome:"existing",task:frozen(raced),sideEffects:false});
+        }catch{}
+        return reject("TASK_CREATE_UNAVAILABLE");
+      }
       return Object.freeze({outcome:"created",task,sideEffects:false});
     },
     async transition({task,actorId,expectedVersion,nextStatus,evidence=null}){
