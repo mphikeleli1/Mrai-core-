@@ -24,7 +24,7 @@ export function createD1ExecutionRepository(db){
   },
   async listUnknown({limit=25}={}){
    if(!Number.isSafeInteger(limit)||limit<1||limit>100)return [];
-   return await db.prepare("SELECT x.intent_id,x.task_id,x.provider_ref,x.action_ref,x.target_ref,x.payload_hash,x.idempotency_key,x.consent_id,x.consent_scope,x.consent_purpose_hash,x.consent_version,g.actor_id,g.identity_id FROM execution_intents x JOIN approval_grants g ON g.approval_id=x.approval_id WHERE x.status='UNKNOWN' ORDER BY x.updated_at,x.intent_id LIMIT ?").bind(limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
+   return await db.prepare("SELECT x.intent_id,x.task_id,x.approval_id,x.provider_ref,x.action_ref,x.target_ref,x.payload_hash,x.idempotency_key,x.consent_id,x.consent_scope,x.consent_purpose_hash,x.consent_version,g.actor_id,g.identity_id FROM execution_intents x JOIN approval_grants g ON g.approval_id=x.approval_id WHERE x.status='UNKNOWN' ORDER BY x.updated_at,x.intent_id LIMIT ?").bind(limit).all().then(r=>Array.isArray(r?.results)?r.results:[]);
   },
   async resolveUnknown({intentId,outcome,now,eventId,completionEventId,evidence}){
    if(!valid(intentId)||!["VERIFIED","FAILED"].includes(outcome)||!valid(now)||!valid(eventId))return false;
