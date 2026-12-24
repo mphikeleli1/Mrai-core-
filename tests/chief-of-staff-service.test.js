@@ -37,3 +37,10 @@ test("brief is read-only and invalid requests fail closed",async()=>{
  const result=await service.getBrief({actorId:"a1",domain:"professional-work"});
  assert.equal(result.sideEffects,false);
 });
+
+test("Chief of Staff delegates to domain specialist agents without creating a second lifecycle",async()=>{
+ let received;
+ const service=createChiefOfStaffService({workRecordService:{async list(){return{ok:true,records:[]};}},agentService:{async getAllForDomain(args){received=args;return{ok:true,domain:args.domain,results:[],readOnly:true,sideEffects:false};}}});
+ const result=await service.getAgentBrief({actorId:"a1",domain:"professional-work",jurisdiction:"ZA"});
+ assert.equal(result.ok,true);assert.equal(received.actorId,"a1");assert.equal(received.jurisdiction,"ZA");assert.equal(result.sideEffects,false);
+});
