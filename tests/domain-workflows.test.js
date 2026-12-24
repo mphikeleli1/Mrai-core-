@@ -67,3 +67,15 @@ test("schedule proposal is stored as a draft only for an approved job",async()=>
  const workOrder=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-work-order",recordId:"wo1"});
  assert.equal(workOrder.record.status,"DRAFT");assert.equal(workOrder.record.calendarAvailability,"NOT_CHECKED");assert.equal(workOrder.record.customerConfirmation,"NOT_REQUESTED");
 });
+
+test("procurement draft is derived from a job-linked BOQ and cannot place an order",async()=>{
+ const{workflows,workRecordService}=setup();
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"APPROVED"}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-boq",recordId:"b1",record:{jobRef:"j1",lines:[{category:"material",description:"Cable",unit:"m",quantityMilli:5000,unitPriceMinor:300},{category:"labour",description:"Install",unit:"hour",quantityMilli:1000,unitPriceMinor:2000}]}});
+ const args={actorId:"a1",eventId:"e1",procurementId:"p1",jobRef:"j1",boqRef:"b1"};
+ assert.equal((await workflows.trades.saveProcurementDraft({...args,ownerConfirmed:false})).code,"EXPLICIT_OWNER_CONFIRMATION_REQUIRED");
+ const result=await workflows.trades.saveProcurementDraft({...args,ownerConfirmed:true});
+ assert.equal(result.ok,true);
+ const draft=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-procurement",recordId:"p1"});
+ assert.equal(draft.record.materials.length,1);assert.equal(draft.record.supplier,"NOT_SELECTED");assert.equal(draft.record.purchaseApproval,"NOT_REQUESTED");
+});
