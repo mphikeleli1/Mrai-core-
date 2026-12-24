@@ -52,3 +52,5 @@ test("does not acknowledge unsupported media as if it were text",async()=>{
 });
 
 test("event IDs come from a cryptographic UUID source",()=>{const factory=createGreenApiEventIdFactory({randomUUID:()=>"secure-event-id"});assert.equal(factory.create(),"secure-event-id");assert.throws(()=>createGreenApiEventIdFactory({randomUUID:()=>" "} ).create());});
+
+test("rejects sender and chat identity mismatch",async()=>{const {handler,calls}=setup();const body=incoming();body.senderData.sender="different-person@c.us";assert.equal((await handler.handle({rawBody:raw(body),authorization:"Bearer webhook-secret"})).outcome,"unsupported_inbound");assert.equal(calls.length,0);});
