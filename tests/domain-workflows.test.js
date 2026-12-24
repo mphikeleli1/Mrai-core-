@@ -54,10 +54,11 @@ test("invoice draft copies only an approved quote and never issues it",async()=>
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"AWAITING_ACCEPTANCE",approvedQuoteRef:"q1"}});
  assert.equal((await workflows.trades.prepareInvoiceDraftFromApprovedQuote({...args,ownerConfirmed:true})).code,"COMPLETED_JOB_AND_APPROVED_QUOTE_REQUIRED");
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-job",recordId:"j1",record:{status:"COMPLETED",approvedQuoteRef:"q1"}});
+ workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-variation",recordId:"v1",record:{status:"APPROVED",jobRef:"j1",baseQuoteRef:"q1",quote:{currency:"ZAR",lines:[{description:"Extra socket",amountMinor:200}],subtotalMinor:200,vatMinor:30,totalMinor:230}}});
  const result=await workflows.trades.prepareInvoiceDraftFromApprovedQuote({...args,ownerConfirmed:true});
  assert.equal(result.ok,true);
  const invoice=await workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
- assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.totalMinor,575);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
+ assert.equal(invoice.record.status,"DRAFT");assert.equal(invoice.record.totalMinor,805);assert.equal(invoice.record.lines.length,2);assert.deepEqual(invoice.record.variationRefs,["v1"]);assert.equal(invoice.record.issueApproval,"NOT_REQUESTED");
 });
 
 test("schedule proposal is stored as a draft only for an approved job",async()=>{
