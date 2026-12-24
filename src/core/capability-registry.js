@@ -37,10 +37,10 @@ function validateCapability(cap){
 function validatePack(pack,capabilityRefs){
   if(!record(pack)||!nonEmpty(pack.id)||!nonEmpty(pack.description))throw new TypeError("Domain pack requires id and description");
   assertNoForbiddenKeys(pack);
-  if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v)))throw new TypeError("Domain pack references an unknown capability");
+  if(!Array.isArray(pack.capabilityRefs)||pack.capabilityRefs.length===0||pack.capabilityRefs.some(v=>!capabilityRefs.has(v))||new Set(pack.capabilityRefs).size!==pack.capabilityRefs.length)throw new TypeError("Domain pack has an unknown or duplicate capability reference");
   if(!Array.isArray(pack.authoritativeSources)||!Array.isArray(pack.providerRefs))throw new TypeError("Domain pack requires source and provider registries");
   for(const source of pack.authoritativeSources){
-    if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url))throw new TypeError("Each authoritative source needs id, authority and URL");
+    if(!record(source)||!nonEmpty(source.id)||!nonEmpty(source.authority)||!nonEmpty(source.url)||!/^https:\\/\\//i.test(source.url))throw new TypeError("Each authoritative source needs an HTTPS URL, id and authority");
   }
   for(const provider of pack.providerRefs){
     if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
@@ -58,6 +58,7 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
   const capMap=new Map();
   for(const raw of capabilities){
     const cap=clonePlain(raw);
+    assertNoForbiddenKeys(cap,"capability");
     validateCapability(cap);
     if(capMap.has(cap.ref))throw new TypeError("Duplicate capability reference: "+cap.ref);
     capMap.set(cap.ref,deepFreeze(cap));
