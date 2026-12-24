@@ -24,7 +24,7 @@ test("expired dispatch leases are atomically moved to UNKNOWN",async()=>{
 test("UNKNOWN reconciliation requires authoritative evidence before success",async()=>{
  const{repository,batches,queries}=harness([1,1,1,1,1,1]);
  const unknown=await repository.listUnknown({limit:10});
- assert.equal(unknown[0].provider_ref,"official.portal");
+ assert.equal(unknown[0].provider_ref,"official.portal");assert.match(queries[0].sql,/x\.approval_id/);
  assert.match(queries[0].sql,/status='UNKNOWN'/);
  const ok=await repository.resolveUnknown({intentId:"intent-1",outcome:"VERIFIED",now:"2026-12-24T06:02:00.000Z",eventId:"event-verify",completionEventId:"event-success",evidence:{evidenceId:"evidence-2",evidenceType:"receipt",evidenceHash:"sha256:"+"b".repeat(64),evidenceRef:"receipt:2"}});
  assert.equal(ok,true);
