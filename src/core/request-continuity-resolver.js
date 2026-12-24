@@ -23,7 +23,7 @@ export function createRequestContinuityResolver(){
         const matches=safeCandidates.filter(task=>task.taskId===proposal.taskId);
         if(matches.length!==1)return clarify("REQUEST_CONTINUATION_NOT_AVAILABLE");
         if(!validGoalSummary(matches[0].goalSummary))return clarify("REQUEST_CONTEXT_SUMMARY_UNAVAILABLE");
-        if(proposal.requestDisposition==="pause"&&!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].status))return clarify("REQUEST_PAUSE_NOT_SAFE");
+        if(proposal.requestDisposition==="pause"&&!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].status)&&!(matches[0].status==="PAUSED"&&["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].pausedFromStatus)))return clarify("REQUEST_PAUSE_NOT_SAFE");
         if(proposal.requestDisposition==="resume"&&(matches[0].status!=="PAUSED"||!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(matches[0].pausedFromStatus)))return clarify("REQUEST_NOT_PAUSED");
         if(proposal.requestDisposition==="continue"&&matches[0].status==="PAUSED")return clarify("REQUEST_IS_PAUSED");
         return Object.freeze({outcome:proposal.requestDisposition+"_request",task:Object.freeze({...matches[0]}),sideEffects:false});
