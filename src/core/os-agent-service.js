@@ -122,6 +122,23 @@ export function createOsAgentService({workRecordService,knowledgeBaseService=nul
    const result=await domainWorkflows.professional.saveWorkItem({actorId,eventId,workItemId,expectedVersion,title,scope,ownerRef,dueAt,acceptanceCriteria,dependencyRefs,priority});
    return result.ok?{...result,saved:true,externalAction:false,status:"NOT_STARTED"}:result;
   },
+  async prepareTradeInvoiceDraft({actorId,quoteId,invoiceNumber,dueAt}){
+   if(!valid(actorId)||!valid(quoteId)||!valid(invoiceNumber)||!valid(dueAt))return{ok:false,code:"INVOICE_DRAFT_INPUT_INVALID"};
+   const quote=await workRecordService.get({actorId,domain:"trades",recordType:"trade-quote",recordId:quoteId});if(!quote.ok)return quote;
+   if(quote.record.status!=="APPROVED"||!quote.record.approvalRef)return{ok:false,code:"APPROVED_QUOTE_REQUIRED"};
+   return{ok:true,draft:{quoteRef:quoteId,invoiceNumber,dueAt,customerRef:quote.record.customerRef,jobRef:quote.record.jobRef,currency:quote.record.quote.currency,lines:quote.record.quote.lines,subtotalMinor:quote.record.quote.subtotalMinor,vatMinor:quote.record.quote.vatMinor,totalMinor:quote.record.quote.totalMinor,balanceDueMinor:quote.record.quote.totalMinor,status:"DRAFT",ownerReview:"REQUIRED"},saved:false,externalAction:false,requiresOwnerReview:true,issueApprovalRequired:true};
+  },
+  async saveTradeInvoiceDraft({actorId,eventId,invoiceId,quoteId,expectedVersion=0,invoiceNumber,dueAt,ownerConfirmed}){
+   if(ownerConfirmed!==true)return{ok:false,code:"EXPLICIT_OWNER_CONFIRMATION_REQUIRED"};
+   if(!domainWorkflows?.trades?.prepareInvoiceDraftFromApprovedQuote)return{ok:false,code:"INVOICE_DRAFT_SERVICE_NOT_CONFIGURED"};
+   const result=await domainWorkflows.trades.prepareInvoiceDraftFromApprovedQuote({actorId,eventId,invoiceId,quoteId,expectedVersion,invoiceNumber,dueAt,ownerConfirmed:true});
+   return result.ok?{...result,saved:true,externalAction:false,status:"DRAFT",issueApprovalRequired:true}:result;
+  },
+  prepareTradeScheduleProposal({actorId,jobRef,proposedStartAt,proposedEndAt,assignedWorkerRef=null,assignedTeamRef=null,siteAccessConfirmed=false,materialsReady=false}){
+   if(!valid(actorId)||!valid(jobRef)||!valid(proposedStartAt)||!valid(proposedEndAt)||(!assignedWorkerRef&&!assignedTeamRef))return{ok:false,code:"SCHEDULE_PROPOSAL_INPUT_INVALID"};
+   const start=Date.parse(proposedStartAt),end=Date.parse(proposedEndAt);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return{ok:false,code:"SCHEDULE_PROPOSAL_TIME_INVALID"};
+   return{ok:true,proposal:{jobRef,proposedStartAt:new Date(start).toISOString(),proposedEndAt:new Date(end).toISOString(),assignedWorkerRef,assignedTeamRef,siteAccessConfirmed:siteAccessConfirmed===true,materialsReady:materialsReady===true,calendarAvailability:"NOT_CHECKED",customerConfirmation:"NOT_REQUESTED",status:"PROPOSAL_ONLY"},saved:false,externalAction:false,limitations:["No live calendar is connected; conflicts and availability have not been checked.","This proposal does not book a worker or confirm a visit with the customer."]};
+  },
   prepareTradeBoq({actorId,jobRef,lines,sourceRefs=[]}){
    if(!valid(actorId)||!valid(jobRef)||!Array.isArray(lines)||!lines.length||lines.length>500||!Array.isArray(sourceRefs))return{ok:false,code:"TRADE_BOQ_PREPARATION_INVALID"};
    if(lines.some(x=>!x||!valid(x.description)||!valid(x.unit)||!Number.isSafeInteger(x.quantityMilli)||x.quantityMilli<=0||!Number.isSafeInteger(x.unitPriceMinor)||x.unitPriceMinor<0||!["material","labour","equipment","subcontractor","other"].includes(x.category)))return{ok:false,code:"TRADE_BOQ_LINE_INVALID"};
