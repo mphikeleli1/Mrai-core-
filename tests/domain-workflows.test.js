@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createDomainWorkflows} from "../src/core/domain-workflows.js";
 
-function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"}}={}){
+function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"},invoiceNumberRepository={async reserve(){return{ok:true,invoiceNumber:"INV-2026-00001"};}}}={}){
  const rows=new Map();const key=(a,d,t,id)=>[a,d,t,id].join("|");
  const workRecordService={
   async get({actorId,domain,recordType,recordId}){const r=rows.get(key(actorId,domain,recordType,recordId));return r?{ok:true,record:structuredClone(r.record),version:r.version}:{ok:false,code:"WORK_RECORD_NOT_FOUND"};},
@@ -10,7 +10,7 @@ function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:tr
   seed({actorId,domain,recordType,recordId,record,version=1}){rows.set(key(actorId,domain,recordType,recordId),{record:structuredClone(record),version});},
   async list({actorId,domain}){return{ok:true,records:[...rows.entries()].filter(([k])=>k.startsWith(actorId+"|"+domain+"|")).map(([k,v])=>{const[, ,recordType,recordId]=k.split("|");return{recordType,recordId,record:v.record,version:v.version};})};}
  };
- const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},clock:()=>"2026-12-24T12:00:00.000Z"});
+ const workflows=createDomainWorkflows({workRecordService,reviewAuthority:{async assertIndependentReviewer(){return{allowed:reviewAllowed};},async captureEvidenceSnapshot(){return{snapshotRef:"snapshot-1"};},async assertEvidenceSnapshot({snapshotRef}){return{unchanged:snapshotRef==="snapshot-1"};},async assertAcceptanceCriteria(){return{satisfied:true};},async assertTradeInspection(){return tradeInspection;},async assertTradeCompletion(){return tradeCompletion;},async assertTradeBusinessProfile(){return{verified:true,unchanged:true};}},coreApprovalAuthority:{async verifyExactApproval(){return{valid:approvalValid};}},invoiceNumberRepository,clock:()=>"2026-12-24T12:00:00.000Z"});
  return{workflows,workRecordService};
 }
 test("professional work item requires scope, owner and acceptance criteria",async()=>{const{workflows}=setup();const bad=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1"});assert.equal(bad.code,"PROFESSIONAL_WORK_ITEM_INVALID");const ok=await workflows.professional.saveWorkItem({actorId:"a1",eventId:"e1",workItemId:"w1",title:"Design",scope:"Plant",ownerRef:"a1",acceptanceCriteria:["Reviewed calculation"]});assert.equal(ok.ok,true);});
@@ -165,4 +165,41 @@ test("payment reconciliation exposes overpayment instead of hiding it",async()=>
  workRecordService.seed({actorId:"a1",domain:"trades",recordType:"trade-payment",recordId:"p1",record:{invoiceRef:"i1",currency:"ZAR",amountMinor:1500,status:"OWNER_REPORTED"}});
  const result=await workflows.trades.reconcileInvoicePayments({actorId:"a1",invoiceId:"i1"});
  assert.equal(result.overpaidMinor,500);assert.equal(result.outstandingMinor,0);
+});
+
+test("invoice issuance requires exact approval, a verified business profile and unchanged source records",async()=>{
+ const h=setup({approvalValid:false});
+ const seed=(recordType,recordId,record)=>h.workRecordService.seed({actorId:"a1",domain:"trades",recordType,recordId,record});
+ seed("trade-quote","q1",{status:"APPROVED",approvalRef:"quote-ap",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[],subtotalMinor:1000,vatMinor:150,totalMinor:1150}});
+ seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
+ seed("trade-business-profile","biz1",{status:"VERIFIED",invoicePrefix:"INV",invoiceSeries:"MAIN"});
+ seed("trade-invoice","i1",{status:"DRAFT",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:1,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{},totalMinor:1150});
+ const result=await h.workflows.trades.issueInvoice({actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"});
+ assert.equal(result.code,"EXACT_INVOICE_ISSUE_APPROVAL_INVALID");
+});
+test("invoice issuance allocates a controlled number only after all exact gates pass",async()=>{
+ let reservations=0;
+ const h=setup({approvalValid:true,invoiceNumberRepository:{async reserve(args){reservations++;assert.equal(args.businessRef,"biz1");assert.equal(args.invoiceId,"i1");return{ok:true,invoiceNumber:"INV-2026-00001"};}}});
+ const seed=(recordType,recordId,record)=>h.workRecordService.seed({actorId:"a1",domain:"trades",recordType,recordId,record});
+ seed("trade-quote","q1",{status:"APPROVED",approvalRef:"quote-ap",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[],subtotalMinor:1000,vatMinor:150,totalMinor:1150}});
+ seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
+ seed("trade-business-profile","biz1",{status:"VERIFIED",invoicePrefix:"INV",invoiceSeries:"MAIN"});
+ seed("trade-invoice","i1",{status:"DRAFT",invoiceNumber:"DRAFT-NUMBER",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:1,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{},totalMinor:1150});
+ const args={actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"};
+ const result=await h.workflows.trades.issueInvoice(args);
+ assert.equal(result.ok,true);assert.equal(result.status,"ISSUED");assert.equal(result.invoiceNumber,"INV-2026-00001");assert.equal(reservations,1);
+ const stored=await h.workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
+ assert.equal(stored.record.status,"ISSUED");assert.equal(stored.record.issueApproval,"approval-1");assert.equal(stored.record.issueEventId,"issue-1");
+ const retry=await h.workflows.trades.issueInvoice(args);
+ assert.equal(retry.ok,true);assert.equal(retry.reused,true);assert.equal(reservations,1);
+});
+test("invoice issuance fails closed if the approved quote changed after the draft",async()=>{
+ const h=setup({approvalValid:true});
+ const seed=(recordType,recordId,record)=>h.workRecordService.seed({actorId:"a1",domain:"trades",recordType,recordId,record});
+ seed("trade-quote","q1",{status:"APPROVED",approvalRef:"quote-ap",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[],subtotalMinor:1000,vatMinor:150,totalMinor:1150}});
+ seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
+ seed("trade-business-profile","biz1",{status:"VERIFIED",invoicePrefix:"INV"});
+ seed("trade-invoice","i1",{status:"DRAFT",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:2,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{}});
+ const result=await h.workflows.trades.issueInvoice({actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"});
+ assert.equal(result.code,"INVOICE_APPROVED_QUOTE_CHANGED");
 });
