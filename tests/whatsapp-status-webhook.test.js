@@ -41,6 +41,8 @@ function harness({ authentic = true, recordOutcome = "recorded" } = {}) {
         return { outcome: recordOutcome };
       }
     },
+    expectedWabaId: "waba-1",
+    expectedPhoneNumberId: "phone-number-123",
     clock: { now() { return "2026-12-24T06:00:01.000Z"; } },
     hash: async () => "sha256:stable"
   });
@@ -61,6 +63,7 @@ test("persists minimal status evidence correlated by opaque callback data", asyn
   assert.deepEqual(result, { outcome: "accepted", recorded: 1, duplicates: 0, ignored: 0 });
   assert.equal(calls.records[0].idempotencyKey, "event-1:response:0");
   assert.equal(calls.records[0].providerMessageId, "wamid.123");
+  assert.equal(calls.records[0].providerAccountId, "phone-number-123");
   assert.equal(calls.records[0].status, "delivered");
   assert.equal(calls.records[0].evidenceHash, "sha256:stable");
 });
