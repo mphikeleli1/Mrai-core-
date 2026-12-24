@@ -35,7 +35,7 @@ Ingress order is mandatory:
 
 The interpreter receives only the actor binding returned by the verifier, never identity claims supplied by the message. The transport must derive the proof from authenticated provider evidence; it must not manufacture an actor binding from a WhatsApp phone number or request body alone.
 
-The current ingress slice enforces the verifier port and ignores caller-supplied actor IDs. `src/core/identity-verifier.js` resolves verified claims to an active identity, and `src/infrastructure/d1-identity-repository.js` implements the D1 lookup port. The production Green API webhook authenticator, transport proof issuer, secure PIN onboarding and complete Worker composition remain unimplemented. See `IDENTITY-BOUNDARY.md`.
+The current ingress slice enforces the verifier port and ignores caller-supplied actor IDs. `src/core/identity-verifier.js` resolves verified claims to an active identity, and `src/infrastructure/d1-identity-repository.js` implements the D1 lookup port. The transport proof issuer, secure PIN onboarding and complete Core Worker composition remain unimplemented. See `IDENTITY-BOUNDARY.md`.
 
 No regex/keyword/phrase routing, command parser, generic YES handler, menu fallback, or service-specific ingress path is permitted.
 
