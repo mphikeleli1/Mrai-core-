@@ -362,11 +362,13 @@ export function createCore({
       let verified = false;
       try {
         if (["button", "list"].includes(envelope.eventType) && approvalService) {
-          verified = await approvalService.consumeSelection({
+          const approvalOutcome = await approvalService.consumeSelection({
             identity,
             payload: envelope.payload,
             eventId
           });
+          if (approvalOutcome === "unavailable") return reject("APPROVAL_PERSISTENCE_UNAVAILABLE");
+          verified = approvalOutcome === "consumed";
         } else {
           verified = await protocolVerifier.verify(envelope, identity);
         }

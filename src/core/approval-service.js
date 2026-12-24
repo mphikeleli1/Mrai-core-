@@ -19,13 +19,13 @@ export function createApprovalService({repository,clock,idGenerator}){
    return Object.freeze({outcome:"issued",approvalId,selectionId,selectionKind,expiresAt,sideEffects:false});
   },
   async bindStanza({approvalId,identity,stanzaId}){
-   if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(stanzaId))return false;
+   if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!valid(stanzaId))return "rejected";
    try{return await repository.bindStanza({approvalId,actorId:identity.actorId,identityId:identity.identityId,stanzaId,now:clock.now()})===true;}catch{return false;}
   },
   async consumeSelection({identity,payload,eventId}){
    if(!identity||!valid(identity.actorId)||!valid(identity.identityId)||identity.channel!=="whatsapp"||!payload||!["button","list"].includes(payload.selectionKind)||!valid(payload.selectionId,256)||!valid(payload.stanzaId)||!valid(eventId))return false;
    let selectionHash;try{selectionHash=await sha256(payload.selectionId);}catch{return false;}
-   try{return await repository.consumeAndApprove({actorId:identity.actorId,identityId:identity.identityId,selectionKind:payload.selectionKind,selectionHash,stanzaId:payload.stanzaId,now:clock.now(),eventId:idGenerator.next({kind:"approval_event",inboundEventId:eventId})})===true;}catch{return false;}
+   try{const consumed=await repository.consumeAndApprove({actorId:identity.actorId,identityId:identity.identityId,selectionKind:payload.selectionKind,selectionHash,stanzaId:payload.stanzaId,now:clock.now(),eventId:idGenerator.next({kind:"approval_event",inboundEventId:eventId}),inboundEventId:eventId});return consumed===true?"consumed":"rejected";}catch{return "unavailable";}
   }
  });
 }

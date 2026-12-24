@@ -236,7 +236,8 @@ CREATE TABLE approval_grants (
   stanza_id TEXT,
   issued_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  consumed_at TEXT
+  consumed_at TEXT,
+  consumed_event_id TEXT
 );
 
 CREATE INDEX approvals_task_pending ON approval_grants(task_id, task_version, consumed_at, expires_at);
