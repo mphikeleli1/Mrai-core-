@@ -54,8 +54,8 @@ export function createEncryptedWhatsAppRouteProvisioner({routeRepository,identit
   if(!identity||identity.identityId!==identityId||identity.actorId!==actorId)return {outcome:"rejected",code:"IDENTITY_ROUTE_MISMATCH"};
   const sealedRoute=await artifactSealer.seal({chatId},{ownerId:identityId,eventId:identityId,purpose:"channel_route"});
   const createdAt=clock.now();
+  await audit.record({kind:"WHATSAPP_ROUTE_PROVISIONING_AUTHORIZED",eventId:provisioningEventId,actorId,identityId,eventType:"identity_route"});
   await routeRepository.registerVerifiedRoute({identityId,actorId,subjectHash:hash,channel:"whatsapp",providerAccountId,sealedRoute,createdAt});
-  await audit.record({kind:"WHATSAPP_ROUTE_PROVISIONED",eventId:provisioningEventId,actorId,identityId,eventType:"identity_route"});
   return {outcome:"provisioned"};
  }});
 }
