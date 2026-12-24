@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createDomainWorkflows} from "../src/core/domain-workflows.js";
 
-function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"},invoiceNumberRepository={async reserve(){return{ok:true,invoiceNumber:"INV-2026-00001"};}}}={}){
+function setup({reviewAllowed=true,approvalValid=true,tradeInspection={passed:true,evidenceUnchanged:true,inspectionRef:"inspection-1"},tradeCompletion={inspectionPassed:true,customerAccepted:true,evidenceUnchanged:true,inspectionRef:"inspection-1",customerAcceptanceRef:"acceptance-1"},invoiceNumberRepository={async reserve(){return{ok:true,invoiceNumber:"INV-MAIN-2026-00001"};}}}={}){
  const rows=new Map();const key=(a,d,t,id)=>[a,d,t,id].join("|");
  const workRecordService={
   async get({actorId,domain,recordType,recordId}){const r=rows.get(key(actorId,domain,recordType,recordId));return r?{ok:true,record:structuredClone(r.record),version:r.version}:{ok:false,code:"WORK_RECORD_NOT_FOUND"};},
@@ -179,7 +179,7 @@ test("invoice issuance requires exact approval, a verified business profile and 
 });
 test("invoice issuance allocates a controlled number only after all exact gates pass",async()=>{
  let reservations=0;
- const h=setup({approvalValid:true,invoiceNumberRepository:{async reserve(args){reservations++;assert.equal(args.businessRef,"biz1");assert.equal(args.invoiceId,"i1");return{ok:true,invoiceNumber:"INV-2026-00001"};}}});
+ const h=setup({approvalValid:true,invoiceNumberRepository:{async reserve(args){reservations++;assert.equal(args.businessRef,"biz1");assert.equal(args.invoiceId,"i1");return{ok:true,invoiceNumber:"INV-MAIN-2026-00001"};}}});
  const seed=(recordType,recordId,record)=>h.workRecordService.seed({actorId:"a1",domain:"trades",recordType,recordId,record});
  seed("trade-quote","q1",{status:"APPROVED",approvalRef:"quote-ap",customerRef:"c1",jobRef:"j1",quote:{currency:"ZAR",lines:[],subtotalMinor:1000,vatMinor:150,totalMinor:1150}});
  seed("trade-job","j1",{status:"COMPLETED",approvedQuoteRef:"q1"});
@@ -187,7 +187,7 @@ test("invoice issuance allocates a controlled number only after all exact gates 
  seed("trade-invoice","i1",{status:"DRAFT",invoiceNumber:"DRAFT-NUMBER",issueApproval:"NOT_REQUESTED",quoteRef:"q1",quoteVersion:1,jobRef:"j1",customerRef:"c1",completionJobVersion:1,variationRefs:[],variationVersions:{},totalMinor:1150});
  const args={actorId:"a1",eventId:"issue-1",invoiceId:"i1",invoiceVersion:1,approvalRef:"approval-1",payloadHash:"payload-hash",period:"2026"};
  const result=await h.workflows.trades.issueInvoice(args);
- assert.equal(result.ok,true);assert.equal(result.status,"ISSUED");assert.equal(result.invoiceNumber,"INV-2026-00001");assert.equal(reservations,1);
+ assert.equal(result.ok,true);assert.equal(result.status,"ISSUED");assert.equal(result.invoiceNumber,"INV-MAIN-2026-00001");assert.equal(reservations,1);
  const stored=await h.workRecordService.get({actorId:"a1",domain:"trades",recordType:"trade-invoice",recordId:"i1"});
  assert.equal(stored.record.status,"ISSUED");assert.equal(stored.record.issueApproval,"approval-1");assert.equal(stored.record.issueEventId,"issue-1");
  const retry=await h.workflows.trades.issueInvoice(args);
