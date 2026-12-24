@@ -25,8 +25,11 @@ export function createD1ApprovalRepository(db){
    const consume=statement(db,"UPDATE approval_grants SET consumed_at=?,consumed_event_id=? WHERE actor_id=? AND identity_id=? AND selection_kind=? AND nonce_hash=? AND stanza_id=? AND consumed_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM tasks WHERE task_id=approval_grants.task_id AND owner_actor_id=? AND status='APPROVED' AND version=approval_grants.task_version+1 AND last_event_id=?)",[now,inboundEventId,actorId,identityId,selectionKind,selectionHash,stanzaId,now,actorId,eventId]);
    const event=statement(db,"INSERT INTO task_events (event_id,task_id,thread_id,actor_id,event_type,from_status,to_status,from_version,to_version,occurred_at) SELECT ?,task_id,thread_id,owner_actor_id,'TASK_APPROVED_BY_SELECTION','AWAITING_APPROVAL','APPROVED',version-1,version,? FROM tasks WHERE last_event_id=? AND status='APPROVED'",[eventId,now,eventId]);
    const thread=statement(db,"UPDATE request_threads SET version=version+1,updated_at=?,last_event_id=? WHERE owner_actor_id=? AND status='OPEN' AND EXISTS (SELECT 1 FROM tasks WHERE last_event_id=? AND thread_id=request_threads.thread_id AND owner_actor_id=request_threads.owner_actor_id AND status='APPROVED')",[now,eventId,actorId,eventId]);
-   const results=await db.batch([updateTask,consume,event,thread]);
-   return Array.isArray(results)&&results.length===4&&results.every(changed);
+   // Approval creates one immutable, idempotent execution intent in the same
+   // D1 batch. This prepares work; it does not call a provider or claim success.
+   const execution=statement(db,"INSERT INTO execution_intents (intent_id,task_id,approval_id,provider_ref,action_ref,target_ref,payload_hash,idempotency_key,status,created_at,updated_at) SELECT ?,g.task_id,g.approval_id,g.provider_ref,g.action_ref,g.target_ref,g.payload_hash,g.approval_id,'PREPARED',?,? FROM approval_grants g JOIN tasks t ON t.task_id=g.task_id AND t.owner_actor_id=g.actor_id WHERE g.actor_id=? AND g.identity_id=? AND g.selection_kind=? AND g.nonce_hash=? AND g.stanza_id=? AND g.consumed_event_id=? AND t.status='APPROVED' AND t.last_event_id=? AND NOT EXISTS (SELECT 1 FROM execution_intents x WHERE x.approval_id=g.approval_id)",[eventId+":execution",now,now,actorId,identityId,selectionKind,selectionHash,stanzaId,inboundEventId,eventId]);
+   const results=await db.batch([updateTask,consume,event,thread,execution]);
+   return Array.isArray(results)&&results.length===5&&results.every(changed);
   }
  });
 }
