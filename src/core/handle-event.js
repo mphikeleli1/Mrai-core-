@@ -4,11 +4,13 @@ const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", 
 const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_REDUCTION","PARENT_GUARDIAN_DEATH","CHILD_HEADED_HOUSEHOLD","SASSA_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_SUPPORT_AFTER_DIVORCE","SERIOUS_ILLNESS","CHILDBIRTH","DISABILITY","VIOLENT_CRIME","N_PLUS_RULE","TVET_FEW_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
+const NSFAS_REQUIRED_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date","nsfas_appeal_option_visible","nsfas_appeal_ground"];
+function hasAllNsfasFields(entities) { return Array.isArray(entities) && NSFAS_REQUIRED_FIELDS.every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
 function nsfasDetails(entities) {
   if (!Array.isArray(entities)) return null;
   const values = new Map(entities.filter(x => isRecord(x) && typeof x.type === "string" && typeof x.value === "string").map(x => [x.type, x.value.trim()]));
   const categoryRaw = (values.get("nsfas_student_category") ?? "").toUpperCase().replace(/[ -]+/g, "_");
-  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET",TVET:"CONTINUING_TVET"};
+  const categoryAliases = {NEW:"NEW_APPLICANT",NEW_APPLICANT:"NEW_APPLICANT",CONTINUING_UNIVERSITY:"CONTINUING_UNIVERSITY",CONTINUING_TVET:"CONTINUING_TVET"};
   const studentCategory = categoryAliases[categoryRaw];
   const academicYear = Number(values.get("nsfas_academic_year"));
   const statusRaw = (values.get("nsfas_portal_status") ?? "").toUpperCase().replace(/[ -]+/g, "_");
@@ -360,11 +362,12 @@ export function createCore({
             return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
-          if (proposal?.domainRef === "nsfas.student-funding-support" && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready" && consentService) {
+          if (proposal?.domainRef === "nsfas.student-funding-support") {
             const activeTasks = await requestIntakeCoordinator.contextFor(identity.actorId);
             const activeTask = activeTasks.find(task => task.taskId === intake.taskId && task.domainRef === "nsfas.student-funding-support");
-            const details = activeTask ? nsfasDetails(activeTask.entities) : null;
-            if (details) {
+            const entities = activeTask?.entities ?? proposal.entities;
+            const details = nsfasDetails(entities);
+            if (details && proposal.confidence >= 0.75 && proposal.clarificationRequired !== true && result.outcome === "proposal_ready" && consentService) {
               const request = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_SCOPE,purposeHash:NSFAS_PURPOSE_HASH,eventId});
               if (request.outcome === "pending") {
                 directReplies = [{
@@ -377,6 +380,8 @@ export function createCore({
               } else {
                 directReplies = ["I couldn't ask for permission just now, so I haven't saved anything. Please try again."];
               }
+            } else if (hasAllNsfasFields(entities)) {
+              directReplies = ["One of the details isn't clear enough to save safely. Could you check it and tell me the exact wording?"];
             }
           }
         }
