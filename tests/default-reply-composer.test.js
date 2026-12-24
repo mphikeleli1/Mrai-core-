@@ -37,7 +37,7 @@ test("NSFAS intake asks for the first missing fact one question at a time",async
 });
 test("NSFAS intake asks permission before any case is saved",async()=>{
  const entities=[["nsfas_student_category","CONTINUING_UNIVERSITY"],["nsfas_academic_year","2027"],["nsfas_portal_status","REJECTED"],["nsfas_rejection_reason","Academic progression"],["nsfas_outcome_received_date","2026-12-20"],["nsfas_appeal_option_visible","yes"],["nsfas_appeal_ground","Incorrect academic results"]].map(([type,value])=>({type,value}));
- const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"proposal_ready",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
  assert.match(replies[0],/May I save them in a private NSFAS case/);
  assert.match(replies[0],/Nothing has been saved yet/);
 });
@@ -50,7 +50,7 @@ test("stopped funding does not ask rejection-only appeal questions",async()=>{
   {type:"nsfas_rejection_reason",value:"January funding was stopped"},
   {type:"nsfas_outcome_received_date",value:"2026-12-20"}
  ];
- const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"proposal_ready",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
  assert.match(replies[0],/May I save them in a private NSFAS case/);
  assert.doesNotMatch(replies[0],/option to appeal|what do you believe NSFAS got wrong/i);
 });
