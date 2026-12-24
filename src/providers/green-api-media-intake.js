@@ -1,6 +1,6 @@
 const MAX_BYTES=10*1024*1024;
 const ALLOWED_TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
-const NSFAS_APPEAL_PURPOSE_HASH="sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
+const NSFAS_MEDIA_PURPOSE_HASH="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 
 function trustedDownloadUrl(value){
@@ -40,11 +40,11 @@ async function boundedBody(response,maxBytes){
 export function createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl=fetch}={}){
  if(!consentService||typeof consentService.activeGrantForTask!=="function"||!vaultService||typeof vaultService.upload!=="function"||!nsfasCaseService||typeof nsfasCaseService.addEvidenceReference!=="function"||typeof fetchImpl!=="function")throw new TypeError("Consent, Vault and download ports are required");
  return Object.freeze({
-  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash,nsfasEvidence}={}){
-   if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||purposeHash!==NSFAS_APPEAL_PURPOSE_HASH||!trustedDownloadUrl(downloadUrl)||!nsfasEvidence||!valid(nsfasEvidence.caseId)||!valid(nsfasEvidence.evidenceId)||!valid(nsfasEvidence.evidenceType)||!valid(nsfasEvidence.description)||nsfasEvidence.ownerConfirmed!==true||!valid(nsfasEvidence.evidenceEventId))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
+  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash,consentId,nsfasEvidence}={}){
+   if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||purposeHash!==NSFAS_MEDIA_PURPOSE_HASH||!valid(consentId)||!trustedDownloadUrl(downloadUrl)||!nsfasEvidence||!valid(nsfasEvidence.caseId)||!valid(nsfasEvidence.evidenceId)||!valid(nsfasEvidence.evidenceType)||!valid(nsfasEvidence.description)||nsfasEvidence.ownerConfirmed!==true||!valid(nsfasEvidence.evidenceEventId))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
    let grant;
    try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
-   if(!grant||grant.actorId!==actorId||grant.scope!==scope||grant.purposeHash!==purposeHash||!valid(grant.consentId))return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
+   if(!grant||grant.actorId!==actorId||grant.scope!==scope||grant.purposeHash!==purposeHash||grant.consentId!==consentId)return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
    let response;
    try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType},signal:AbortSignal.timeout(15000)});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
    if(response.status>=300&&response.status<400)return{ok:false,code:"MEDIA_REDIRECT_REJECTED"};
