@@ -22,6 +22,7 @@ CREATE TABLE inbound_events (
   actor_id TEXT NOT NULL REFERENCES actors(actor_id),
   identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
   event_type TEXT NOT NULL,
+  task_id TEXT REFERENCES tasks(task_id),
   received_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('RECEIVED','PROCESSING','RESPONSE_PENDING','COMPLETED','FAILED','UNKNOWN')),
   outcome_code TEXT,
