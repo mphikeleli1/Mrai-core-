@@ -185,6 +185,18 @@ export function createD1InboundEventRepository(db) {
       return changedExactlyOnce(result);
     },
 
+    async completeWithoutReply({ eventId, workerId, fencingToken, outcomeCode, completedAt }) {
+      if (!valid(eventId) || !valid(workerId) || !Number.isSafeInteger(fencingToken) ||
+          fencingToken < 1 || !valid(outcomeCode, 120) || !validTime(completedAt)) return false;
+      const result = await statement(db,
+        "UPDATE inbound_events SET status='COMPLETED',outcome_code=?,completed_at=?,processing_owner=NULL,lease_expires_at=NULL " +
+        "WHERE event_id=? AND status='PROCESSING' AND processing_owner=? AND fencing_token=? " +
+        "AND NOT EXISTS (SELECT 1 FROM outbound_messages WHERE inbound_event_id=?)",
+        [outcomeCode, completedAt, eventId, workerId, fencingToken, eventId]
+      ).run();
+      return changedExactlyOnce(result);
+    },
+
     async markCompleted({ eventId, outcomeCode, completedAt }) {
       if (!valid(eventId) || !valid(outcomeCode, 120) || !validTime(completedAt)) return false;
       const result = await statement(db,
