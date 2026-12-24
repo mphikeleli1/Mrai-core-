@@ -17,6 +17,6 @@ export function createTradesWorkService({workRecordService}){
    const record={schema:"trade-payment:v1",invoiceRef,...checked.value,confirmed:true};
    return workRecordService.put({actorId,eventId,domain:"trades",recordType:"trade-payment",recordId:paymentId,expectedVersion,record});
   },
-  async getRecord(args){return workRecordService.get({...args,domain:"trades"});}
+  async getRecord(args){return workRecordService.get({...args,domain:"trades"});},\n  async listRecords({actorId}){return workRecordService.list({actorId,domain:"trades"});}
  });
 }
