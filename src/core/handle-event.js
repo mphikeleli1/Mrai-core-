@@ -466,7 +466,7 @@ export function createCore({
                   }
                 }
               }
-            }            } else if (!directReplies && hasAllNsfasFields(activeEntities)) {
+            } else if (!directReplies && hasAllNsfasFields(activeEntities)) {
               directReplies = ["One of the details isn't clear enough to save safely. Could you check it and tell me the exact wording?"];
             }
           }
