@@ -234,3 +234,55 @@ test("definitive pre-send failure is fenced to the current dispatch owner", asyn
   assert.match(calls[0].sql, /dispatch_owner=\?/);
   assert.match(calls[0].sql, /fencing_token=\?/);
 });
+
+test("reconciliation claim is fenced and only acquires UNKNOWN messages", async () => {
+  const row = { message_id: "message-1", inbound_event_id: event.eventId, fencing_token: 8 };
+  const { repository, calls } = harness({ returned: row });
+  assert.deepEqual(await repository.claimReconciliation({
+    messageId: "message-1", workerId: "reconciler-1",
+    now: "2026-12-24T06:00:00Z", leaseExpiresAt: "2026-12-24T06:00:30Z"
+  }), row);
+  assert.match(calls[0].sql, /status='UNKNOWN'/);
+  assert.match(calls[0].sql, /status='RECONCILING'/);
+  assert.match(calls[0].sql, /fencing_token=fencing_token\+1/);
+});
+
+test("authoritative delivered lookup records SENT under reconciliation fence", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markReconciledSent({
+    messageId: "message-1", workerId: "reconciler-1", fencingToken: 8,
+    providerMessageId: "provider-msg-4", reconciledAt: "2026-12-24T06:01:00Z"
+  }), true);
+  assert.match(calls[0].sql, /status='SENT'/);
+  assert.match(calls[0].sql, /status='RECONCILING'/);
+  assert.match(calls[0].sql, /fencing_token=\?/);
+});
+
+test("authoritative final not-delivered lookup returns message to READY for same idempotency key", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markReconciledNotSent({
+    messageId: "message-1", workerId: "reconciler-1", fencingToken: 8,
+    reconciledAt: "2026-12-24T06:01:00Z"
+  }), true);
+  assert.match(calls[0].sql, /status='READY'/);
+  assert.match(calls[0].sql, /status='RECONCILING'/);
+  assert.match(calls[0].sql, /provider_message_id=NULL/);
+});
+
+test("inconclusive reconciliation preserves UNKNOWN", async () => {
+  const { repository, calls } = harness();
+  assert.equal(await repository.markReconciliationInconclusive({
+    messageId: "message-1", workerId: "reconciler-1", fencingToken: 8,
+    reconciledAt: "2026-12-24T06:01:00Z"
+  }), true);
+  assert.match(calls[0].sql, /status='UNKNOWN'/);
+  assert.match(calls[0].sql, /status='RECONCILING'/);
+});
+
+test("expired reconciliation lease returns to UNKNOWN instead of READY", async () => {
+  const { repository, calls } = harness({ changes: 1 });
+  assert.equal(await repository.expireDispatchLeases({ now: "2026-12-24T06:01:00Z" }), 1);
+  assert.match(calls[0].sql, /status IN \('DISPATCHING','RECONCILING'\)/);
+  assert.match(calls[0].sql, /SET status='UNKNOWN'/);
+  assert.doesNotMatch(calls[0].sql, /SET status='READY'/);
+});
