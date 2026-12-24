@@ -19,7 +19,7 @@ const ACCESS_SCOPES=Object.freeze({
 function validAuthorization(v,actorId,operation){
  return !!v&&ACCESS_SCOPES[operation]?.has(v.scope)&&valid(v.taskId)&&valid(v.consentId)&&hash(v.purposeHash)&&v.actorId===actorId;
 }
-export function createVaultService({bucket,repository,consentRepository,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
+export function createVaultService({bucket,repository,consentRepository,malwareScanner=null,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
  if(!bucket||typeof bucket.put!=="function"||typeof bucket.get!=="function"||typeof bucket.delete!=="function")throw new TypeError("Private object storage binding is required");
  if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function"||typeof repository.softDelete!=="function"||typeof repository.reserveUpload!=="function"||typeof repository.completeUpload!=="function")throw new TypeError("Vault repository with upload idempotency is required");
  if(!consentRepository||typeof consentRepository.getActiveGrantForTask!=="function")throw new TypeError("Task-bound consent repository is required");
@@ -43,10 +43,13 @@ export function createVaultService({bucket,repository,consentRepository,keyHex,k
   }catch{return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};}
  }
  return Object.freeze({
-  readiness:"CONFIGURED",
+  readiness:malwareScanner&&typeof malwareScanner.scan==="function"?"CONFIGURED":"BLOCKED_MALWARE_SCANNER_NOT_CONFIGURED",
   async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
+   if(!malwareScanner||typeof malwareScanner.scan!=="function")return{ok:false,code:"VAULT_MALWARE_SCANNER_NOT_CONFIGURED"};
+   let scan;try{scan=await malwareScanner.scan({bytes:bytes.slice(),contentType,fileName});}catch{return{ok:false,code:"VAULT_MALWARE_SCAN_UNAVAILABLE"};}
+   if(!scan||scan.outcome!=="clean"||!valid(scan.engine)||!valid(scan.signatureVersion)||!valid(scan.scannedAt)||Number.isNaN(Date.parse(scan.scannedAt)))return{ok:false,code:scan?.outcome==="infected"?"VAULT_MALWARE_DETECTED":"VAULT_MALWARE_SCAN_UNAVAILABLE"};
    const safeFileName=fileName.replace(/[\/\\\\\x00-\x1F]/g,"_");
    const metadata={fileName:safeFileName,contentType,size:bytes.length,sha256:await digest(bytes)};
    const fingerprint=new TextEncoder().encode(JSON.stringify(metadata));
