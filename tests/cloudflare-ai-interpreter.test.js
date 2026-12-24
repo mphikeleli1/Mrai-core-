@@ -40,3 +40,12 @@ test("recognizes NSFAS as a domain hint without granting execution authority",as
  assert.equal(calls.length,1);
  assert.match(calls[0].input.messages[0].content,/Do not ask for passwords, ID numbers, bank details or document uploads in chat/);
 });
+
+test("NSFAS follow-up prompt preserves canonical field names and prior task facts",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Check stopped NSFAS funding",confidence:0.6,clarificationRequired:true,clarificationQuestion:"What academic year is this for?",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}],requestDisposition:"continue",taskId:"task-nsfas",domainRef:"nsfas.student-funding-support"}));
+ const result=await interpreter.interpret({content:"I am a continuing university student",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-nsfas",threadId:"thread-nsfas",status:"NEEDS_INPUT",capabilityRef:"core.request.intake",goalSummary:"Help with stopped NSFAS funding",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]}]});
+ assert.equal(result.domainRef,"nsfas.student-funding-support");
+ const prompt=calls[0].input.messages[0].content;
+ assert.match(prompt,/nsfas_student_category/);
+ assert.match(prompt,/Preserve previously confirmed NSFAS entities/);
+});
