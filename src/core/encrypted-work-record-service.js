@@ -37,6 +37,12 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
    const purpose="work-record:"+domain+":"+recordType+":"+recordId;
+   const current=await repository.get({ownerActorId:actorId,domain,recordType,recordId});
+   if(current?.lastEventId===eventId){
+    const previous=await artifactSealer.open({ciphertext:current.ciphertext,hash:current.hash},{ownerId:actorId,eventId,purpose});
+    const comparable=value=>{const copy={...value};delete copy.updatedAt;delete copy.createdAt;delete copy.addedAt;return JSON.stringify(copy);};
+    return comparable(previous)===comparable(record)?{ok:true,version:current.version,replayed:true}:{ok:false,code:"WORK_RECORD_EVENT_REPLAY_MISMATCH"};
+   }
    const sealed=await artifactSealer.seal(record,{ownerId:actorId,eventId,purpose});
    const saved=await repository.put({ownerActorId:actorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock()});
    return saved?{ok:true,version:expectedVersion+1}:{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};
