@@ -33,8 +33,15 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
  }
  return Object.freeze({
   contextFor,
-  async coordinate({actorId,eventId,outcome,requestDisposition,taskId}){
-   const candidates=await contextFor(actorId),resolved=continuityResolver.resolve({actorId,proposal:{requestDisposition,taskId},candidates});
+  async coordinate({actorId,eventId,outcome,requestDisposition,taskId,pauseTaskId}){
+   const candidates=await contextFor(actorId);
+   if(pauseTaskId){
+    const pause=continuityResolver.resolve({actorId,proposal:{requestDisposition:"pause",taskId:pauseTaskId},candidates});
+    if(pause.outcome!=="pause_request")return Object.freeze({outcome:"rejected",code:pause.code??"REQUEST_PAUSE_NOT_SAFE"});
+    const paused=await taskService.transition({task:pause.task,actorId,expectedVersion:pause.task.version,nextStatus:"PAUSED"});
+    if(paused?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:paused?.code??"REQUEST_PAUSE_FAILED"});
+   }
+   const resolved=continuityResolver.resolve({actorId,proposal:{requestDisposition,taskId},candidates});
    if(resolved.outcome==="pause_request"){
     const task=resolved.task,r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PAUSED"});
     if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_PAUSE_FAILED"});
@@ -55,6 +62,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   },
   async recordContext({actorId,taskId,eventId,proposal}){
    if(!isRecord(proposal)||!validText(proposal.summary))return true;
+   if(proposal.requestDisposition==="pause"||proposal.requestDisposition==="resume")return true;
    const current=await contextRepository.getByTask({ownerActorId:actorId,taskId});
    if(!current||current.ownerActorId!==actorId||!validText(current.threadId)||!["NEEDS_INPUT","UNDERSTANDING","PREPARING"].includes(current.status))return false;
    const context={goalSummary:proposal.summary.trim(),entities:Array.isArray(proposal.entities)?proposal.entities.slice(0,30):[],clarificationRequired:proposal.clarificationRequired===true};
