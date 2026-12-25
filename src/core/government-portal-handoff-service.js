@@ -60,6 +60,13 @@ export function createGovernmentPortalHandoffService({browserRunAdapter,requestI
    if(existing?.ok!==true)return denied(existing?.code??"GOVERNMENT_HANDOFF_NOT_FOUND");
    const prior=existing.record,hand=prior?.browserHandoff;
    if(prior?.taskId!==taskId||prior?.taskVersion!==taskVersion||prior?.identityId!==identityId||hand?.portalRef!==portalRef||hand?.submissionPerformed!==false||hand?.credentialsCollected!==false||!valid(hand?.handoffUrl,4096))return denied("GOVERNMENT_HANDOFF_NOT_MATCHED");
+   let currentTask,currentGrant;
+   try{
+    currentTask=await requestIntakeCoordinator.contextForTask(actorId,taskId);
+    currentGrant=await consentService.activeGrantForTask({actorId,taskId,identityId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});
+   }catch{return denied("GOVERNMENT_RETURN_FINAL_CHECK_UNAVAILABLE");}
+   if(!currentTask||currentTask.ownerActorId!==actorId||currentTask.taskId!==taskId||currentTask.version!==taskVersion||currentTask.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||currentTask.status!=="PREPARING")return denied("GOVERNMENT_TASK_CHANGED_DURING_RETURN");
+   if(!currentGrant||currentGrant.consentId!==consentAuthorization.consentId||currentGrant.actorId!==actorId||currentGrant.identityId!==identityId||currentGrant.scope!==consentAuthorization.scope||currentGrant.purposeHash!==consentAuthorization.purposeHash)return denied("GOVERNMENT_RETURN_CONSENT_REVOKED_DURING_RETURN");
    if(hand.returnedAt)return Object.freeze({outcome:"return_recorded",taskId,portalRef,returnedAt:hand.returnedAt,reused:true,submissionVerified:false});
    const returnedAt=clock.now();if(!valid(returnedAt)||Number.isNaN(Date.parse(returnedAt)))return denied("GOVERNMENT_RETURN_CLOCK_INVALID");
    const record={...prior,browserHandoff:{...hand,returnedAt,returnStatus:"USER_REPORTED_RETURN",userReportedReturn:true,submissionVerified:false}};
