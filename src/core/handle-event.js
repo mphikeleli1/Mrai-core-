@@ -441,11 +441,11 @@ export function createCore({
             if (result.outcome === "proposal_ready" && returned && portalRef && governmentTask?.status === "PREPARING" && governmentPortalHandoffService && consentService) {
               let grant = null, recorded = null;
               try {
-                grant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:GOVERNMENT_HANDOFF_SCOPE,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH});
+                grant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,identityId:identity.identityId,scope:GOVERNMENT_HANDOFF_SCOPE,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH});
                 if (grant?.consentId) recorded = await governmentPortalHandoffService.recordReturn({
                   actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,
                   taskVersion:governmentTask.version,portalRef,eventId,
-                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:intake.taskId,consentId:grant.consentId,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH}
+                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:intake.taskId,identityId:identity.identityId,consentId:grant.consentId,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH}
                 });
               } catch { recorded = null; }
               directReplies = recorded?.outcome === "return_recorded"
