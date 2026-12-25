@@ -22,7 +22,7 @@ function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view
  const page={async goto(url,options){calls.push(["goto",url,options]);},url(){return redirectUrl??"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(method,args){calls.push(["cdp",method,args]);return{devtoolsFrontendUrl:liveViewUrl};}};}};
  const browser={async newPage(){return page;},async disconnect(){calls.push(["disconnect"]);},async close(){calls.push(["close"]);}};
  const puppeteer={async launch(binding,options){calls.push(["launch",binding,options]);return browser;}};
- const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer,portalRegistry:createGovernmentPortalRegistry(),clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ const registry=createGovernmentPortalRegistry();const verifiedRegistry={resolvePortal:ref=>registry.resolvePortal(ref),resolveSource:ref=>{const source=registry.resolveSource(ref);return source?{...source,verificationStatus:"VERIFIED",lastCheckedAt:"2026-12-25T07:59:00.000Z"}:null;}};const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer,portalRegistry:verifiedRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
  return{adapter,calls};
 }
 test("opens only a catalogued official HTTPS portal and returns a short-lived handoff",async()=>{
@@ -45,3 +45,11 @@ test("fails closed when a live handoff URL is not returned",async()=>{
  assert.equal(result.outcome,"unknown");assert.ok(calls.some(x=>x[0]==="close"));
 });
 test("requires a real Browser Run binding and Puppeteer launcher",()=>assert.throws(()=>createCloudflareBrowserRunAdapter({}),/binding and Puppeteer/));
+
+test("does not open a portal when its official source has not been freshly verified",async()=>{
+ const calls=[];const page={async goto(){calls.push("goto");},url(){return"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(){return{devtoolsFrontendUrl:"https://live.browser.run/session"};}};}};
+ const browser={async newPage(){return page;},async disconnect(){},async close(){}};
+ const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){calls.push("launch");return browser;}},portalRegistry:createGovernmentPortalRegistry(),clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
+ assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");assert.deepEqual(calls,[]);
+});
