@@ -27,6 +27,10 @@ A Live View URL is a bearer credential. It must be delivered only to the task ow
 
 The Worker binding must be named MRAI_BROWSER. The project must include @cloudflare/puppeteer and have Node.js compatibility enabled (or use a compatibility date that enables it). No Cloudflare resource, paid plan or production binding is created by this code change.
 
+## Source provenance and freshness
+
+Each source entry carries its authority, South African jurisdiction, official-source classification, verification status, last-checked timestamp and a recheck-before-use policy. The initial entries are explicitly marked NOT_VERIFIED_IN_THIS_BUILD with no last-checked timestamp. They must not be treated as current requirements or evidence of live portal availability until an authoritative check is performed and recorded.
+
 ## Initial official portal catalogue
 
 - South African Government online services: https://www.gov.za/services/online-services
