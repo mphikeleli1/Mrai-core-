@@ -33,3 +33,10 @@ test("uses the original inbound event timestamp so report retries remain idempot
  const h=setup();const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-stable",status:"PENDING",recordedAt:"2026-12-25T08:15:00.000Z",consentAuthorization});
  assert.equal(result.outcome,"reported_saved");assert.equal(h.calls[0].record.recordedAt,"2026-12-25T08:15:00.000Z");
 });
+
+test("a government case report cannot be saved with consent granted to another WhatsApp identity",async()=>{
+ const h=setup({grantOverrides:{identityId:"identity-other"}});
+ const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-wrong-identity",status:"PENDING",consentAuthorization});
+ assert.equal(result.code,"GOVERNMENT_REPORT_CONSENT_REQUIRED");
+ assert.equal(h.calls.length,0);
+});
