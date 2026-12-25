@@ -416,7 +416,7 @@ END;
 -- Domain-specific record semantics remain separate; ownership, encryption and versioning are shared.
 CREATE TABLE work_records (
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
-  domain TEXT NOT NULL CHECK (domain IN ('professional-work','trades','nsfas')),
+  domain TEXT NOT NULL CHECK (domain IN ('professional-work','trades','nsfas','government')),
   record_type TEXT NOT NULL,
   record_id TEXT NOT NULL,
   record_ciphertext BLOB NOT NULL,
