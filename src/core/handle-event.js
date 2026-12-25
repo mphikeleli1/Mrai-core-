@@ -802,6 +802,9 @@ export function createCore({
               outcome="nsfas_document_link_pending";
               sideEffects=true;
               replies=["The file was stored privately, but I couldn't finish linking it to your NSFAS appeal. It has not been treated as submitted. I need to finish that link before it can be used."];
+            }else if(stored?.code==="VAULT_ACCESS_AUTHENTICATION_REQUIRED"){
+              outcome="nsfas_document_vault_unlock_unavailable";
+              replies=["Your private Vault unlock is not available in this WhatsApp journey yet, so I did not download or save the file. For now, upload the document directly to your NSFAS appeal on myNSFAS at https://my.nsfas.org.za/."];
             }else{
               replies=["I couldn't safely download, scan and store this file. Nothing was added to your NSFAS case. Please try again later."];
             }
