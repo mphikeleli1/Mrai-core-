@@ -968,7 +968,7 @@ export function createCore({
                   reportedAt:values.get("government_reported_date") ?? null,
                   receiptReference:values.get("government_receipt_reference") ?? null,
                   recordedAt:envelope.receivedAt,
-                  consentAuthorization:{scope:GOVERNMENT_CASE_REPORT_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
+                  consentAuthorization:{scope:GOVERNMENT_CASE_REPORT_SCOPE,taskId:consentTask.taskId,identityId:identity.identityId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
                 });
               } catch { recorded = null; }
               if (recorded?.outcome === "reported_saved") {
