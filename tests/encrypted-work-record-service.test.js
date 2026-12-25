@@ -20,6 +20,8 @@ test("government portal handoff consent can access only its isolated portal-sess
  assert.equal(saved.ok,true);
  assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-portal-session",recordId:"task-1",consentAuthorization})).ok,true);
  assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-application",recordId:"task-1",consentAuthorization})).code,"CONSENT_REQUIRED");
+ assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-portal-session",recordId:"another-task",consentAuthorization})).code,"CONSENT_REQUIRED");
+ assert.equal((await h.service.put({actorId:"citizen-1",eventId:"portal-other",domain:"government",recordType:"government-portal-session",recordId:"another-task",record:{taskId:"task-1",handoffUrl:"https://live.browser.run/session",confirmed:true},consentAuthorization})).code,"EXACT_CONSENT_REQUIRED");
  assert.equal((await h.service.list({actorId:"citizen-1",domain:"government",consentAuthorization})).code,"CONSENT_REQUIRED");
 });
 
