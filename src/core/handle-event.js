@@ -490,12 +490,18 @@ export function createCore({
                   } else if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceTypes.length && typeof nsfasCaseService?.recordStudentReportedEvidence === "function") {
                     const evidenceCheck = await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId:"nsfas:"+intake.taskId,appealGround:existingDraft.record.appealGround});
                     const stillMissing = evidenceCheck?.ok===true && Array.isArray(evidenceCheck.missingEvidence) ? evidenceCheck.missingEvidence : [];
-                    if (!externalEvidenceTypes.every(type=>stillMissing.includes(type))) {
+                    const alreadyReportedTypes = new Set(existingRecords.records
+                      .filter(item=>item.recordType==="nsfas-evidence"&&item.record?.caseRef==="nsfas:"+intake.taskId&&item.record?.source==="MYNSFAS_STUDENT_REPORTED")
+                      .map(item=>item.record.evidenceType));
+                    const typesToRecord = externalEvidenceTypes.filter(type=>!alreadyReportedTypes.has(type));
+                    if (!externalEvidenceTypes.every(type=>stillMissing.includes(type)||alreadyReportedTypes.has(type))) {
                       directReplies = ["I couldn't match every document you named to an item still missing from this appeal. I haven't changed your checklist. Please tell me which of the outstanding documents you uploaded."];
+                    } else if (typesToRecord.length===0) {
+                      directReplies = ["I already have your report of those myNSFAS uploads in this case. They remain marked as not independently verified. Your saved checklist has not been changed."];
                     } else {
                       const recordedTypes=[];
                       let failedType=null;
-                      for (const [index,evidenceType] of externalEvidenceTypes.entries()) {
+                      for (const [index,evidenceType] of typesToRecord.entries()) {
                         const recorded = await nsfasCaseService.recordStudentReportedEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,evidenceId:"nsfas-evidence-external:"+eventId+":"+index,evidenceType,description:externalEvidenceDescription,source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
                         if (!recorded?.ok) { failedType=evidenceType; break; }
                         recordedTypes.push(evidenceType);
