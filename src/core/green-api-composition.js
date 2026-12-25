@@ -80,9 +80,9 @@ export function createGreenApiCoreComposition({
   transitionPolicy:{async authorize({task,actorId,nextStatus,evidence}){
    return task.ownerActorId===actorId&&task.capabilityRef==="core.request.intake"&&evidence===null&&
     ((task.status==="RECEIVED"&&nextStatus==="UNDERSTANDING")||
-     (task.status==="UNDERSTANDING"&&["NEEDS_INPUT","PAUSED"].includes(nextStatus))||
+     (task.status==="UNDERSTANDING"&&["NEEDS_INPUT","PREPARING","PAUSED"].includes(nextStatus))||
      (task.status==="NEEDS_INPUT"&&["UNDERSTANDING","PAUSED"].includes(nextStatus))||
-     (task.status==="PREPARING"&&nextStatus==="PAUSED")||
+     (task.status==="PREPARING"&&["NEEDS_INPUT","PAUSED"].includes(nextStatus))||
      (task.status==="PAUSED"&&nextStatus===task.pausedFromStatus));
   }}
  });
