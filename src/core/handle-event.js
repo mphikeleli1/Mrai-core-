@@ -425,7 +425,21 @@ export function createCore({
             const entityValue = type => entities.find(item => item?.type === type && typeof item.value === "string")?.value?.trim();
             const operation = entityValue("government_operation");
             const portalRef = entityValue("government_portal_ref");
-            if (result.outcome === "proposal_ready" && operation === "open-official-portal" && portalRef) {
+            const returned = ["yes","true","returned","back"].includes((entityValue("government_portal_returned") ?? "").toLowerCase());
+            if (result.outcome === "proposal_ready" && returned && portalRef && governmentTask?.status === "PREPARING" && governmentPortalHandoffService && consentService) {
+              let grant = null, recorded = null;
+              try {
+                grant = await consentService.activeGrantForTask({actorId:identity.actorId,taskId:intake.taskId,scope:GOVERNMENT_HANDOFF_SCOPE,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH});
+                if (grant?.consentId) recorded = await governmentPortalHandoffService.recordReturn({
+                  actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,
+                  taskVersion:governmentTask.version,portalRef,eventId,
+                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:intake.taskId,consentId:grant.consentId,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH}
+                });
+              } catch { recorded = null; }
+              directReplies = recorded?.outcome === "return_recorded"
+                ? ["Welcome back. I've reconnected you to the same government request. Your return is recorded as your report only; I have not confirmed that anything was submitted or accepted. What did the official website show?"]
+                : ["I couldn't safely reconnect that website visit to your saved government request. Nothing has been marked as submitted or accepted. Please continue from your existing request and tell me what happened."];
+            } else if (result.outcome === "proposal_ready" && operation === "open-official-portal" && portalRef) {
               if (!consentService || typeof consentService.request !== "function") {
                 directReplies = ["I couldn't ask for permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
               } else {
