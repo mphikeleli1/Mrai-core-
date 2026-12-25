@@ -751,10 +751,12 @@ export function createCore({
                     replies=["I couldn't verify which supporting document is still missing. Nothing was downloaded or saved. Please try again later."];
                   }else{
                   const missing=Array.isArray(evidenceCheck.missingEvidence)?evidenceCheck.missingEvidence.filter(value=>typeof value==="string"&&value.trim()):[];
-                  if(missing.length!==1){
-                    replies=[missing.length===0?"Your saved appeal currently has no outstanding document requirement to attach. Nothing was downloaded or saved.":"Your appeal still needs more than one type of document. I can't safely guess which one this file supports. Nothing was downloaded or saved. Please clarify the document needed before sending it again."];
+                  const selectedEvidenceType=matchedTask.entities?.find(item=>item?.type==="nsfas_evidence_type")?.value?.trim();
+                  const evidenceType=missing.length===1?missing[0]:missing.includes(selectedEvidenceType)?selectedEvidenceType:null;
+                  if(!evidenceType){
+                    replies=[missing.length===0?"Your saved appeal currently has no outstanding document requirement to attach. Nothing was downloaded or saved.":"Your appeal still needs: "+nsfasEvidenceLabels(missing).join("; ")+". Which one does this file contain? Tell me the document name, then send the file again. Nothing was downloaded or saved."];
                   }else{
-                    const evidenceType=missing[0],description=NSFAS_EVIDENCE_LABELS[evidenceType]??"the official document supporting your appeal";
+                    const description=NSFAS_EVIDENCE_LABELS[evidenceType]??"the official document supporting your appeal";
                     const evidenceId="nsfas-evidence:"+matchedTask.taskId+":"+evidenceType;
                     const prepared=await nsfasMediaConfirmationService.prepare({
                       actorId:identity.actorId,identityId:identity.identityId,taskId:matchedTask.taskId,eventId,
