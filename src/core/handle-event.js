@@ -642,7 +642,11 @@ export function createCore({
                 if(!caseRecord||!draftRecord||draftRecord.record?.caseRef!==caseId||draftRecord.record?.submissionStatus!=="NOT_SUBMITTED"){
                   replies=["I couldn't find the saved NSFAS case and draft for this request. Nothing was downloaded or saved. Please continue with the existing case first."];
                 }else{
-                  const missing=Array.isArray(draftRecord.record.missingEvidence)?draftRecord.record.missingEvidence.filter(value=>typeof value==="string"&&value.trim()):[];
+                  const evidenceCheck=await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId,appealGround:draftRecord.record.appealGround});
+                  if(evidenceCheck?.ok!==true){
+                    replies=["I couldn't verify which supporting document is still missing. Nothing was downloaded or saved. Please try again later."];
+                  }else{
+                  const missing=Array.isArray(evidenceCheck.missingEvidence)?evidenceCheck.missingEvidence.filter(value=>typeof value==="string"&&value.trim()):[];
                   if(missing.length!==1){
                     replies=[missing.length===0?"Your saved appeal currently has no outstanding document requirement to attach. Nothing was downloaded or saved.":"Your appeal still needs more than one type of document. I can't safely guess which one this file supports. Nothing was downloaded or saved. Please clarify the document needed before sending it again."];
                   }else{
@@ -663,6 +667,7 @@ export function createCore({
                     }else{
                       replies=["I couldn't prepare a safe confirmation for this file. Nothing was downloaded or saved. Please send it again later."];
                     }
+                  }
                   }
                 }
               }
