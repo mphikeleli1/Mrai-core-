@@ -839,7 +839,7 @@ export function createCore({
             consentDecision.purposeHash === NSFAS_MEDIA_STORAGE_PURPOSE_HASH) {
           if(consentDecision.outcome==="granted"){
             outcome="nsfas_document_storage_allowed";
-            message="You allowed me to store supporting documents for this NSFAS appeal and link them to your existing case. When you send a document, I will ask you to confirm that exact file before downloading or saving it. No document has been received or stored yet.";
+            message="You allowed me to store supporting documents for this NSFAS appeal and link them to your existing case. Send the missing document here. I will check it against your appeal and ask you to confirm that exact file before downloading or saving it. No document has been received or stored yet.";
           }else{
             outcome="nsfas_document_storage_declined";
             message="I won't store or link supporting documents for this NSFAS appeal. Your existing case and draft remain unchanged. Nothing has been downloaded or saved.";
