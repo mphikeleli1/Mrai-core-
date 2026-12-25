@@ -13,6 +13,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
  const scope=(domain,mode)=>domain==="professional-work"?(mode==="read"?"professional-work:read":"professional-work:write"):domain==="trades"?(mode==="read"?"trades:read":"trades:write"):domain==="government"?(mode==="read"?"government:case:read":"government:case:write"):(mode==="read"?"nsfas:case:read":"nsfas:case:write");
  async function allowed(actorId,domain,mode){return consentRepository.hasActiveGrant({actorId,scope:scope(domain,mode),now:clock()});}
  async function allowedRead(actorId,domain,recordType=null,recordId=null,consentAuthorization=null){
+  if(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&consentAuthorization?.scope!=="government:case:report")return false;
   if(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&consentAuthorization?.scope==="government:case:report"){
    if(!valid(consentAuthorization.taskId)||!valid(consentAuthorization.identityId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;
    return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,identityId:consentAuthorization.identityId,consentId:consentAuthorization.consentId,scope:"government:case:report",purposeHash:consentAuthorization.purposeHash,now:clock()});
@@ -42,7 +43,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    if(!await allowedRead(actorId,domain,null,null,consentAuthorization))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
    const rows=await repository.list({ownerActorId:actorId,domain});
    const records=[];
-   for(const row of rows){if(domain==="government"&&row.recordType==="government-portal-session")continue;const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
+   for(const row of rows){if(domain==="government"&&["government-portal-session","government-case-status","government-submission-receipt"].includes(row.recordType))continue;const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
    return{ok:true,records};
   },
   async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record,consentAuthorization=null}){
