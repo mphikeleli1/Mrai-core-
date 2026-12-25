@@ -5,6 +5,9 @@
   "type": "module",
   "description": "Independent mrAI Core foundation",
   "engines": { "node": ">=20" },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.0"
+  },
   "scripts": {
     "test": "node --test",
     "check:architecture": "node scripts/check-architecture.mjs",

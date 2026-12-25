@@ -1,0 +1,39 @@
+import { NSFAS_CAPABILITY_REF } from "./nsfas-student-support.js";
+export const GOVERNMENT_SERVICE_CAPABILITY_REF = "government.service-assistance";
+export const GOVERNMENT_SERVICE_CAPABILITY = Object.freeze({
+ ref:GOVERNMENT_SERVICE_CAPABILITY_REF, operation:"government.service-assistance",
+ inputSchema:{type:"object",properties:{serviceRef:{type:"string"},operation:{type:"string",enum:["discover","prepare","open-official-portal","record-submission","track","prepare-appeal","prepare-renewal","correct-record"]},jurisdiction:{type:"string"},evidenceRefs:{type:"array",items:{type:"string"}}},required:["operation"],additionalProperties:false},
+ riskClasses:["PUBLIC_SERVICE","PERSONAL_INFORMATION","OFFICIAL_PORTAL","EXTERNAL_SUBMISSION"],
+ actions:["discover-service","explain-requirements","collect-information","verify-evidence","prepare-application","open-official-portal","record-submission","track-case","prepare-appeal","prepare-renewal","prepare-correction"]
+});
+const SOURCES=Object.freeze([
+ {id:"south-african-government-online-services",authority:"South African Government",url:"https://www.gov.za/services/online-services"},
+ {id:"south-african-government-service-directory",authority:"South African Government",url:"https://www.gov.za/"},
+ {id:"sassa-official",authority:"South African Social Security Agency",url:"https://www.sassa.gov.za/"},
+ {id:"sassa-services-portal",authority:"South African Social Security Agency",url:"https://services.sassa.gov.za/portal/r/sassa/sassa/home/"},
+ {id:"home-affairs-online",authority:"Department of Home Affairs",url:"https://myhomeaffairsonline.dha.gov.za/"},
+ {id:"sars-official",authority:"South African Revenue Service",url:"https://www.sars.gov.za/"},
+ {id:"nsfas-official",authority:"National Student Financial Aid Scheme",url:"https://my.nsfas.org.za/"}
+]);
+const PORTALS=Object.freeze([
+ {ref:"government.online-services",authority:"South African Government",url:"https://www.gov.za/services/online-services",allowedDomains:["www.gov.za"],sourceRef:"south-african-government-online-services",readiness:"PREPARATION_ONLY"},
+ {ref:"sassa.services",authority:"South African Social Security Agency",url:"https://services.sassa.gov.za/portal/r/sassa/sassa/home/",allowedDomains:["services.sassa.gov.za"],sourceRef:"sassa-services-portal",readiness:"PREPARATION_ONLY"},
+ {ref:"dha.online",authority:"Department of Home Affairs",url:"https://myhomeaffairsonline.dha.gov.za/",allowedDomains:["myhomeaffairsonline.dha.gov.za"],sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
+ {ref:"sars.home",authority:"South African Revenue Service",url:"https://www.sars.gov.za/",allowedDomains:["www.sars.gov.za"],sourceRef:"sars-official",readiness:"PREPARATION_ONLY"},
+ {ref:"nsfas.my-nsfas",authority:"National Student Financial Aid Scheme",url:"https://my.nsfas.org.za/",allowedDomains:["my.nsfas.org.za"],sourceRef:"nsfas-official",readiness:"PREPARATION_ONLY"}
+]);
+export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
+ id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
+ capabilityRefs:[GOVERNMENT_SERVICE_CAPABILITY_REF,NSFAS_CAPABILITY_REF],
+ authoritativeSources:SOURCES,providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
+ consentScopes:["government:case:read","government:case:write","government:documents:read","government:portal:handoff","government:external-submission"],
+ evidenceSchemas:["government-application","government-evidence","government-submission-receipt","government-case-status","government-decision","government-appeal"]
+});
+export function createGovernmentPortalRegistry(){
+ const byRef=new Map(PORTALS.map(portal=>[portal.ref,portal]));
+ return Object.freeze({
+  resolvePortal(ref){return byRef.get(ref)??null;},
+  listPortals(){return Object.freeze([...PORTALS]);},
+  resolveSource(ref){return SOURCES.find(source=>source.id===ref)??null;}
+ });
+}

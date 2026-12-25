@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createGovernmentPortalRegistry,GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "../src/core/government-services.js";
+import {createCloudflareBrowserRunAdapter} from "../src/core/cloudflare-browser-run-adapter.js";
+test("government services are a declarative destination on shared Core capabilities",()=>{
+ const registry=createGovernmentPortalRegistry();
+ assert.equal(GOVERNMENT_SERVICE_CAPABILITY.ref,"government.service-assistance");
+ assert.ok(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.capabilityRefs.includes("nsfas.student-funding-support"));
+ assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
+ assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
+ assert.equal(registry.resolvePortal("unknown"),null);
+});
+function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed"}={}){
+ const calls=[];
+ const page={async goto(url,options){calls.push(["goto",url,options]);},url(){return redirectUrl??"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(method,args){calls.push(["cdp",method,args]);return{devtoolsFrontendUrl:liveViewUrl};}};}};
+ const browser={async newPage(){return page;},async disconnect(){calls.push(["disconnect"]);},async close(){calls.push(["close"]);}};
+ const puppeteer={async launch(binding,options){calls.push(["launch",binding,options]);return browser;}};
+ const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer,portalRegistry:createGovernmentPortalRegistry(),clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ return{adapter,calls};
+}
+test("opens only a catalogued official HTTPS portal and returns a short-lived handoff",async()=>{
+ const{adapter,calls}=harness();const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
+ assert.equal(result.outcome,"handoff_ready");assert.equal(result.submissionPerformed,false);assert.equal(result.credentialsCollected,false);
+ assert.equal(result.handoffUrlExpiresAt,"2026-12-25T08:05:00.000Z");
+ assert.deepEqual(calls.find(x=>x[0]==="launch")[2].guardrails.allowedDomains,["services.sassa.gov.za"]);
+ assert.ok(calls.some(x=>x[0]==="disconnect"));assert.ok(!calls.some(x=>x[0]==="close"));
+});
+test("rejects unknown portals before opening a browser",async()=>{
+ const{adapter,calls}=harness();const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"attacker.site"});
+ assert.equal(result.code,"OFFICIAL_PORTAL_NOT_REGISTERED");assert.equal(calls.some(x=>x[0]==="launch"),false);
+});
+test("closes a session if the portal redirects outside its exact host allowlist",async()=>{
+ const{adapter,calls}=harness({redirectUrl:"https://fake-sassa.example/login"});const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
+ assert.equal(result.code,"OFFICIAL_PORTAL_REDIRECT_BLOCKED");assert.ok(calls.some(x=>x[0]==="close"));assert.ok(!calls.some(x=>x[0]==="disconnect"));
+});
+test("fails closed when a live handoff URL is not returned",async()=>{
+ const{adapter,calls}=harness({liveViewUrl:"https://evil.example/session"});const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
+ assert.equal(result.outcome,"unknown");assert.ok(calls.some(x=>x[0]==="close"));
+});
+test("requires a real Browser Run binding and Puppeteer launcher",()=>assert.throws(()=>createCloudflareBrowserRunAdapter({}),/binding and Puppeteer/));

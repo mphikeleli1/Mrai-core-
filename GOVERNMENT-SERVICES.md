@@ -1,0 +1,54 @@
+# South African government services — shared Core destination
+
+Government services are a destination on the existing mrAI Core, not a second assistant, task manager, identity system, approval engine or workflow engine.
+
+## Full journey contract
+
+1. Interpret the person's natural-language request and ask only for missing details.
+2. Identify the responsible authority, jurisdiction, service and current official requirements.
+3. Create or continue the person's existing task; preserve history and evidence.
+4. Collect the minimum necessary information and evidence, with provenance and sensitivity.
+5. Prepare forms and submissions for the person's review.
+6. Where permitted, open the exact official portal in an isolated Browser Run session.
+7. Hand the live session to the person for credentials, OTP, CAPTCHA, biometrics or other human-only checks. Do not collect passwords or OTPs in WhatsApp.
+8. Resume the same task, re-check identity, consent, task version and exact approval before consequential actions.
+9. Verify the portal result and record an official receipt, or clearly report that the result is unknown.
+10. Track status, missing evidence, corrections, appeals, renewals and deadlines with continuing consent.
+
+Core owns tasks, permissions, evidence, approvals, execution, audit and recovery. Destination metadata supplies authority, official sources, requirements and provider readiness only.
+
+## Browser Run provider
+
+The shared adapter opens only a portal already present in the trusted catalogue. It uses HTTPS, exact hostname allowlists and Browser Run session guardrails; rejects redirects outside the exact host; creates a fresh session for each handoff; and returns a short-lived Live View URL. It does not fill forms, submit, pay, collect credentials or bypass CAPTCHA/MFA.
+
+A Live View URL is a bearer credential. It must be delivered only to the task owner through a trusted channel, encrypted at rest if persisted, never logged, and expired/revoked when handoff ends. This adapter currently returns the URL to its caller; encrypted task persistence, WhatsApp delivery and return-to-task events are not yet wired. Therefore this code is not launch-ready.
+
+## Cloudflare setup prerequisite
+
+The Worker binding must be named MRAI_BROWSER. The project must include @cloudflare/puppeteer and have Node.js compatibility enabled (or use a compatibility date that enables it). No Cloudflare resource, paid plan or production binding is created by this code change.
+
+## Initial official portal catalogue
+
+- South African Government online services: https://www.gov.za/services/online-services
+- SASSA Services Portal: https://services.sassa.gov.za/portal/r/sassa/sassa/home/
+- My Home Affairs Online: https://myhomeaffairsonline.dha.gov.za/
+- SARS: https://www.sars.gov.za/
+- myNSFAS: https://my.nsfas.org.za/
+
+These are starting destinations, not a claim that every service is automated. Each remains preparation-only until legal authority, portal terms, authentication path, action contract, evidence requirements and live tests are verified.
+
+## Safety and truthfulness
+
+- Consent does not itself create legal authority to act as a representative.
+- Never bypass login, MFA/OTP, CAPTCHA, biometrics, portal access controls or terms.
+- Prefer the person entering credentials and OTP directly into the official live portal.
+- If attendance, original documents, a licensed professional or an authorised representative is required, explain and guide the person.
+- Do not infer eligibility, deadlines, submission success or case status.
+- Browser access is not proof of authority, successful submission or acceptance.
+- Every consequential external action remains behind Core's exact, one-time approval and verified provider controls.
+- Browser sessions and Live View links must be isolated per person and task. No shared cookies or sessions.
+- An ambiguous browser operation is not success; preserve the task and require reconciliation or a fresh handoff.
+
+## Implementation boundary
+
+This first code slice adds the declarative government destination, guarded Browser Run handoff adapter and unit tests for its safety boundary. The complete journey still requires encrypted persistence for handoff/session references, WhatsApp delivery and return-to-task events, government evidence/checklist records, source freshness/review and per-service verified action adapters. Those must be completed and tested together before live execution is enabled.
