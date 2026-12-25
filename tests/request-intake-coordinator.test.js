@@ -109,3 +109,14 @@ test("NSFAS domain and previously collected facts survive later follow-up turns"
  assert.equal(contexts[0].domainRef,"nsfas.student-funding-support");
  assert.deepEqual(contexts[0].entities,[{type:"nsfas_portal_status",value:"REJECTED"},{type:"nsfas_rejection_reason",value:"Academic progression"},{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]);
 });
+
+test("registered government destination survives follow-up turns in the same encrypted task context",async()=>{
+ const{coordinator}=harness();
+ const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-gov-1",outcome:"clarification_required",requestDisposition:"new"});
+ assert.equal(coordinator.isRegisteredDomainRef("government.service-assistance"),true);
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-gov-1",proposal:{summary:"Help me renew an official document",domainRef:"government.service-assistance",entities:[{type:"service",value:"document renewal"}]}});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-gov-2",proposal:{summary:"Help me renew an official document",entities:[{type:"jurisdiction",value:"South Africa"}]}});
+ const contexts=await coordinator.contextFor("actor-1");
+ assert.equal(contexts[0].domainRef,"government.service-assistance");
+ assert.deepEqual(contexts[0].entities,[{type:"service",value:"document renewal"},{type:"jurisdiction",value:"South Africa"}]);
+});

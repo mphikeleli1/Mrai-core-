@@ -17,7 +17,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
     const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1:"+row.contextVersion});
     if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
-    goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=opened.domainRef==="nsfas.student-funding-support"?opened.domainRef:null;
+    goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=validText(opened.domainRef,200)&&capabilityRegistry.resolveCapability(opened.domainRef)?opened.domainRef:null;
    }
    tasks.push(Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,entities:Object.freeze(entities)}));
   }
@@ -32,7 +32,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
    const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1:"+row.contextVersion});
    if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
-   goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=opened.domainRef==="nsfas.student-funding-support"?opened.domainRef:null;
+   goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=validText(opened.domainRef,200)&&capabilityRegistry.resolveCapability(opened.domainRef)?opened.domainRef:null;
   }
   return Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,entities:Object.freeze(entities)});
  }
@@ -47,6 +47,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
  return Object.freeze({
   contextFor,
   contextForTask,
+  isRegisteredDomainRef(ref){return validText(ref,200)&&!!capabilityRegistry.resolveCapability(ref);},
   async coordinate({actorId,eventId,outcome,requestDisposition,taskId,pauseTaskId}){
    const candidates=await contextFor(actorId);
    if(pauseTaskId&&requestDisposition!=="new")return Object.freeze({outcome:"rejected",code:"INVALID_COMPOUND_TASK_SWITCH"});
@@ -108,7 +109,9 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    const merged=new Map();
    for(const entity of previous.entities){if(isRecord(entity)&&validText(entity.type,100)&&validText(entity.value,1200))merged.set(entity.type,entity);}
    for(const entity of (Array.isArray(proposal.entities)?proposal.entities:[])){if(isRecord(entity)&&validText(entity.type,100)&&validText(entity.value,1200))merged.set(entity.type,entity);}
-   const context={goalSummary:proposal.summary.trim(),entities:[...merged.values()].slice(-30),clarificationRequired:proposal.clarificationRequired===true,domainRef:proposal.domainRef==="nsfas.student-funding-support"||previous.domainRef==="nsfas.student-funding-support"?"nsfas.student-funding-support":null};
+   const proposedDomain=validText(proposal.domainRef,200)&&capabilityRegistry.resolveCapability(proposal.domainRef)?proposal.domainRef:null;
+   const previousDomain=validText(previous.domainRef,200)&&capabilityRegistry.resolveCapability(previous.domainRef)?previous.domainRef:null;
+   const context={goalSummary:proposal.summary.trim(),entities:[...merged.values()].slice(-30),clarificationRequired:proposal.clarificationRequired===true,domainRef:proposedDomain??previousDomain};
    const nextContextVersion=current.contextVersion+1,sealed=await artifactSealer.seal(context,{ownerId:actorId,eventId:taskId,purpose:"task_context:v1:"+nextContextVersion});
    if(!sealed||!(sealed.ciphertext instanceof Uint8Array)||sealed.ciphertext.byteLength===0||!validText(sealed.hash,256))return false;
    return await contextRepository.save({ownerActorId:actorId,taskId,expectedContextVersion:current.contextVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock.now()})===true;
