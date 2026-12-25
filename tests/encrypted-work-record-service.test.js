@@ -49,3 +49,14 @@ test("government report consent cannot be used across WhatsApp identities",async
  const saved=await h.service.put({actorId:"citizen-1",eventId:"report-identity",domain:"government",recordType:"government-case-status",recordId:"report-identity",record:{taskId:"task-1",identityId:"identity-2",reportedStatus:"PENDING",confirmed:true},consentAuthorization:authorization});
  assert.equal(saved.code,"EXACT_CONSENT_REQUIRED");
 });
+
+test("broad government case-read permission cannot expose identity-bound reported statuses or receipts",async()=>{
+ const h=setup(["government:case:read","government:case:report"]);
+ const auth={scope:"government:case:report",taskId:"task-1",identityId:"identity-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
+ await h.service.put({actorId:"citizen-1",eventId:"private-report",domain:"government",recordType:"government-case-status",recordId:"private-report",record:{taskId:"task-1",identityId:"identity-1",reportedStatus:"PENDING",confirmed:true},consentAuthorization:auth});
+ assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-case-status",recordId:"private-report"})).code,"CONSENT_REQUIRED");
+ const listed=await h.service.list({actorId:"citizen-1",domain:"government"});
+ assert.equal(listed.ok,true);
+ assert.equal(listed.records.some(item=>item.recordId==="private-report"),false);
+ assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-case-status",recordId:"private-report",consentAuthorization:{...auth,identityId:"identity-2"}})).code,"CONSENT_REQUIRED");
+});
