@@ -4,14 +4,14 @@ import {createGovernmentCaseRecordService} from "../src/core/government-case-rec
 const purposeHash="sha256:"+"c".repeat(64);
 const consentAuthorization={scope:"government:case:report",taskId:"task-1",consentId:"consent-1",purposeHash};
 function setup({taskOverrides={},grantOverrides={},save={ok:true,version:1}}={}){
- const calls=[];const task={taskId:"task-1",ownerActorId:"actor-1",version:4,status:"PREPARING",domainRef:"government.service-assistance",...taskOverrides};
- const service=createGovernmentCaseRecordService({requestIntakeCoordinator:{async contextForTask(){return task;}},workRecordService:{async put(args){calls.push(args);return save;}},consentService:{async activeGrantForTask(){return{actorId:"actor-1",consentId:"consent-1",scope:"government:case:report",purposeHash,...grantOverrides};}},clock:{now:()=>"2026-12-25T09:00:00.000Z"}});
- return{service,calls};
+ const calls=[],grantLookups=[];const task={taskId:"task-1",ownerActorId:"actor-1",version:4,status:"PREPARING",domainRef:"government.service-assistance",...taskOverrides};
+ const service=createGovernmentCaseRecordService({requestIntakeCoordinator:{async contextForTask(){return task;}},workRecordService:{async put(args){calls.push(args);return save;}},consentService:{async activeGrantForTask(args){grantLookups.push(args);return{actorId:"actor-1",consentId:"consent-1",scope:"government:case:report",purposeHash,...grantOverrides};}},clock:{now:()=>"2026-12-25T09:00:00.000Z"}});
+ return{service,calls,grantLookups};
 }
 test("stores an explicit submitted report as unverified receipt evidence",async()=>{
  const h=setup();const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-1",status:"SUBMITTED",portalRef:"sassa.services",reportedAt:"2026-12-25",receiptReference:"SASSA-123",consentAuthorization});
  assert.equal(result.outcome,"reported_saved");assert.equal(result.recordType,"government-submission-receipt");
- const saved=h.calls[0];assert.equal(saved.record.source,"USER_REPORTED");assert.equal(saved.record.verificationStatus,"NOT_INDEPENDENTLY_VERIFIED");assert.equal(saved.record.receiptReference,"SASSA-123");assert.equal(saved.record.portalRef,"sassa.services");assert.equal(saved.record.confirmed,true);
+ const saved=h.calls[0];assert.equal(saved.record.source,"USER_REPORTED");assert.equal(saved.record.verificationStatus,"NOT_INDEPENDENTLY_VERIFIED");assert.equal(saved.record.receiptReference,"SASSA-123");assert.equal(saved.record.portalRef,"sassa.services");assert.equal(saved.record.confirmed,true);assert.deepEqual(h.grantLookups[0],{actorId:"actor-1",taskId:"task-1",consentId:"consent-1",scope:"government:case:report",purposeHash});
 });
 test("stores a non-submission status in the shared government case record",async()=>{
  const h=setup();const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-2",status:"PENDING",description:"The portal says it is still being processed.",consentAuthorization});
