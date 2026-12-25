@@ -615,6 +615,20 @@ test("declining appeal preparation keeps the already-saved NSFAS case and makes 
 });
 
 
+test("student-reported myNSFAS evidence is added to the existing NSFAS case and refreshes its checklist",async()=>{
+ const entities=[...nsfasEntities,{type:"nsfas_evidence_source",value:"MYNSFAS"},{type:"nsfas_evidence_type",value:"official-institutional-academic-record"},{type:"nsfas_evidence_description",value:"Uploaded the official academic record on myNSFAS"}];
+ const proposal={summary:"I uploaded my academic record on myNSFAS",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ let evidenceInput,refreshInput;
+ const consentService={async activeGrantForTask(input){return input.scope==="nsfas:case:write"?{consentId:"case-consent",scope:input.scope,purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"}:{consentId:"appeal-consent",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const nsfasCaseService={async getCase(){return{ok:true,version:1,record:{academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS"}};},async listCases(){return{ok:true,records:[{recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:task-evt-1",record:{caseRef:"nsfas:task-evt-1",missingEvidence:["official-institutional-academic-record"]}}]};},async recordStudentReportedEvidence(input){evidenceInput=input;return{ok:true};},async refreshAppealDraftEvidence(input){refreshInput=input;return{ok:true,missingEvidence:[],evidenceComplete:true};}};
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ const result=await core.handle({...base,eventId:"evt-external-evidence",providerEventId:"provider-external-evidence",eventType:"text",content:"I uploaded my academic record on myNSFAS"});
+ assert.equal(result.replyQueued,true);
+ assert.equal(evidenceInput.source,"MYNSFAS_STUDENT_REPORTED");
+ assert.equal(evidenceInput.caseId,"nsfas:task-evt-1");
+ assert.equal(refreshInput.draftId,"nsfas-appeal:task-evt-1");
+ assert.match(calls.sealed.at(-1).body,/not been independently verified/);
+});
 test("NSFAS appeal draft asks permission to receive supporting documents in WhatsApp",async()=>{
  const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please reassess my funding."}];
  const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
