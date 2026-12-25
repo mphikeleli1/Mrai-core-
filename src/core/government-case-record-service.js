@@ -11,7 +11,7 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
  if(!clock||typeof clock.now!=="function")throw new TypeError("Clock is required");
  return Object.freeze({
   async recordUserReport({actorId,identityId,taskId,taskVersion,eventId,status,portalRef=null,description=null,reportedAt=null,receiptReference=null,recordedAt=null,consentAuthorization}){
-   if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!Number.isSafeInteger(taskVersion)||taskVersion<0||!STATUSES.has(status)||consentAuthorization?.scope!=="government:case:report"||consentAuthorization.taskId!==taskId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return rejected("GOVERNMENT_REPORT_REQUEST_INVALID");
+   if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!Number.isSafeInteger(taskVersion)||taskVersion<0||!STATUSES.has(status)||consentAuthorization?.scope!=="government:case:report"||consentAuthorization.taskId!==taskId||consentAuthorization.identityId!==identityId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return rejected("GOVERNMENT_REPORT_REQUEST_INVALID");
    if(portalRef!==null&&!valid(portalRef,200))return rejected("GOVERNMENT_REPORT_PORTAL_INVALID");
    if(description!==null&&!valid(description,2000))return rejected("GOVERNMENT_REPORT_DESCRIPTION_INVALID");
    if(reportedAt!==null&&(!valid(reportedAt,80)||Number.isNaN(Date.parse(reportedAt))))return rejected("GOVERNMENT_REPORT_DATE_INVALID");
