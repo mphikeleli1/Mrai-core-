@@ -10,8 +10,9 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
  if(!consentService||typeof consentService.activeGrantForTask!=="function")throw new TypeError("Task-bound consent verification is required");
  if(!clock||typeof clock.now!=="function")throw new TypeError("Clock is required");
  return Object.freeze({
-  async recordUserReport({actorId,identityId,taskId,taskVersion,eventId,status,description=null,reportedAt=null,receiptReference=null,consentAuthorization}){
+  async recordUserReport({actorId,identityId,taskId,taskVersion,eventId,status,portalRef=null,description=null,reportedAt=null,receiptReference=null,consentAuthorization}){
    if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!Number.isSafeInteger(taskVersion)||taskVersion<0||!STATUSES.has(status)||consentAuthorization?.scope!=="government:case:write"||consentAuthorization.taskId!==taskId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return rejected("GOVERNMENT_REPORT_REQUEST_INVALID");
+   if(portalRef!==null&&!valid(portalRef,200))return rejected("GOVERNMENT_REPORT_PORTAL_INVALID");
    if(description!==null&&!valid(description,2000))return rejected("GOVERNMENT_REPORT_DESCRIPTION_INVALID");
    if(reportedAt!==null&&(!valid(reportedAt,80)||Number.isNaN(Date.parse(reportedAt))))return rejected("GOVERNMENT_REPORT_DATE_INVALID");
    if(receiptReference!==null&&!valid(receiptReference,256))return rejected("GOVERNMENT_RECEIPT_REFERENCE_INVALID");
@@ -21,7 +22,7 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
    if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return rejected("GOVERNMENT_REPORT_CONSENT_REQUIRED");
    const recordType=status==="SUBMITTED"&&receiptReference?"government-submission-receipt":"government-case-status";
    const recordId=eventId;
-   const record={confirmed:true,taskId,taskVersion,identityId,reportedStatus:status,source:"USER_REPORTED",verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",reportedAt:reportedAt??null,description:description?.trim()??null,receiptReference:receiptReference?.trim()??null,recordedAt:clock.now()};
+   const record={confirmed:true,taskId,taskVersion,identityId,portalRef:portalRef?.trim()??null,reportedStatus:status,source:"USER_REPORTED",reportingChannel:"WHATSAPP",verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",reportedAt:reportedAt??null,description:description?.trim()??null,receiptReference:receiptReference?.trim()??null,recordedAt:clock.now()};
    if(!valid(record.recordedAt,80)||Number.isNaN(Date.parse(record.recordedAt)))return rejected("GOVERNMENT_REPORT_CLOCK_INVALID");
    const authorization={scope:grant.scope,taskId,consentId:grant.consentId,purposeHash:grant.purposeHash};
    let saved;try{saved=await workRecordService.put({actorId,eventId,domain:"government",recordType,recordId,record,consentAuthorization:authorization});}catch{return rejected("GOVERNMENT_REPORT_PERSISTENCE_UNAVAILABLE");}
