@@ -23,7 +23,7 @@ async function call(payload) {
 const timings = [];
 for (let i = 0; i < 3; i += 1) {
   const hashed = await call({ operation: "hash", pin: syntheticPin });
-  assert.match(hashed.body.hash, /^\\$argon2id\\$v=19\\$m=65536,t=3,p=1\\$/);
+  assert.match(hashed.body.hash, /^\$argon2id\$v=19\$m=65536,t=3,p=1\$/);
   assert.equal(hashed.body.profile, "argon2id-v19-m65536-t3-p1");
   timings.push({ operation: "hash", roundTripMs: Math.round(hashed.elapsedMs), doElapsedMs: Math.round(hashed.body.elapsed_ms) });
 
