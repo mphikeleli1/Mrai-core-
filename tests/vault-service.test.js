@@ -29,7 +29,13 @@ test("Vault encrypts document bytes and metadata, then verifies owner and integr
  const result=await h.service.download({actorId:"student-1",itemRef:saved.itemRef,vaultAccessGrant,consentAuthorization:read});
  assert.equal(result.ok,true);assert.deepEqual(result.bytes,pdf);assert.equal(result.metadata.fileName,"proof.pdf");
 });
-test("NSFAS uploads require exact task consent even though they do not require a PIN",async()=>{\n const h=setup();\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-consent",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");\n const wrongTask=authorization("nsfas:appeal:prepare",{taskId:"another-task"});\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"wrong-task",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:wrongTask})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");\n});\ntest("Vault upload retries return the same item and reject event reuse with different content",async()=>{
+test("NSFAS uploads require exact task consent even though they do not require a PIN",async()=>{
+ const h=setup();
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-consent",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
+ const wrongTask=authorization("nsfas:appeal:prepare",{taskId:"another-task"});
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"wrong-task",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:wrongTask})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
+});
+test("Vault upload retries return the same item and reject event reuse with different content",async()=>{
  const h=setup();
  const first=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write});
  const retry=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write});
