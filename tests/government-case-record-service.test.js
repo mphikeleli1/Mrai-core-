@@ -29,3 +29,7 @@ test("rejects statuses outside the government report vocabulary",async()=>{
  const h=setup();const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-5",status:"MAYBE",consentAuthorization});
  assert.equal(result.code,"GOVERNMENT_REPORT_REQUEST_INVALID");assert.equal(h.calls.length,0);
 });
+test("uses the original inbound event timestamp so report retries remain idempotent",async()=>{
+ const h=setup();const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-stable",status:"PENDING",recordedAt:"2026-12-25T08:15:00.000Z",consentAuthorization});
+ assert.equal(result.outcome,"reported_saved");assert.equal(h.calls[0].record.recordedAt,"2026-12-25T08:15:00.000Z");
+});
