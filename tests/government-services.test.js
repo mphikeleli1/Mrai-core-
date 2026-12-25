@@ -60,3 +60,11 @@ test("rejects an official source whose verification is older than 24 hours",asyn
  const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){return browser;}},portalRegistry:staleRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
  const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");
 });
+
+test("every registered government portal is bound to a verified source and exact HTTPS hostname",()=>{
+ const registry=createGovernmentPortalRegistry();
+ for(const portal of registry.listPortals()){
+  const source=registry.resolveSource(portal.sourceRef);assert.ok(source,portal.ref+" must resolve its source");assert.equal(source.sourceType,"OFFICIAL_GOVERNMENT");assert.equal(source.jurisdiction,"ZA");assert.equal(source.verificationStatus,"VERIFIED");assert.ok(source.verificationEvidenceUrl);
+  const url=new URL(portal.url);assert.equal(url.protocol,"https:");assert.ok(portal.allowedDomains.includes(url.hostname));assert.ok(portal.supportedOperations.includes("open-official-portal"));assert.equal(portal.readiness,"PREPARATION_ONLY");
+ }
+});
