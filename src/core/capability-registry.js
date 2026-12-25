@@ -80,11 +80,17 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     const pack=clonePlain(raw);
     validatePack(pack,refs);
     if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
-    for(const destination of pack.destinations??[]){\n      if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);\n      destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));\n    }\n    packMap.set(pack.id,deepFreeze(pack));
+    for(const destination of pack.destinations??[]){
+      if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
+      destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));
+    }
+    packMap.set(pack.id,deepFreeze(pack));
   }
   return Object.freeze({
     resolveCapability(ref){return capMap.get(ref)??null;},
-    resolveDomainPack(id){return packMap.get(id)??null;},\n    resolveDestination(ref){return destinationMap.get(ref)??null;},\n    listDestinations(){return Object.freeze([...destinationMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
+    resolveDomainPack(id){return packMap.get(id)??null;},
+    resolveDestination(ref){return destinationMap.get(ref)??null;},
+    listDestinations(){return Object.freeze([...destinationMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
     isExecutableAction({capabilityRef,actionRef,providerRef}){
       const capability=capMap.get(capabilityRef);
       if(!capability||!capability.actions.includes(actionRef))return false;
