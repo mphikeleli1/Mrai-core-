@@ -62,6 +62,28 @@ export function createNsfasCaseService({workRecordService,vaultReferenceVerifier
    if(!assessment.ok)return assessment;
    return{ok:true,route:assessment.route,evidenceRequired:assessment.evidenceRequired??[],missingEvidence:assessment.missingEvidence??[],evidenceComplete:assessment.evidenceComplete===true,records:linked.map(x=>({evidenceId:x.recordId,evidenceType:x.record.evidenceType,verificationStatus:x.record.verificationStatus,description:x.record.description})),evidenceReviewRequired:true,sideEffects:false};
   },
+  async recordSubmission({actorId,eventId,taskId,caseId,draftId,submissionId,submittedAt,channel,receiptReference,ownerConfirmed,consentId,purposeHash}){
+   if(![actorId,eventId,taskId,caseId,draftId,submissionId,channel,receiptReference,consentId,purposeHash].every(valid)||!date(submittedAt)||ownerConfirmed!==true)return{ok:false,code:"NSFAS_SUBMISSION_RECORD_INVALID"};
+   const draft=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-appeal-draft",recordId:draftId});
+   if(!draft.ok||draft.record.caseRef!==caseId||draft.record.evidenceComplete!==true||draft.record.status!=="DRAFT_EVIDENCE_REVIEW_REQUIRED")return{ok:false,code:"NSFAS_DRAFT_NOT_READY_FOR_SUBMISSION"};
+   const record={schema:"nsfas-submission:v1",caseRef:caseId,draftRef:draftId,submittedAt,channel:channel.trim(),receiptReference:receiptReference.trim(),status:"RECEIPT_RECORDED",confirmed:true,recordedAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-submission",recordId:submissionId,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
+  },
+  async recordOutcome({actorId,eventId,taskId,caseId,submissionId,outcomeId,decision,decisionDate,reference,ownerConfirmed,consentId,purposeHash}){
+   const allowed=new Set(["APPROVED","DECLINED","MORE_INFORMATION_REQUIRED","PENDING","UNKNOWN"]);
+   if(![actorId,eventId,taskId,caseId,submissionId,outcomeId,decision,reference,consentId,purposeHash].every(valid)||!allowed.has(decision)||!date(decisionDate)||ownerConfirmed!==true)return{ok:false,code:"NSFAS_OUTCOME_RECORD_INVALID"};
+   const submission=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-submission",recordId:submissionId});
+   if(!submission.ok||submission.record.caseRef!==caseId)return{ok:false,code:"NSFAS_SUBMISSION_NOT_FOUND"};
+   const record={schema:"nsfas-outcome:v1",caseRef:caseId,submissionRef:submissionId,decision,decisionDate,reference:reference.trim(),status:"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED",confirmed:true,recordedAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-outcome",recordId:outcomeId,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
+  },
+  async getCaseHistory({actorId,caseId}){
+   if(!valid(actorId)||!valid(caseId))return{ok:false,code:"NSFAS_CASE_HISTORY_INVALID"};
+   const result=await workRecordService.list({actorId,domain:"nsfas"});
+   if(!result.ok)return result;
+   const records=result.records.filter(x=>x.recordId===caseId||x.record.caseRef===caseId).map(x=>({recordType:x.recordType,recordId:x.recordId,version:x.version,record:x.record}));
+   return{ok:true,records:records.sort((a,b)=>String(a.record.recordedAt??a.record.updatedAt??a.record.addedAt??a.record.createdAt??"").localeCompare(String(b.record.recordedAt??b.record.updatedAt??b.record.addedAt??b.record.createdAt??""))),sideEffects:false};
+  },
   async getCase({actorId,caseId}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});},
   async listCases({actorId}){const result=await workRecordService.list({actorId,domain:"nsfas"});if(!result.ok)return result;return{ok:true,records:result.records.filter(x=>x.recordType==="nsfas-case"||x.recordType==="nsfas-appeal-draft"||x.recordType==="nsfas-evidence")};}
  });
