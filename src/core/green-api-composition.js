@@ -3,6 +3,10 @@ import {createTaskService} from "./task-service.js";
 import {createApprovalService} from "./approval-service.js";
 import {createD1ApprovalRepository} from "../infrastructure/d1-approval-repository.js";
 import {createCapabilityRegistry} from "./capability-registry.js";
+import {PROFESSIONAL_WORK_CAPABILITIES,PROFESSIONAL_WORK_DOMAIN_PACK} from "./professional-work-os.js";
+import {TRADES_OS_CAPABILITIES,TRADES_OS_DOMAIN_PACK} from "./trades-os.js";
+import {NSFAS_CAPABILITY,NSFAS_DOMAIN_PACK} from "./nsfas-student-support.js";
+import {GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "./government-services.js";
 import {createDefaultCapabilityCatalogue} from "./default-capability-catalogue.js";
 import {createRequestIntakeCoordinator} from "./request-intake-coordinator.js";
 import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
@@ -59,7 +63,7 @@ import {createGovernmentCaseRecordService} from "./government-case-record-servic
 export function createGreenApiCoreComposition({
  db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},browserRunAdapter=null,vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
  secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,knowledgeReviewAuthority,
- ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
+ ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,ruleBookCapabilities=[],ruleBooks=[],
  audit,auditIdFactory,clock,randomUUID
 }){
  if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("Core D1 database is required");
@@ -73,7 +77,10 @@ export function createGreenApiCoreComposition({
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
  const executionRepository=createD1ExecutionRepository(db);
- const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
+ const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY,...ruleBookCapabilities],
+  domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK,...ruleBooks]
+ });
  const taskService=createTaskService({
   repository:taskRepository,
   clock,
