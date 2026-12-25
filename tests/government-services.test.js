@@ -20,18 +20,20 @@ test("government services are a declarative destination on shared Core capabilit
  assert.ok(catalogue.resolveDomainPack("south-african-government"));
  assert.ok(catalogue.resolveCapability("government.service-assistance"));
 });
-function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed"}={}){
+function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed",sourceAvailable=true}={}){
  const calls=[];
  const page={async goto(url,options){calls.push(["goto",url,options]);},url(){return redirectUrl??"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(method,args){calls.push(["cdp",method,args]);return{devtoolsFrontendUrl:liveViewUrl};}};}};
  const browser={async newPage(){return page;},async disconnect(){calls.push(["disconnect"]);},async close(){calls.push(["close"]);}};
  const puppeteer={async launch(binding,options){calls.push(["launch",binding,options]);return browser;}};
- const registry=createGovernmentPortalRegistry();const verifiedRegistry={resolvePortal:ref=>registry.resolvePortal(ref),resolveSource:ref=>{const source=registry.resolveSource(ref);return source?{...source,verificationStatus:"VERIFIED",lastCheckedAt:"2026-12-25T07:59:00.000Z"}:null;}};const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer,portalRegistry:verifiedRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ const registry=createGovernmentPortalRegistry();const verifiedRegistry={resolvePortal:ref=>registry.resolvePortal(ref),resolveSource:ref=>{const source=registry.resolveSource(ref);return source?{...source,verificationStatus:"VERIFIED",lastCheckedAt:"2026-12-25T07:59:00.000Z"}:null;}};const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer,portalRegistry:verifiedRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"},fetchImpl:async(url,options)=>{calls.push(["source-fetch",url,options]);return{ok:sourceAvailable,status:sourceAvailable?200:503,url};}});
  return{adapter,calls};
 }
 test("opens only a catalogued official HTTPS portal and returns a short-lived handoff",async()=>{
  const{adapter,calls}=harness();const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
  assert.equal(result.outcome,"handoff_ready");assert.equal(result.submissionPerformed,false);assert.equal(result.credentialsCollected,false);
  assert.equal(result.handoffUrlExpiresAt,"2026-12-25T08:05:00.000Z");
+ assert.ok(calls.some(x=>x[0]==="source-fetch"&&x[1]==="https://services.sassa.gov.za/portal/r/sassa/sassa/home/"));
+ assert.equal(calls.find(x=>x[0]==="source-fetch")[2].redirect,"error");
  assert.deepEqual(calls.find(x=>x[0]==="launch")[2].guardrails.allowedDomains,["services.sassa.gov.za"]);
  assert.ok(calls.some(x=>x[0]==="disconnect"));assert.ok(!calls.some(x=>x[0]==="close"));
 });
@@ -59,7 +61,7 @@ test("does not open a portal when its official source has not been freshly verif
 });
 
 test("rejects an official source whose verification is older than 24 hours",async()=>{
- const base=createGovernmentPortalRegistry();const staleRegistry={resolvePortal:ref=>base.resolvePortal(ref),resolveSource:ref=>{const source=base.resolveSource(ref);return source?{...source,lastCheckedAt:"2026-12-23T00:00:00.000Z"}:null;}};
+ const base=createGovernmentPortalRegistry();const staleRegistry={resolvePortal:ref=>base.resolvePortal(ref),resolveSource:ref=>{const source=base.resolveSource(ref);return source?{...source,lastCheckedAt:"2026-11-23T00:00:00.000Z"}:null;}};
  const page={async goto(){},url(){return"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(){return{devtoolsFrontendUrl:"https://live.browser.run/session"};}};}};const browser={async newPage(){return page;},async disconnect(){},async close(){}};
  const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){return browser;}},portalRegistry:staleRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
  const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");
@@ -71,4 +73,12 @@ test("every registered government portal is bound to a verified source and exact
   const source=registry.resolveSource(portal.sourceRef);assert.ok(source,portal.ref+" must resolve its source");assert.equal(source.sourceType,"OFFICIAL_GOVERNMENT");assert.equal(source.jurisdiction,"ZA");assert.equal(source.verificationStatus,"VERIFIED");assert.ok(source.verificationEvidenceUrl);
   const url=new URL(portal.url);assert.equal(url.protocol,"https:");assert.ok(portal.allowedDomains.includes(url.hostname));assert.ok(portal.supportedOperations.includes("open-official-portal"));assert.equal(portal.readiness,"PREPARATION_ONLY");
  }
+});
+
+test("fails closed when the official source cannot be reached at handoff time",async()=>{
+ const{adapter,calls}=harness({sourceAvailable:false});
+ const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
+ assert.equal(result.code,"OFFICIAL_SOURCE_LIVE_CHECK_FAILED");
+ assert.ok(calls.some(x=>x[0]==="source-fetch"));
+ assert.equal(calls.some(x=>x[0]==="launch"),false);
 });
