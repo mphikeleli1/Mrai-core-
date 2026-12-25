@@ -18,14 +18,14 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
    if(receiptReference!==null&&!valid(receiptReference,256))return rejected("GOVERNMENT_RECEIPT_REFERENCE_INVALID");
    let task;try{task=await requestIntakeCoordinator.contextForTask(actorId,taskId);}catch{return rejected("GOVERNMENT_TASK_LOOKUP_UNAVAILABLE");}
    if(!task||task.ownerActorId!==actorId||task.taskId!==taskId||task.version!==taskVersion||task.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||![ "PREPARING","NEEDS_INPUT" ].includes(task.status))return rejected("GOVERNMENT_TASK_NOT_CURRENT");
-   let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return rejected("GOVERNMENT_REPORT_CONSENT_UNAVAILABLE");}
-   if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return rejected("GOVERNMENT_REPORT_CONSENT_REQUIRED");
+   let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,identityId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return rejected("GOVERNMENT_REPORT_CONSENT_UNAVAILABLE");}
+   if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.identityId!==identityId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return rejected("GOVERNMENT_REPORT_CONSENT_REQUIRED");
    const recordType=status==="SUBMITTED"&&receiptReference?"government-submission-receipt":"government-case-status";
    const recordId=eventId;
    const recordTime=recordedAt??clock.now();
    if(!valid(recordTime,80)||Number.isNaN(Date.parse(recordTime)))return rejected("GOVERNMENT_REPORT_CLOCK_INVALID");
    const record={confirmed:true,taskId,taskVersion,identityId,portalRef:portalRef?.trim()??null,reportedStatus:status,source:"USER_REPORTED",reportingChannel:"WHATSAPP",verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",reportedAt:reportedAt??null,description:description?.trim()??null,receiptReference:receiptReference?.trim()??null,recordedAt:recordTime};
-   const authorization={scope:grant.scope,taskId,consentId:grant.consentId,purposeHash:grant.purposeHash};
+   const authorization={scope:grant.scope,taskId,identityId,consentId:grant.consentId,purposeHash:grant.purposeHash};
    let saved;try{saved=await workRecordService.put({actorId,eventId,domain:"government",recordType,recordId,record,consentAuthorization:authorization});}catch{return rejected("GOVERNMENT_REPORT_PERSISTENCE_UNAVAILABLE");}
    if(saved?.ok!==true)return rejected(saved?.code??"GOVERNMENT_REPORT_NOT_PERSISTED");
    return Object.freeze({outcome:"reported_saved",recordType,recordId,reportedStatus:status,verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",version:saved.version});
