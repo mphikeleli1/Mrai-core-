@@ -25,6 +25,12 @@ const NSFAS_EVIDENCE_LABELS = Object.freeze({
  "official-institutional-academic-record":"an official academic record from your institution"
 });
 function nsfasEvidenceLabels(items){return Array.isArray(items)?items.map(item=>NSFAS_EVIDENCE_LABELS[item]??"the official document supporting your appeal").filter(Boolean):[];}
+function nsfasDecision(value){
+ const normalized=typeof value==="string"?value.trim().toUpperCase().replace(/[ -]+/g,"_"):"";
+ const aliases={MORE_INFO_REQUIRED:"MORE_INFORMATION_REQUIRED",MORE_INFORMATION_NEEDED:"MORE_INFORMATION_REQUIRED",AWAITING:"PENDING",STILL_PENDING:"PENDING",UNSUCCESSFUL:"DECLINED",SUCCESSFUL:"APPROVED"};
+ const decision=aliases[normalized]??normalized;
+ return new Set(["APPROVED","DECLINED","MORE_INFORMATION_REQUIRED","PENDING","UNKNOWN"]).has(decision)?decision:null;
+}
 
 function nsfasRequiredFields(entities) {
   const status = Array.isArray(entities) ? entities.find(item => isRecord(item) && item.type === "nsfas_portal_status")?.value?.trim().toUpperCase().replace(/[ -]+/g,"_") : null;
@@ -488,7 +494,7 @@ export function createCore({
                       directReplies = recorded?.ok ? ["I have recorded the submission details and receipt you provided against your existing NSFAS case. This is your report, not independent confirmation from NSFAS. Keep the original receipt safe."] : ["I couldn't safely record that submission receipt. Your existing case and draft remain unchanged. Please check the date and receipt details and try again."];
                     } else directReplies = ["I can't record the submission receipt safely just now. Your existing case and draft remain unchanged."];
                   } else if (existingSubmission && trackingRequested) {
-                    const decision = entityValue("nsfas_outcome_decision")?.trim().toUpperCase();
+                    const decision = nsfasDecision(entityValue("nsfas_outcome_decision"));
                     const decisionDate = entityValue("nsfas_outcome_date");
                     const reference = entityValue("nsfas_outcome_reference");
                     const priorOutcome = existingRecords.records.find(item => item.recordType === "nsfas-outcome" && item.record?.submissionRef === existingSubmission.recordId && item.record?.decisionDate === decisionDate);
