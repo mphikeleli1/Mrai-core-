@@ -999,7 +999,7 @@ export function createCore({
                 handoff = await governmentPortalHandoffService.open({
                   actorId:identity.actorId,identityId:identity.identityId,taskId:consentTask.taskId,
                   taskVersion:consentTask.version,portalRef,eventId,
-                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
+                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:consentTask.taskId,identityId:identity.identityId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
                 });
               } catch { handoff = null; }
               if (handoff?.outcome === "handoff_ready" && typeof handoff.handoffUrl === "string" && handoff.handoffUrl.startsWith("https://live.browser.run/")) {
