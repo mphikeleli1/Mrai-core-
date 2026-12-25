@@ -17,8 +17,7 @@ function normalize(value){
  const pauseTaskId=typeof value.pauseTaskId==="string"&&value.pauseTaskId.length<=200?value.pauseTaskId:null;
  if(value.professionalProfile!==undefined&&value.professionalProfile!==null&&(typeof value.professionalProfile!=="object"||Array.isArray(value.professionalProfile)))return null;
  const destinationRef=typeof value.destinationRef==="string"&&value.destinationRef.length<=200?value.destinationRef:null;
- const domainRef=typeof value.domainRef==="string"&&value.domainRef.length<=200?value.domainRef:null;
- return {summary:value.summary.trim(),destinationRef,domainRef,clarificationQuestion:typeof value.clarificationQuestion==="string"?value.clarificationQuestion.trim():null,confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities,requestDisposition,taskId,pauseTaskId,professionalProfile:value.professionalProfile??null};
+ return {summary:value.summary.trim(),destinationRef,clarificationQuestion:typeof value.clarificationQuestion==="string"?value.clarificationQuestion.trim():null,confidence:value.confidence,clarificationRequired:value.clarificationRequired===true,entities,requestDisposition,taskId,pauseTaskId,professionalProfile:value.professionalProfile??null};
 }
 
 /** Natural-language interpretation only. This adapter cannot call tools or execute user requests. */
