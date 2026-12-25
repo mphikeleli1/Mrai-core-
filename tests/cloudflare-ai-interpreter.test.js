@@ -6,7 +6,7 @@ function harness(response){
  const calls=[];
  return {calls,interpreter:createCloudflareAiInterpreter({ai:{async run(model,input){calls.push({model,input});return{response};}},model:"@cf/test/intent-model"})};
 }
-const destination={ref:"future.city-permits",name:"City permits",authority:"Example Municipality",readiness:"PREPARATION_ONLY"};
+const destination={ref:"future.city-permits",name:"City permits",authority:"Example Municipality",domainRef:"future-services",readiness:"PREPARATION_ONLY"};
 
 test("extracts structured intent and exact destination reference",async()=>{
  const {interpreter,calls}=harness(JSON.stringify({summary:"Help me apply for a city permit",confidence:0.91,clarificationRequired:false,entities:[],requestDisposition:"new",destinationRef:"future.city-permits"}));
@@ -52,6 +52,7 @@ test("uses only the registered destination catalogue and rule-book instructions 
  await interpreter.interpret({content:"Apply for a city permit",modality:"text",channel:"whatsapp",registeredDestinations:[destination],ruleBookInstructions:["future-services: "+instruction]});
  const prompt=calls[0].input.messages[0].content;
  assert.match(prompt,/future.city-permits/);
+ assert.match(prompt,/future-services/);
  assert.match(prompt,/For city permits, ask for the municipality/);
  assert.doesNotMatch(prompt,/nsfas_student_category|government_portal_returned|sassa\.social-assistance/);
 });
