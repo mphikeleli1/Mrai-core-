@@ -53,3 +53,27 @@ test("structured identity proof is bound to event type and normalized payload ha
  const proof=await issuer.issue({subject:"27820000000@c.us",context});
  assert.equal((await verifier.verify(proof,context)).verified,true);assert.equal(await verifier.verify(proof,{...context,payloadHash:"sha256:"+"b".repeat(64)}),null);assert.equal(await verifier.verify(proof,{...context,eventType:"list"}),null);
 });
+
+test("normalizes an authenticated Green API PDF document into a signed Core media event",async()=>{
+ const calls=[];const {createGreenApiIdentityProofIssuer}=await import("../src/providers/green-api-webhook-handler.js");
+ const issuer=createGreenApiIdentityProofIssuer({subjectHashKey:"s".repeat(40),proofSigningKey:"p".repeat(40)});
+ const handler=createGreenApiWebhookHandler({webhookToken:"secret",expectedInstanceId:"instance-1",deliveryEvidence:{async record(){return{outcome:"recorded"};}},inboundCore:{async handle(value){calls.push(value);return{outcome:"media_document_confirmation_pending",replyQueued:true};}},identityProofIssuer:issuer,eventIdFactory:{create:()=>"event-document-1"},clock:{now:()=>"2026-12-24T06:00:01.000Z"},hash:async()=>"sha256:"+"a".repeat(64)});
+ const body=payload("incomingMessageReceived",{messageData:{typeMessage:"documentMessage",fileMessageData:{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",mimeType:"application/pdf"}}});
+ const result=await handler.handle({rawBody:raw(body),authorization:"Bearer secret"});
+ assert.equal(result.outcome,"accepted");
+ assert.equal(calls[0].eventType,"media_document");
+ assert.equal(calls[0].providerEventId,"green-id-1");
+ assert.deepEqual(calls[0].payload,{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf"});
+ assert.equal(calls[0].content,undefined);
+ assert.equal(calls[0].providerProof.payloadHash,calls[0].payloadHash);
+});
+
+test("rejects unsupported Green API document types before Core receives them",async()=>{
+ const {createGreenApiIdentityProofIssuer}=await import("../src/providers/green-api-webhook-handler.js");
+ const issuer=createGreenApiIdentityProofIssuer({subjectHashKey:"s".repeat(40),proofSigningKey:"p".repeat(40)});
+ let calls=0;
+ const handler=createGreenApiWebhookHandler({webhookToken:"secret",expectedInstanceId:"instance-1",deliveryEvidence:{async record(){return{outcome:"recorded"};}},inboundCore:{async handle(){calls++;return{outcome:"verified_event_received"};}},identityProofIssuer:issuer,eventIdFactory:{create:()=>"event-document-bad"},clock:{now:()=>"2026-12-24T06:00:01.000Z"},hash:async()=>"sha256:"+"b".repeat(64)});
+ const body=payload("incomingMessageReceived",{messageData:{typeMessage:"documentMessage",fileMessageData:{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"archive.zip",mimeType:"application/zip"}}});
+ assert.equal((await handler.handle({rawBody:raw(body),authorization:"Bearer secret"})).outcome,"unsupported_inbound");
+ assert.equal(calls,0);
+});
