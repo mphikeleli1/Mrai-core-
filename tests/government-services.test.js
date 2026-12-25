@@ -10,6 +10,9 @@ test("government services are a declarative destination on shared Core capabilit
  assert.ok(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.capabilityRefs.includes("nsfas.student-funding-support"));
  assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
  assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
+ assert.equal(registry.resolvePortal("government.eservices").url,"https://www.eservices.gov.za/");
+ assert.equal(registry.resolvePortal("government.contact-directory").url,"https://www.gov.za/about-government/contact-directory");
+ assert.equal(registry.resolveSource("south-african-eservices-portal").verificationEvidenceUrl,"https://www.gov.za/services/online-services");
  assert.equal(registry.resolvePortal("unknown"),null);
  const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"VERIFIED");assert.equal(sassaSource.lastCheckedAt,"2026-12-25");assert.equal(sassaSource.freshnessPolicy,"MAX_AGE_24_HOURS");assert.equal(sassaSource.verificationEvidenceUrl,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
