@@ -45,7 +45,6 @@ export function createGreenApiMediaIntakeService({consentService,vaultService,ns
    let grant;
    try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
    if(!grant||grant.actorId!==actorId||grant.scope!==scope||grant.purposeHash!==purposeHash||grant.consentId!==consentId)return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
-   if(!valid(vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    let response;
    try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType},signal:AbortSignal.timeout(15000)});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
    if(response.status>=300&&response.status<400)return{ok:false,code:"MEDIA_REDIRECT_REJECTED"};
