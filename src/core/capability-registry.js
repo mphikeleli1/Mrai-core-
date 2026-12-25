@@ -46,6 +46,7 @@ function validatePack(pack,capabilityRefs){
     if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
   }
   if(!Array.isArray(pack.consentScopes)||!Array.isArray(pack.evidenceSchemas))throw new TypeError("Domain pack requires consent and evidence declarations");
+  if(pack.interpretationInstructions!==undefined&&(!Array.isArray(pack.interpretationInstructions)||pack.interpretationInstructions.some(v=>!nonEmpty(v)||v.length>4000)))throw new TypeError("Rule-book interpretation instructions must be bounded declarative text");
   if(pack.destinations!==undefined){
     if(!Array.isArray(pack.destinations))throw new TypeError("Domain destinations must be an array");
     const seen=new Set();
@@ -89,6 +90,7 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
   return Object.freeze({
     resolveCapability(ref){return capMap.get(ref)??null;},
     resolveDomainPack(id){return packMap.get(id)??null;},
+    listDomainPacks(){return Object.freeze([...packMap.values()].sort((a,b)=>a.id.localeCompare(b.id)));},
     resolveDestination(ref){return destinationMap.get(ref)??null;},
     listDestinations(){return Object.freeze([...destinationMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
     isExecutableAction({capabilityRef,actionRef,providerRef}){
