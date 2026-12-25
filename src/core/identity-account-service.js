@@ -42,6 +42,7 @@ export function createIdentityAccountService({repository,secureInteractionVerifi
   async verifyPin(envelope){
    const claims=await claimsFor(envelope,"PIN_VERIFY");
    if(!claims||typeof claims.pin!=="string"||!PIN_PATTERN.test(claims.pin)||!validText(claims.challengeId))return Object.freeze({outcome:"rejected",code:"SECURE_PIN_VERIFICATION_REQUIRED"});
+   if(vaultAccessSessionService&&!validText(claims.deviceId))return Object.freeze({outcome:"rejected",code:"VAULT_SESSION_DEVICE_BINDING_REQUIRED"});
    const credential=await repository.getCredential({identityId:claims.identityId}).catch(()=>null);
    if(!credential||credential.status!=="ACTIVE"||typeof credential.pinHash!=="string")return Object.freeze({outcome:"rejected",code:"PIN_NOT_CONFIGURED"});
    let now;try{now=clock.now();}catch{return Object.freeze({outcome:"unavailable",code:"CLOCK_UNAVAILABLE"});}
