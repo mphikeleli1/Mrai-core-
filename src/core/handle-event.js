@@ -6,6 +6,8 @@ const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe6
 const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
+const GOVERNMENT_HANDOFF_SCOPE = "government:portal:handoff";
+const GOVERNMENT_HANDOFF_PURPOSE_HASH = "sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason"];
 const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
@@ -121,7 +123,8 @@ export function createCore({
   consentService,
   nsfasCaseService,
   nsfasMediaConfirmationService,
-  mediaIntakeService
+  mediaIntakeService,
+  governmentPortalHandoffService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -411,6 +414,37 @@ export function createCore({
             return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+          if (proposal?.domainRef === "government.service-assistance") {
+            let governmentTask;
+            try {
+              governmentTask = typeof requestIntakeCoordinator.contextForTask === "function"
+                ? await requestIntakeCoordinator.contextForTask(identity.actorId,intake.taskId)
+                : null;
+            } catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
+            const entities = governmentTask?.domainRef === "government.service-assistance" ? governmentTask.entities ?? [] : [];
+            const entityValue = type => entities.find(item => item?.type === type && typeof item.value === "string")?.value?.trim();
+            const operation = entityValue("government_operation");
+            const portalRef = entityValue("government_portal_ref");
+            if (result.outcome === "proposal_ready" && operation === "open-official-portal" && portalRef) {
+              if (!consentService || typeof consentService.request !== "function") {
+                directReplies = ["I couldn't ask for permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
+              } else {
+                let handoffRequest;
+                try {
+                  handoffRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_HANDOFF_SCOPE,purposeHash:GOVERNMENT_HANDOFF_PURPOSE_HASH,eventId});
+                } catch { handoffRequest = null; }
+                directReplies = handoffRequest?.outcome === "pending" ? [{
+                  body:"May I open the official government website for this request and give you a secure link to continue there? You will enter any password or one-time code directly on that official website. I will not submit anything or make a payment.",
+                  buttons:[
+                    {type:"reply",buttonId:"consent:grant:"+handoffRequest.requestId,buttonText:"Allow"},
+                    {type:"reply",buttonId:"consent:deny:"+handoffRequest.requestId,buttonText:"No"}
+                  ]
+                }] : ["I couldn't request permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
+              }
+            } else if (result.outcome === "proposal_ready") {
+              directReplies = ["I understand that you need help with a government service. Which official service or website should we continue with? Nothing has been opened or submitted."];
+            }
+          }
           if (proposal?.domainRef === "nsfas.student-funding-support") {
             let activeTask;
             try {
@@ -876,7 +910,34 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+        if (consentDecision.scope === GOVERNMENT_HANDOFF_SCOPE &&
+            consentDecision.purposeHash === GOVERNMENT_HANDOFF_PURPOSE_HASH) {
+          if (consentDecision.outcome === "denied") {
+            outcome = "government_portal_handoff_declined";
+            message = "No problem. I haven't opened the website or changed anything. Your request remains here if you want to continue later.";
+          } else {
+            outcome = "government_portal_handoff_unavailable";
+            message = "I couldn't safely open the official website just now. Nothing was submitted or changed. Please try again.";
+            const portalRef = consentTask?.domainRef === "government.service-assistance"
+              ? consentTask.entities?.find(item => item?.type === "government_portal_ref" && typeof item.value === "string")?.value?.trim()
+              : null;
+            const operation = consentTask?.entities?.find(item => item?.type === "government_operation" && typeof item.value === "string")?.value?.trim();
+            if (governmentPortalHandoffService && consentTask?.status === "PREPARING" && operation === "open-official-portal" && portalRef) {
+              let handoff;
+              try {
+                handoff = await governmentPortalHandoffService.open({
+                  actorId:identity.actorId,identityId:identity.identityId,taskId:consentTask.taskId,
+                  taskVersion:consentTask.version,portalRef,eventId,
+                  consentAuthorization:{scope:GOVERNMENT_HANDOFF_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
+                });
+              } catch { handoff = null; }
+              if (handoff?.outcome === "handoff_ready" && typeof handoff.handoffUrl === "string" && handoff.handoffUrl.startsWith("https://live.browser.run/")) {
+                outcome = "government_portal_handoff_ready";
+                message = "Here is your secure link to continue on the official website:\n" + handoff.handoffUrl + "\n\nEnter your password or one-time code only on that official website, not in this chat. I have not submitted anything or made a payment.";
+              }
+            }
+          }
+        } else if (consentDecision.scope === NSFAS_APPEAL_SCOPE &&
             consentDecision.purposeHash === NSFAS_MEDIA_STORAGE_PURPOSE_HASH) {
           if(consentDecision.outcome==="granted"){
             outcome="nsfas_document_storage_allowed";
