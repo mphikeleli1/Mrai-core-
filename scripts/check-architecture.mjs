@@ -106,7 +106,7 @@ if (!registrySource.includes("resolveDestination(ref)") || !registrySource.inclu
 if (!interpreterSource.includes("registeredDestinations") || !interpreterSource.includes("ruleBookInstructions") || !interpreterSource.includes("destinationRef")) {
   fail("The single Core AI gate must interpret against the live registered destination catalogue and rule-book instructions.");
 }
-if (/NSFAS|SASSA|Home Affairs|government\\.service-assistance|nsfas\\.student-funding/.test(interpreterSource)) {
+if (/NSFAS|SASSA|Home Affairs|government\.service-assistance|nsfas\.student-funding/.test(interpreterSource)) {
   fail("The shared AI interpreter must not contain destination-specific routing or rule-book instructions.");
 }
 if (!coreHandlerSource.includes("resolveDestination?.(proposal.destinationRef)") || !coreHandlerSource.includes("listDestinations?.()")) {
