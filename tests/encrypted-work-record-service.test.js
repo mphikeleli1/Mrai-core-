@@ -15,7 +15,7 @@ test("government evidence and outcome records are accepted only from the registe
 
 test("government portal handoff consent can access only its isolated portal-session record",async()=>{
  const h=setup(["government:portal:handoff"]);
- const consentAuthorization={scope:"government:portal:handoff",taskId:"task-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
+ const consentAuthorization={scope:"government:portal:handoff",taskId:"task-1",identityId:"identity-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
  const saved=await h.service.put({actorId:"citizen-1",eventId:"portal-e1",domain:"government",recordType:"government-portal-session",recordId:"task-1",record:{taskId:"task-1",handoffUrl:"https://live.browser.run/session",confirmed:true},consentAuthorization});
  assert.equal(saved.ok,true);
  assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-portal-session",recordId:"task-1",consentAuthorization})).ok,true);
@@ -27,7 +27,7 @@ test("government portal handoff consent can access only its isolated portal-sess
 
 test("ordinary government case-read permission cannot expose bearer portal links",async()=>{
  const h=setup(["government:case:read","government:portal:handoff"]);
- const consentAuthorization={scope:"government:portal:handoff",taskId:"task-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
+ const consentAuthorization={scope:"government:portal:handoff",taskId:"task-1",identityId:"identity-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
  await h.service.put({actorId:"citizen-1",eventId:"portal-e2",domain:"government",recordType:"government-portal-session",recordId:"task-1",record:{taskId:"task-1",handoffUrl:"https://live.browser.run/session",confirmed:true},consentAuthorization});
  assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-portal-session",recordId:"task-1"})).code,"CONSENT_REQUIRED");
  const listed=await h.service.list({actorId:"citizen-1",domain:"government"});assert.equal(listed.ok,true);assert.equal(listed.records.length,0);
