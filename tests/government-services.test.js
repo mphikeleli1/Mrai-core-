@@ -11,7 +11,7 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
  assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.equal(registry.resolvePortal("unknown"),null);
- const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"NOT_VERIFIED_IN_THIS_BUILD");assert.equal(sassaSource.lastCheckedAt,null);assert.equal(sassaSource.freshnessPolicy,"RECHECK_BEFORE_EACH_USE");
+ const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"VERIFIED");assert.equal(sassaSource.lastCheckedAt,"2026-12-25");assert.equal(sassaSource.freshnessPolicy,"RECHECK_BEFORE_EACH_USE");
  assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  assert.ok(catalogue.resolveDomainPack("south-african-government"));
@@ -52,4 +52,11 @@ test("does not open a portal when its official source has not been freshly verif
  const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){calls.push("launch");return browser;}},portalRegistry:createGovernmentPortalRegistry(),clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
  const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
  assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");assert.deepEqual(calls,[]);
+});
+
+test("rejects an official source whose verification is older than 24 hours",async()=>{
+ const base=createGovernmentPortalRegistry();const staleRegistry={resolvePortal:ref=>base.resolvePortal(ref),resolveSource:ref=>{const source=base.resolveSource(ref);return source?{...source,lastCheckedAt:"2026-12-23T00:00:00.000Z"}:null;}};
+ const page={async goto(){},url(){return"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(){return{devtoolsFrontendUrl:"https://live.browser.run/session"};}};}};const browser={async newPage(){return page;},async disconnect(){},async close(){}};
+ const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){return browser;}},portalRegistry:staleRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");
 });
