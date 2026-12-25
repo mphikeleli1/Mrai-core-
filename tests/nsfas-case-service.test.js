@@ -169,3 +169,16 @@ test("adding Vault evidence refreshes the existing appeal draft checklist and re
  const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  assert.equal(receipt.ok,true);
 });
+
+test("a student can record a myNSFAS receipt after submitting outside mrAI even when no file was stored in mrAI Vault",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ const draft=await h.service.saveAppealDraft({actorId:"student-1",eventId:"draft-event",taskId:"task-1",caseId:"case-1",draftId:"draft-external",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"My academic record is incorrect.",requestedOutcome:"Please reassess my funding.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ assert.equal(draft.status,"DRAFT_NEEDS_EVIDENCE");
+ const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"receipt-event",taskId:"task-1",caseId:"case-1",draftId:"draft-external",submissionId:"submission-external",submittedAt:now,channel:"myNSFAS",receiptReference:"NSFAS-RECEIPT-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(receipt.ok,true);
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ const saved=history.records.find(item=>item.recordType==="nsfas-submission");
+ assert.equal(saved.record.status,"STUDENT_REPORTED_RECEIPT_RECORDED");
+ assert.equal(saved.record.verificationStatus,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
+ assert.equal(saved.record.evidenceChecklistStatus,"NOT_COMPLETED_IN_MRAI");
+});
