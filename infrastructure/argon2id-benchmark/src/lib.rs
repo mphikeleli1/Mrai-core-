@@ -163,5 +163,7 @@ pub async fn main(mut req: Request, env: Env, _ctx: worker::Context) -> Result<R
         return Response::error("Benchmark operation failed", 500);
     }
     let output = response.text().await?;
-    Response::ok(output)?.with_status(200)
+    let parsed: serde_json::Value = serde_json::from_str(&output)
+        .map_err(|_| worker::Error::RustError("Invalid benchmark response".into()))?;
+    Response::from_json(&parsed)
 }
