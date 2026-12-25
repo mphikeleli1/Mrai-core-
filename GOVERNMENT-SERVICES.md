@@ -29,11 +29,11 @@ The Worker binding must be named MRAI_BROWSER. The project must include @cloudfl
 
 ## Source provenance and freshness
 
-Each source entry carries its authority, South African jurisdiction, official-source classification, verification status, last-checked timestamp and a maximum-age policy. The initial portal domains and service-directory links were checked against official government and agency websites on 25 December 2026, with their evidence URLs recorded. Browser handoff rejects missing, future-dated or older-than-24-hour verification metadata; it does not perform a live content recheck. This confirms the listed domains as official entry points; it does not verify individual service eligibility, current forms, application requirements or submission success.
+Each source entry carries its authority, South African jurisdiction, official-source classification, verification status, last-checked timestamp and a maximum-age policy. The initial portal domains and service-directory links were checked against official government and agency websites on 25 December 2026, with their evidence URLs recorded. The national e-Services portal is linked from the official government online-services directory, and the contact directory lists national, provincial and local government structures. Browser handoff rejects missing, future-dated or older-than-24-hour verification metadata; it does not perform a live content recheck. This confirms the listed domains as official entry points; it does not verify individual service eligibility, current forms, application requirements or submission success.
 
 ## Initial official portal catalogue
 
-- South African Government online services: https://www.gov.za/services/online-services
+- South African Government online services: https://www.gov.za/services/online-services\n- South African Government e-Services: https://www.eservices.gov.za/\n- South African Government Contact Directory: https://www.gov.za/about-government/contact-directory
 - SASSA Services Portal: https://services.sassa.gov.za/portal/r/sassa/sassa/home/
 - My Home Affairs Online: https://myhomeaffairsonline.dha.gov.za/
 - SARS: https://www.sars.gov.za/
