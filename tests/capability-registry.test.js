@@ -122,3 +122,16 @@ test("catalogue search retrieves the matching destination from an extensible reg
  assert.equal(registry.searchDestinations("my NSFAS funding appeal")[0].ref,"nsfas.student-funding");
  assert.equal(registry.searchDestinations("social grant application")[0].ref,"sassa.social-assistance");
 });
+
+
+test("official portal discovery is provided by the shared registry, not a government-only Worker registry",()=>{
+ const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[GOVERNMENT_SERVICE_CAPABILITY],
+  domainPacks:[SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK]
+ });
+ const portal=registry.resolvePortal("sassa.services");
+ assert.equal(portal.authority,"South African Social Security Agency");
+ assert.equal(portal.readiness,"PREPARATION_ONLY");
+ assert.equal(registry.resolveSource(portal.sourceRef).sourceType,"OFFICIAL_GOVERNMENT");
+ assert.ok(registry.listPortals().some(item=>item.ref==="dha.online"));
+});
