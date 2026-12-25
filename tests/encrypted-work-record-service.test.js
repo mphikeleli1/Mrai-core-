@@ -32,3 +32,11 @@ test("ordinary government case-read permission cannot expose bearer portal links
  assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-portal-session",recordId:"task-1"})).code,"CONSENT_REQUIRED");
  const listed=await h.service.list({actorId:"citizen-1",domain:"government"});assert.equal(listed.ok,true);assert.equal(listed.records.length,0);
 });
+
+test("user-reported government status and receipt records require the narrow report scope",async()=>{
+ const h=setup(["government:case:report"]);const consentAuthorization={scope:"government:case:report",taskId:"task-1",consentId:"consent-1",purposeHash:"sha256:"+"a".repeat(64)};
+ const saved=await h.service.put({actorId:"citizen-1",eventId:"report-e1",domain:"government",recordType:"government-case-status",recordId:"report-e1",record:{reportedStatus:"PENDING",source:"USER_REPORTED",verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",confirmed:true},consentAuthorization});assert.equal(saved.ok,true);
+ assert.equal((await h.service.get({actorId:"citizen-1",domain:"government",recordType:"government-case-status",recordId:"report-e1",consentAuthorization})).ok,true);
+ assert.equal((await h.service.put({actorId:"citizen-1",eventId:"report-e2",domain:"government",recordType:"government-application",recordId:"case-1",record:{confirmed:true},consentAuthorization})).code,"EXACT_CONSENT_REQUIRED");
+ assert.equal((await h.service.list({actorId:"citizen-1",domain:"government",consentAuthorization})).code,"CONSENT_REQUIRED");
+});
