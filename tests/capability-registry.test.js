@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createCapabilityRegistry} from "../src/core/capability-registry.js";
 import {createDefaultCapabilityCatalogue} from "../src/core/default-capability-catalogue.js";
+import {PROFESSIONAL_WORK_CAPABILITIES,PROFESSIONAL_WORK_DOMAIN_PACK} from "../src/core/professional-work-os.js";
+import {TRADES_OS_CAPABILITIES,TRADES_OS_DOMAIN_PACK} from "../src/core/trades-os.js";
+import {NSFAS_CAPABILITY,NSFAS_DOMAIN_PACK} from "../src/core/nsfas-student-support.js";
+import {GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "../src/core/government-services.js";
 
 const sharedCapabilities=[
  {ref:"shared.discover",operation:"discover",inputSchema:{type:"object",properties:{query:{type:"string"}}},riskClasses:["LOW"],actions:["search"]},
@@ -95,4 +99,16 @@ test("a new rule book and unlimited destinations plug into the default Core cata
  assert.equal(catalogue.resolveDestination("future.business-licences").domainRef,"future-city-services");
  assert.equal(catalogue.resolveDestination("future.waste-permits").readiness,"PREPARATION_ONLY");
  assert.deepEqual(catalogue.resolveDomainPack("future-city-services").interpretationInstructions,futurePack.interpretationInstructions);
+});
+
+test("existing Professional Work, Trades, NSFAS and government destinations all use the same registry",()=>{
+ const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY],
+  domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK]
+ });
+ for(const ref of ["professional.workspace","trades.business-workspace","nsfas.student-funding","sassa.social-assistance","dha.identity-and-civil-registration","sars.tax-services"]){
+  const destination=registry.resolveDestination(ref);
+  assert.ok(destination,ref+" must be registered in the shared Core destination registry");
+  assert.ok(registry.resolveCapability(destination.capabilityRef),ref+" must resolve to a shared capability");
+ }
 });
