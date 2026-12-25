@@ -375,7 +375,10 @@ export function createCore({
               proposal = {...proposal,clarificationRequired:true,confidence:0,clarificationQuestion:"Which service or organisation do you mean?"};
             } else if (selectedDestination) {
               proposal = {...proposal,domainRef:selectedDestination.capabilityRef,destinationRef:selectedDestination.ref};
-            } else if (proposal.domainRef && !(typeof requestIntakeCoordinator.isRegisteredDomainRef === "function" && requestIntakeCoordinator.isRegisteredDomainRef(proposal.domainRef))) {
+            } else {
+              // AI cannot choose a capability directly. Only an exact registered
+              // destination may select its capability; follow-ups recover the
+              // already validated mapping from the encrypted task context.
               proposal = {...proposal,domainRef:null};
             }
             const profileDraft = proposal.professionalProfile == null
