@@ -12,8 +12,18 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
  if(!artifactSealer||typeof artifactSealer.seal!=="function"||typeof artifactSealer.open!=="function")throw new TypeError("Artifact sealer is required");
  const scope=(domain,mode)=>domain==="professional-work"?(mode==="read"?"professional-work:read":"professional-work:write"):domain==="trades"?(mode==="read"?"trades:read":"trades:write"):domain==="government"?(mode==="read"?"government:case:read":"government:case:write"):(mode==="read"?"nsfas:case:read":"nsfas:case:write");
  async function allowed(actorId,domain,mode){return consentRepository.hasActiveGrant({actorId,scope:scope(domain,mode),now:clock()});}
- async function allowedRead(actorId,domain,recordType=null,consentAuthorization=null){if(domain!=="nsfas"&&domain!=="government")return allowed(actorId,domain,"read");const readScope=scope(domain,"read"),writeScope=scope(domain,"write"),handoffScope="government:portal:handoff";if(await consentRepository.hasActiveGrant({actorId,scope:readScope,now:clock()}))return true;if(domain==="nsfas"&&await consentRepository.hasActiveGrant({actorId,scope:"nsfas:appeal:prepare",now:clock()}))return true;const handoffRead=domain==="government"&&recordType==="government-portal-session"&&consentAuthorization?.scope===handoffScope;const authorizedScope=handoffRead?handoffScope:writeScope;if(consentAuthorization?.scope!==authorizedScope||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:authorizedScope,purposeHash:consentAuthorization.purposeHash,now:clock()});}
- return Object.freeze({
+ async function allowedRead(actorId,domain,recordType=null,consentAuthorization=null){
+  if(domain==="government"&&recordType==="government-portal-session"){
+   if(consentAuthorization?.scope!=="government:portal:handoff"||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;
+   return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:"government:portal:handoff",purposeHash:consentAuthorization.purposeHash,now:clock()});
+  }
+  if(domain!=="nsfas"&&domain!=="government")return allowed(actorId,domain,"read");
+  const readScope=scope(domain,"read"),writeScope=scope(domain,"write");
+  if(await consentRepository.hasActiveGrant({actorId,scope:readScope,now:clock()}))return true;
+  if(domain==="nsfas"&&await consentRepository.hasActiveGrant({actorId,scope:"nsfas:appeal:prepare",now:clock()}))return true;
+  if(consentAuthorization?.scope!==writeScope||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;
+  return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:writeScope,purposeHash:consentAuthorization.purposeHash,now:clock()});
+ } return Object.freeze({
   async get({actorId,domain,recordType,recordId,consentAuthorization=null}){
    if(!valid(actorId)||!TYPES[domain]?.has(recordType)||!valid(recordId))return{ok:false,code:"WORK_RECORD_REFERENCE_INVALID"};
    if(!await allowedRead(actorId,domain,recordType,consentAuthorization))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
@@ -27,7 +37,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    if(!await allowedRead(actorId,domain,null,consentAuthorization))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"read")};
    const rows=await repository.list({ownerActorId:actorId,domain});
    const records=[];
-   for(const row of rows){const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
+   for(const row of rows){if(domain==="government"&&row.recordType==="government-portal-session")continue;const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+row.recordType+":"+row.recordId});records.push({recordType:row.recordType,recordId:row.recordId,version:row.version,updatedAt:row.updatedAt,record});}
    return{ok:true,records};
   },
   async put({actorId,eventId,domain,recordType,recordId,expectedVersion=0,record,consentAuthorization=null}){
