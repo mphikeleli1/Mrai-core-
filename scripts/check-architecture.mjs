@@ -121,6 +121,15 @@ if (!ruleBookLoaderSource.includes("store.list") || !ruleBookLoaderSource.includ
 if (!catalogueSource.includes("...domainPacks") || !catalogueSource.includes("...capabilities")) {
   fail("The Core catalogue must accept new rule books and capabilities without engine-specific imports.");
 }
+if (/(?:professional-work-os|trades-os|nsfas-student-support|government-services)\.js/.test(catalogueSource)) {
+  fail("The generic Core catalogue must not import or enumerate destination rule books; composition supplies built-in packs and Worker supplies new packs as data.");
+}
+if (!registrySource.includes("!nonEmpty(destination.capabilityRef)") || !registrySource.includes("READINESS.has(destination.readiness)")) {
+  fail("Every destination must map to a registered shared capability and an allowed readiness state.");
+}
+if (/const domainRef=typeof value\.domainRef/.test(interpreterSource) || /domainRef:\s*typeof value\.domainRef/.test(interpreterSource)) {
+  fail("AI must return destination references only; Core derives capability references from the registry.");
+}
 const interpreterCalls = [];
 for (const [file, text] of source) {
   for (const match of text.matchAll(/\binterpreter\s*\.\s*interpret\s*\(/g)) interpreterCalls.push(normalized(file));
