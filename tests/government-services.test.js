@@ -11,6 +11,8 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
  assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.equal(registry.resolvePortal("unknown"),null);
+ const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"NOT_VERIFIED_IN_THIS_BUILD");assert.equal(sassaSource.lastCheckedAt,null);assert.equal(sassaSource.freshnessPolicy,"RECHECK_BEFORE_EACH_USE");
+ assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  assert.ok(catalogue.resolveDomainPack("south-african-government"));
  assert.ok(catalogue.resolveCapability("government.service-assistance"));
