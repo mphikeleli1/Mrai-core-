@@ -7,7 +7,7 @@ import {createDefaultCapabilityCatalogue} from "../src/core/default-capability-c
 test("government services are a declarative destination on shared Core capabilities",()=>{
  const registry=createGovernmentPortalRegistry();
  assert.equal(GOVERNMENT_SERVICE_CAPABILITY.ref,"government.service-assistance");
- assert.ok(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.capabilityRefs.includes("nsfas.student-funding-support"));
+ assert.deepEqual(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.capabilityRefs,["government.service-assistance"]);
  assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
  assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.equal(registry.resolvePortal("government.eservices").url,"https://www.eservices.gov.za/");
@@ -26,6 +26,9 @@ test("government services are a declarative destination on shared Core capabilit
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
  assert.ok(catalogue.resolveDomainPack("south-african-government"));
  assert.ok(catalogue.resolveCapability("government.service-assistance"));
+ assert.equal(catalogue.resolveDestination("sassa.social-assistance").capabilityRef,"government.service-assistance");
+ assert.equal(catalogue.resolveDestination("nsfas.student-funding").capabilityRef,"government.service-assistance");
+ assert.equal(catalogue.resolveCapability("nsfas.student-funding-support").ref,"nsfas.student-funding-support");
 });
 function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed",sourceAvailable=true}={}){
  const calls=[];
