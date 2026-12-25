@@ -27,8 +27,8 @@ function harness(){
 test("new requests use the one shared non-executing intake capability",async()=>{
  const{coordinator,tasks,transitions}=harness();
  const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-1",outcome:"proposal_ready",requestDisposition:"new"});
- assert.equal(result.outcome,"recorded");assert.equal(result.taskStatus,"UNDERSTANDING");assert.ok(result.threadId);
- assert.equal(tasks.get("event-1").capabilityRef,CORE_INTAKE_CAPABILITY_REF);assert.deepEqual(transitions,["UNDERSTANDING"]);
+ assert.equal(result.outcome,"recorded");assert.equal(result.taskStatus,"PREPARING");assert.ok(result.threadId);
+ assert.equal(tasks.get("event-1").capabilityRef,CORE_INTAKE_CAPABILITY_REF);assert.deepEqual(transitions,["UNDERSTANDING","PREPARING"]);
 });
 
 test("unclear requests enter NEEDS_INPUT without authorising execution",async()=>{
@@ -45,9 +45,9 @@ test("encrypted goal context lets a clear follow-up resume the exact task",async
  const candidates=await coordinator.contextFor("actor-1");
  assert.equal(candidates[0].goalSummary,"Prepare my drone pilot job application");
  const follow=await coordinator.coordinate({actorId:"actor-1",eventId:"event-4",outcome:"proposal_ready",requestDisposition:"continue",taskId:first.taskId});
- assert.equal(follow.taskId,first.taskId);assert.equal(follow.threadId,first.threadId);assert.equal(follow.taskStatus,"UNDERSTANDING");
+ assert.equal(follow.taskId,first.taskId);assert.equal(follow.threadId,first.threadId);assert.equal(follow.taskStatus,"PREPARING");
  assert.equal(tasks.size,1);assert.ok(contexts.has(first.taskId));
- assert.deepEqual(transitions,["UNDERSTANDING","NEEDS_INPUT","UNDERSTANDING"]);
+ assert.deepEqual(transitions,["UNDERSTANDING","NEEDS_INPUT","UNDERSTANDING","PREPARING"]);
 });
 
 test("pause and resume preserve the same request task and prior state",async()=>{
@@ -57,7 +57,7 @@ test("pause and resume preserve the same request task and prior state",async()=>
  const paused=await coordinator.coordinate({actorId:"actor-1",eventId:"event-pause-2",outcome:"proposal_ready",requestDisposition:"pause",taskId:first.taskId});
  assert.equal(paused.taskStatus,"PAUSED");assert.equal(tasks.get("event-pause").pausedFromStatus,"NEEDS_INPUT");
  const resumed=await coordinator.coordinate({actorId:"actor-1",eventId:"event-pause-3",outcome:"proposal_ready",requestDisposition:"resume",taskId:first.taskId});
- assert.equal(resumed.taskId,first.taskId);assert.equal(resumed.threadId,first.threadId);assert.equal(resumed.taskStatus,"NEEDS_INPUT");
+ assert.equal(resumed.taskId,first.taskId);assert.equal(resumed.threadId,first.threadId);assert.equal(resumed.taskStatus,"PREPARING");
  assert.equal(tasks.size,1);assert.ok(contexts.has(first.taskId));
 });
 test("a new request can pause the exact current task without mixing its context",async()=>{
@@ -67,7 +67,7 @@ test("a new request can pause the exact current task without mixing its context"
  const food=await coordinator.coordinate({actorId:"actor-1",eventId:"event-food",outcome:"proposal_ready",requestDisposition:"new",pauseTaskId:cv.taskId});
  assert.notEqual(food.taskId,cv.taskId);assert.equal(tasks.size,2);
  assert.equal(tasks.get("event-cv").status,"PAUSED");
- assert.equal(tasks.get("event-food").status,"UNDERSTANDING");
+ assert.equal(tasks.get("event-food").status,"PREPARING");
  const cvContext=await coordinator.contextFor("actor-1");
  const pausedCv=cvContext.find(t=>t.taskId===cv.taskId);
  assert.equal(pausedCv.goalSummary,"Prepare my CV");
@@ -97,7 +97,7 @@ test("reprocessing the same inbound event reuses its task",async()=>{
  const{coordinator,tasks,transitions}=harness();
  await coordinator.coordinate({actorId:"actor-1",eventId:"event-7",outcome:"proposal_ready",requestDisposition:"new"});
  const result=await coordinator.coordinate({actorId:"actor-1",eventId:"event-7",outcome:"proposal_ready",requestDisposition:"new"});
- assert.equal(result.taskId,"task-event-7");assert.equal(tasks.size,1);assert.deepEqual(transitions,["UNDERSTANDING"]);
+ assert.equal(result.taskId,"task-event-7");assert.equal(tasks.size,1);assert.deepEqual(transitions,["UNDERSTANDING","PREPARING"]);
 });
 
 test("NSFAS domain and previously collected facts survive later follow-up turns",async()=>{
