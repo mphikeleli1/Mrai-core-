@@ -103,7 +103,7 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
- const governmentPortalHandoffService=browserRunAdapter?createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,clock}):null;
+ const governmentPortalHandoffService=browserRunAdapter?createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,consentService,clock}):null;
  // NSFAS uploads use exact task-bound appeal consent and per-file confirmation.
  // The Vault service permits this one upload scope without a PIN session; reads
  // and deletes remain behind normal Vault authentication.
