@@ -64,6 +64,8 @@ test("recognizes government services as a registered destination hint",async()=>
  assert.equal(result.domainRef,"government.service-assistance");
  assert.deepEqual(result.entities,[{type:"government_operation",value:"open-official-portal"},{type:"government_portal_ref",value:"sassa.services"}]);
  assert.match(calls[0].input.messages[0].content,/government_portal_returned=yes/);
+ assert.match(calls[0].input.messages[0].content,/government\.eservices/);
+ assert.match(calls[0].input.messages[0].content,/government\.contact-directory/);
 });
 test("normalizes an untrusted destination hint for later Core registry validation",async()=>{
  const {interpreter}=harness(JSON.stringify({summary:"Unknown destination",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"new",taskId:null,domainRef:"not.registered"}));
