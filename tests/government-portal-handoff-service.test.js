@@ -77,3 +77,18 @@ test("task version change during existing-record lookup prevents handoff reuse",
  assert.equal(result.code,"GOVERNMENT_TASK_CHANGED_BEFORE_HANDOFF_REUSE");
  assert.equal(h.calls.some(x=>x[0]==="open"||x[0]==="put"),false);
 });
+
+test("revoked consent while loading a portal return record prevents recording the return",async()=>{
+ const existing={ok:true,version:4,record:{taskId:"task-1",taskVersion:3,identityId:"identity-1",browserHandoff:{portalRef:"sassa.services",handoffUrl:"https://live.browser.run/session-secret",submissionPerformed:false,credentialsCollected:false}}};
+ const h=setup({existing,onGet:({setGrantIdentityId})=>setGrantIdentityId("identity-other")});
+ const result=await h.service.recordReturn({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:3,eventId:"event-return-revoked-race",portalRef:"sassa.services",consentAuthorization});
+ assert.equal(result.code,"GOVERNMENT_RETURN_CONSENT_REVOKED_DURING_RETURN");
+ assert.equal(h.calls.some(x=>x[0]==="put"),false);
+});
+test("task version change while loading a portal return record prevents recording the return",async()=>{
+ const existing={ok:true,version:4,record:{taskId:"task-1",taskVersion:3,identityId:"identity-1",browserHandoff:{portalRef:"sassa.services",handoffUrl:"https://live.browser.run/session-secret",submissionPerformed:false,credentialsCollected:false}}};
+ const h=setup({existing,onGet:({task})=>{task.version=4;}});
+ const result=await h.service.recordReturn({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:3,eventId:"event-return-task-race",portalRef:"sassa.services",consentAuthorization});
+ assert.equal(result.code,"GOVERNMENT_TASK_CHANGED_DURING_RETURN");
+ assert.equal(h.calls.some(x=>x[0]==="put"),false);
+});
