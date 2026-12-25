@@ -15,7 +15,9 @@ export function createCloudflareBrowserRunAdapter({browserBinding,puppeteer,port
    const source=typeof portalRegistry.resolveSource==="function"?portalRegistry.resolveSource(portal.sourceRef):null;
    const sourceCheckedAt=Date.parse(source?.lastCheckedAt??"");
    const nowForSource=Date.parse(clock.now());
-   if(!source||source.sourceType!=="OFFICIAL_GOVERNMENT"||source.jurisdiction!=="ZA"||source.verificationStatus!=="VERIFIED"||!Number.isFinite(sourceCheckedAt)||!Number.isFinite(nowForSource)||sourceCheckedAt>nowForSource||nowForSource-sourceCheckedAt>24*60*60*1000)return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});
+   let sourceUrl,evidenceUrl;
+   try{sourceUrl=new URL(source?.url);evidenceUrl=new URL(source?.verificationEvidenceUrl);}catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});}
+   if(!source||source.sourceType!=="OFFICIAL_GOVERNMENT"||source.jurisdiction!=="ZA"||source.verificationStatus!=="VERIFIED"||sourceUrl.protocol!=="https:"||evidenceUrl.protocol!=="https:"||!portal.allowedDomains.includes(sourceUrl.hostname)||!Number.isFinite(sourceCheckedAt)||!Number.isFinite(nowForSource)||sourceCheckedAt>nowForSource||nowForSource-sourceCheckedAt>24*60*60*1000)return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});
    let url;try{url=new URL(portal.url);}catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_PORTAL_URL_INVALID"});}
    if(url.protocol!=="https:"||!hostAllowed(url.hostname,portal.allowedDomains))return Object.freeze({outcome:"rejected",code:"OFFICIAL_PORTAL_HOST_NOT_ALLOWED"});
    let browser=null,handedOff=false;
