@@ -11,10 +11,13 @@ export function createD1NsfasMediaConfirmationRepository(db){
    return{outcome:"rejected",code:"MEDIA_CONFIRMATION_ALREADY_EXISTS"};
   },
   async consume(v){
-   if(!v||![v.actorId,v.identityId,v.taskId,v.selectionHash,v.eventId,v.decidedAt].every(value=>valid(value))||!["CONFIRMED","DECLINED"].includes(v.decision))return{outcome:"rejected",code:"INVALID_MEDIA_CONFIRMATION_DECISION"};
-   const row=await db.prepare("UPDATE nsfas_media_confirmations SET status=?,decision_event_id=?,decided_at=? WHERE actor_id=? AND identity_id=? AND task_id=? AND selection_hash=? AND status='PENDING' AND expires_at>? RETURNING confirmation_id,provider_event_id,metadata_ciphertext,metadata_hash").bind(v.decision,v.eventId,v.decidedAt,v.actorId,v.identityId,v.taskId,v.selectionHash,v.decidedAt).first();
+   if(!v||![v.actorId,v.identityId,v.selectionHash,v.eventId,v.decidedAt].every(value=>valid(value))||!["CONFIRMED","DECLINED"].includes(v.decision))return{outcome:"rejected",code:"INVALID_MEDIA_CONFIRMATION_DECISION"};
+   const existing=await db.prepare("SELECT confirmation_id,task_id,provider_event_id,metadata_ciphertext,metadata_hash,status,decision_event_id FROM nsfas_media_confirmations WHERE actor_id=? AND identity_id=? AND selection_hash=? LIMIT 1").bind(v.actorId,v.identityId,v.selectionHash).first();
+   if(existing&&existing.status===v.decision&&existing.decision_event_id===v.eventId)return{outcome:"consumed",confirmationId:existing.confirmation_id,taskId:existing.task_id,providerEventId:existing.provider_event_id,metadataCiphertext:existing.metadata_ciphertext,metadataHash:existing.metadata_hash,replayed:true};
+   if(existing)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_NOT_ACTIVE"};
+   const row=await db.prepare("UPDATE nsfas_media_confirmations SET status=?,decision_event_id=?,decided_at=? WHERE actor_id=? AND identity_id=? AND selection_hash=? AND status='PENDING' AND expires_at>? RETURNING confirmation_id,task_id,provider_event_id,metadata_ciphertext,metadata_hash").bind(v.decision,v.eventId,v.decidedAt,v.actorId,v.identityId,v.selectionHash,v.decidedAt).first();
    if(!row)return{outcome:"rejected",code:"MEDIA_CONFIRMATION_NOT_ACTIVE"};
-   return{outcome:"consumed",confirmationId:row.confirmation_id,providerEventId:row.provider_event_id,metadataCiphertext:row.metadata_ciphertext,metadataHash:row.metadata_hash};
+   return{outcome:"consumed",confirmationId:row.confirmation_id,taskId:row.task_id,providerEventId:row.provider_event_id,metadataCiphertext:row.metadata_ciphertext,metadataHash:row.metadata_hash};
   }
  });
 }
