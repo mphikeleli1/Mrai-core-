@@ -484,8 +484,10 @@ export function createCore({
                   const trackingRequested = entityValue("nsfas_tracking_request")?.trim().toUpperCase() === "YES";
                   const evidenceSource = entityValue("nsfas_evidence_source")?.trim().toUpperCase();
                   const externalEvidenceType = entityValue("nsfas_evidence_type")?.trim();
-                  const externalEvidenceDescription = entityValue("nsfas_evidence_description")?.trim();
-                  if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceType && externalEvidenceDescription && typeof nsfasCaseService?.recordStudentReportedEvidence === "function") {
+                  const externalEvidenceDescription = entityValue("nsfas_evidence_description")?.trim() || (externalEvidenceType ? "Student reports uploading this document directly to myNSFAS." : null);
+                  if (existingDraft && evidenceSource === "MYNSFAS" && !externalEvidenceType) {
+                    directReplies = ["Which supporting document did you upload directly on myNSFAS? Tell me its name so I can update the correct item in your checklist."];
+                  } else if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceType && typeof nsfasCaseService?.recordStudentReportedEvidence === "function") {
                     const recorded = await nsfasCaseService.recordStudentReportedEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,evidenceId:"nsfas-evidence-external:"+eventId,evidenceType:externalEvidenceType,description:externalEvidenceDescription,source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
                     if (recorded?.ok) {
                       const refreshed = await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:existingDraft.recordId,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
