@@ -49,7 +49,8 @@ test("requires a real Browser Run binding and Puppeteer launcher",()=>assert.thr
 test("does not open a portal when its official source has not been freshly verified",async()=>{
  const calls=[];const page={async goto(){calls.push("goto");},url(){return"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(){return{devtoolsFrontendUrl:"https://live.browser.run/session"};}};}};
  const browser={async newPage(){return page;},async disconnect(){},async close(){}};
- const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){calls.push("launch");return browser;}},portalRegistry:createGovernmentPortalRegistry(),clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
+ const base=createGovernmentPortalRegistry();const unverifiedRegistry={resolvePortal:ref=>base.resolvePortal(ref),resolveSource:ref=>{const source=base.resolveSource(ref);return source?{...source,verificationStatus:"NOT_VERIFIED_IN_THIS_BUILD"}:null;}};
+ const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){calls.push("launch");return browser;}},portalRegistry:unverifiedRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
  const result=await adapter.openOfficialPortal({actorId:"person-1",taskId:"task-1",portalRef:"sassa.services"});
  assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");assert.deepEqual(calls,[]);
 });
