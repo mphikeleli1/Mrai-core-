@@ -1,4 +1,5 @@
 import {validateProfessionalProfileProposal} from "./professional-work-os.js";
+import {createGovernmentPortalRegistry} from "./government-services.js";
 const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
 const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback", "media_document"]);
 const NSFAS_SCOPE = "nsfas:case:write";
@@ -9,6 +10,7 @@ const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b
 const GOVERNMENT_HANDOFF_SCOPE = "government:portal:handoff";
 const GOVERNMENT_HANDOFF_PURPOSE_HASH = "sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0";
 const GOVERNMENT_CASE_REPORT_SCOPE = "government:case:report";
+const governmentServiceRegistry = createGovernmentPortalRegistry();
 async function governmentReportPurposeHash({taskId,taskVersion,identityId,entities}) {
   if (!validText(taskId) || !Number.isSafeInteger(taskVersion) || !validText(identityId) || !Array.isArray(entities) || !globalThis.crypto?.subtle) return null;
   const values = new Map(entities.filter(item => isRecord(item) && typeof item.type === "string" && typeof item.value === "string").map(item => [item.type,item.value.trim()]));
@@ -481,7 +483,10 @@ export function createCore({
                 }] : ["I couldn't request permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
               }
             } else if (result.outcome === "proposal_ready") {
-              directReplies = ["I understand that you need help with a government service. Which official service or website should we continue with? Nothing has been opened or submitted."];
+              const service = governmentServiceRegistry.resolveService(entityValue("government_service_ref"));
+              directReplies = service
+                ? [`This service is handled by ${service.authority}. I can help you prepare it and guide you to the official route. Nothing has been opened or submitted.`]
+                : ["I understand that you need help with a government service. Which official service or website should we continue with? Nothing has been opened or submitted."];
             }
           }
           if (proposal?.domainRef === "nsfas.student-funding-support") {
