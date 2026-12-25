@@ -669,10 +669,11 @@ test("incoming NSFAS document is matched to one existing appeal and held for exa
 test("exact NSFAS file confirmation is identity-bound before media intake downloads",async()=>{
  const task={taskId:"task-nsfas-2",threadId:"thread-nsfas-2",ownerActorId:"actor-1",status:"NEEDS_INPUT",domainRef:"nsfas.student-funding-support",entities:[]};
  let decisionInput,ingestInput;
- const metadata={downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf",nsfasEvidence:{caseId:"nsfas:"+task.taskId,evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"an official academic record",evidenceEventId:"green-document-1"}};
+ const metadata={downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf",nsfasEvidence:{caseId:"nsfas:"+task.taskId,evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"an official academic record",appealGround:"INCORRECT_ACADEMIC_RESULTS",evidenceEventId:"green-document-1"}};
  const nsfasMediaConfirmationService={async decide(input){decisionInput=input;return{outcome:"confirmed",taskId:task.taskId,providerEventId:"green-document-1",consentId:"consent:storage-1",consentScope:"nsfas:appeal:prepare",consentPurposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5",metadata};}};
  const mediaIntakeService={async ingest(input){ingestInput=input;return{ok:true};}};
- const {core,calls}=harness({requestContext:[task],nsfasMediaConfirmationService,mediaIntakeService});
+ const nsfasCaseService={async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record"]};}};
+ const {core,calls}=harness({requestContext:[task],nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService});
  const hash="sha256:"+"b".repeat(64);
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"media:confirm:"+"c".repeat(64),stanzaId:"media-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"nsfas_document_saved");
