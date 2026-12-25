@@ -91,19 +91,19 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     if(capMap.has(cap.ref))throw new TypeError("Duplicate capability reference: "+cap.ref);
     capMap.set(cap.ref,deepFreeze(cap));
   }
-  const refs=new Set(capMap.keys()),packMap=new Map(),destinationMap=new Map();
+  const refs=new Set(capMap.keys()),packMap=new Map(),destinationMap=new Map(),portalMap=new Map(),sourceMap=new Map();
   for(const raw of domainPacks){
     const pack=clonePlain(raw);
     validatePack(pack,refs);
     if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
-    for(const destination of pack.destinations??[]){
+    for(const source of pack.authoritativeSources){\n      if(sourceMap.has(source.id))throw new TypeError("Duplicate authoritative source reference: "+source.id);\n      sourceMap.set(source.id,deepFreeze(source));\n    }\n    for(const portal of pack.portals??[]){\n      if(!record(portal)||!nonEmpty(portal.ref)||!nonEmpty(portal.authority)||typeof portal.url!=="string"||!portal.url.startsWith("https://")||!Array.isArray(portal.allowedDomains)||portal.allowedDomains.length===0||portal.allowedDomains.some(host=>!nonEmpty(host))||!Array.isArray(portal.supportedOperations)||portal.supportedOperations.length===0||portal.supportedOperations.some(op=>!nonEmpty(op))||!READINESS.has(portal.readiness)||!sourceMap.has(portal.sourceRef))throw new TypeError("Official portal metadata is invalid or references an unknown source");\n      if(portalMap.has(portal.ref))throw new TypeError("Duplicate official portal reference: "+portal.ref);\n      portalMap.set(portal.ref,deepFreeze(portal));\n    }\n    for(const destination of pack.destinations??[]){
       if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
       destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));
     }
     packMap.set(pack.id,deepFreeze(pack));
   }
   return Object.freeze({
-    resolveCapability(ref){return capMap.get(ref)??null;},
+    resolveCapability(ref){return capMap.get(ref)??null;},\n    resolvePortal(ref){return portalMap.get(ref)??null;},\n    listPortals(){return Object.freeze([...portalMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},\n    resolveSource(ref){return sourceMap.get(ref)??null;},
     resolveDomainPack(id){return packMap.get(id)??null;},
     listDomainPacks(){return Object.freeze([...packMap.values()].sort((a,b)=>a.id.localeCompare(b.id)));},
     resolveDestination(ref){return destinationMap.get(ref)??null;},
