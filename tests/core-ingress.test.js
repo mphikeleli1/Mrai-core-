@@ -894,7 +894,7 @@ test("government outcome reports require separate exact permission before saving
   governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved"};}}
  });
  const result=await core.handle({...base,eventId:"evt-gov-report",providerEventId:"provider-gov-report",eventType:"text",content:"I submitted my SASSA application. Receipt SASSA-123."});
- assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:write");assert.equal(recordCalls.length,0);
+ assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:report");assert.equal(recordCalls.length,0);
  assert.ok(calls.sealed.some(value=>Array.isArray(value?.buttons)&&value.buttons.some(button=>button.buttonId==="consent:grant:consent-request-1")));
 });
 
