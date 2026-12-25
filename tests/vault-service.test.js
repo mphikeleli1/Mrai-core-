@@ -29,7 +29,7 @@ test("Vault encrypts document bytes and metadata, then verifies owner and integr
  const result=await h.service.download({actorId:"student-1",itemRef:saved.itemRef,vaultAccessGrant,consentAuthorization:read});
  assert.equal(result.ok,true);assert.deepEqual(result.bytes,pdf);assert.equal(result.metadata.fileName,"proof.pdf");
 });
-test("Vault upload retries return the same item and reject event reuse with different content",async()=>{
+test("NSFAS uploads require exact task consent even though they do not require a PIN",async()=>{\n const h=setup();\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-consent",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");\n const wrongTask=authorization("nsfas:appeal:prepare",{taskId:"another-task"});\n assert.equal((await h.service.upload({actorId:"student-1",eventId:"wrong-task",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:wrongTask})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");\n});\ntest("Vault upload retries return the same item and reject event reuse with different content",async()=>{
  const h=setup();
  const first=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write});
  const retry=await h.service.upload({actorId:"student-1",eventId:"same-event",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write});
@@ -76,16 +76,18 @@ test("Vault blocks uploads when malware scanning is missing, infected or unavail
  assert.equal(h.rows.size,0);assert.equal(h.objects.size,0);
 });
 
-test("Vault operations fail closed without an authenticated Vault session",async()=>{
- const h=setup();
- assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-session",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant:""})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
- const saved=await h.service.upload({actorId:"student-1",eventId:"auth-test",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write});
+test("non-NSFAS Vault uploads still require an authenticated session",async()=>{
+ const h=setup(),generalWrite=authorization("vault:write");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-session",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:generalWrite})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
+ const saved=await h.service.upload({actorId:"student-1",eventId:"auth-test",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:generalWrite});
  assert.equal(saved.ok,true);
  assert.equal((await h.service.download({actorId:"student-1",itemRef:saved.itemRef,vaultAccessGrant:"revoked-or-invalid",consentAuthorization:read})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
  assert.equal((await h.service.delete({actorId:"student-1",itemRef:saved.itemRef,eventId:"delete-no-session",vaultAccessGrant:"",consentAuthorization:remove})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
 });
-test("Vault blocks readiness when no session verifier is configured",async()=>{
+test("NSFAS uploads can use exact task consent without a Vault session verifier",async()=>{
  const h=setup(),unconfigured=createVaultService({...h.dependencies,vaultAccessVerifier:null});
  assert.equal(unconfigured.readiness,"BLOCKED_VAULT_ACCESS_VERIFIER_NOT_CONFIGURED");
- assert.equal((await unconfigured.upload({actorId:"student-1",eventId:"no-verifier",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:write})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
+ const saved=await unconfigured.upload({actorId:"student-1",eventId:"no-verifier",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
+ assert.equal(saved.ok,true);
+ assert.equal((await unconfigured.download({actorId:"student-1",itemRef:saved.itemRef,consentAuthorization:read})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
 });
