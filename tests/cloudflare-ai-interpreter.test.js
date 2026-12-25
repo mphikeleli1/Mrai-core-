@@ -56,3 +56,17 @@ test("preserves the student's own NSFAS appeal statement and requested outcome a
  assert.deepEqual(result.entities,[{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}]);
  assert.match(calls[0].input.messages[0].content,/nsfas_student_statement and nsfas_requested_outcome/);
 });
+
+test("recognizes government services as a registered destination hint",async()=>{
+ const response=JSON.stringify({summary:"Help with a SASSA grant",confidence:0.9,clarificationRequired:false,entities:[{type:"government_operation",value:"open-official-portal"},{type:"government_portal_ref",value:"sassa.services"}],requestDisposition:"new",taskId:null,domainRef:"government.service-assistance"});
+ const {interpreter,calls}=harness(response);
+ const result=await interpreter.interpret({content:"Help me with my SASSA grant",modality:"text",channel:"whatsapp"});
+ assert.equal(result.domainRef,"government.service-assistance");
+ assert.deepEqual(result.entities,[{type:"government_operation",value:"open-official-portal"},{type:"government_portal_ref",value:"sassa.services"}]);
+ assert.match(calls[0].input.messages[0].content,/government_portal_returned=yes/);
+});
+test("normalizes an untrusted destination hint for later Core registry validation",async()=>{
+ const {interpreter}=harness(JSON.stringify({summary:"Unknown destination",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"new",taskId:null,domainRef:"not.registered"}));
+ const result=await interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"});
+ assert.equal(result.domainRef,"not.registered");
+});
