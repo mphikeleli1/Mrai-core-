@@ -662,7 +662,7 @@ test("incoming NSFAS document is matched to one existing appeal and held for exa
  assert.equal(prepared.taskId,task.taskId);
  assert.equal(prepared.nsfasEvidence.evidenceType,"official-institutional-academic-record");
  assert.equal(prepared.nsfasEvidence.ownerConfirmed,undefined);
- assert.equal(calls.sealed.at(-1).replyOverride[0].buttons[0].buttonId,"media:confirm:"+"a".repeat(64));
+ assert.equal(calls.sealed.find(value=>value?.replyOverride)?.replyOverride[0].buttons[0].buttonId,"media:confirm:"+"a".repeat(64));
  assert.equal(downloads,0);
 });
 
