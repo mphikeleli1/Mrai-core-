@@ -15,6 +15,15 @@ export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
   id: "professional-work",
   description: "Adaptive professional operating system using shared Core work, evidence, review and lifecycle capabilities across professions and specialisations.",
   capabilityRefs: PROFESSIONAL_WORK_CAPABILITIES.map(capability => capability.ref),
+  destinations: [{
+    ref: "professional.workspace",
+    name: "Professional work and projects",
+    authority: "User-managed professional workspace",
+    capabilityRef: "professional.work.discover",
+    readiness: "PREPARATION_ONLY",
+    aliases: ["professional work", "projects", "client work", "team work"],
+    discoveryTerms: ["professional", "project", "deliverable", "work plan", "professional profile"]
+  }],
   authoritativeSources: [],
   providerRefs: [],
   consentScopes: ["professional-profile:read", "professional-work:read", "professional-work:write", "professional-evidence:read"],
