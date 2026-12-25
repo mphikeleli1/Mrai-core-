@@ -26,7 +26,7 @@ export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
  id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
  capabilityRefs:[GOVERNMENT_SERVICE_CAPABILITY_REF,NSFAS_CAPABILITY_REF],
  authoritativeSources:SOURCES,providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
- consentScopes:["government:case:read","government:case:write","government:documents:read","government:portal:handoff","government:external-submission"],
+ consentScopes:["government:case:read","government:case:write","government:case:report","government:documents:read","government:portal:handoff","government:external-submission"],
  evidenceSchemas:["government-application","government-evidence","government-submission-receipt","government-case-status","government-decision","government-appeal"]
 });
 export function createGovernmentPortalRegistry(){
