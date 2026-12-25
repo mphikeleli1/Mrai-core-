@@ -36,12 +36,13 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   }
   return Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,entities:Object.freeze(entities)});
  }
- async function createIntakeTask(actorId,eventId,needsInput){
+ async function createIntakeTask(actorId,eventId,needsInput,prepare){
   const created=await taskService.create({actorId,capabilityRef:CORE_INTAKE_CAPABILITY_REF,correlationId:eventId});
   if(!created||!["created","existing"].includes(created.outcome)||!created.task||!validText(created.task.threadId))return Object.freeze({outcome:"rejected",code:created?.code??"INTAKE_TASK_UNAVAILABLE"});
   let task=created.task;
   if(task.status==="RECEIVED"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"UNDERSTANDING"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_TRANSITION_FAILED"});task=r.task;}
   if(needsInput&&task.status==="UNDERSTANDING"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"NEEDS_INPUT"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_TRANSITION_FAILED"});task=r.task;}
+  if(prepare&&task.status==="UNDERSTANDING"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PREPARING"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_PREPARATION_FAILED"});task=r.task;}
   return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"new"});
  }
  return Object.freeze({
@@ -70,21 +71,23 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
     return Object.freeze({outcome:"recorded",taskId:r.task.taskId,threadId:r.task.threadId,taskStatus:r.task.status,requestDisposition:"pause"});
    }
    if(resolved.outcome==="resume_request"){
-    const task=resolved.task,r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:task.pausedFromStatus});
-    if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});
-    return Object.freeze({outcome:"recorded",taskId:r.task.taskId,threadId:r.task.threadId,taskStatus:r.task.status,requestDisposition:"resume"});
+    let task=resolved.task;const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:task.pausedFromStatus});
+    if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});task=r.task;
+    if(outcome==="proposal_ready"&&task.status==="UNDERSTANDING"){const prepared=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PREPARING"});if(prepared?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:prepared?.code??"INTAKE_TASK_PREPARATION_FAILED"});task=prepared.task;}
+    return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"resume"});
    }
    if(resolved.outcome==="continue_request"){
     let task=resolved.task;
     if(task.status==="NEEDS_INPUT"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"UNDERSTANDING"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});task=r.task;}
     if(outcome==="clarification_required"&&["UNDERSTANDING","PREPARING"].includes(task.status)){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"NEEDS_INPUT"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_TRANSITION_FAILED"});task=r.task;}
+    if(outcome==="proposal_ready"&&task.status==="UNDERSTANDING"){const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PREPARING"});if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"INTAKE_TASK_PREPARATION_FAILED"});task=r.task;}
     return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"continue"});
    }
    if(resolved.outcome!=="new_request"){
     return Object.freeze({outcome:"clarification_required",code:resolved.code??"REQUEST_CONTINUATION_AMBIGUOUS",taskId:null,threadId:null,taskStatus:null,requestDisposition:"ambiguous",sideEffects:false});
    }
 
-   const created=await createIntakeTask(actorId,eventId,outcome==="clarification_required");
+   const created=await createIntakeTask(actorId,eventId,outcome==="clarification_required",outcome==="proposal_ready");
    if(created.outcome!=="recorded")return created;
 
    // If pausing the previous task loses a race or fails, the new task is
