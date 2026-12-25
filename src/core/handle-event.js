@@ -9,6 +9,14 @@ const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b
 const GOVERNMENT_HANDOFF_SCOPE = "government:portal:handoff";
 const GOVERNMENT_HANDOFF_PURPOSE_HASH = "sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0";
 const GOVERNMENT_CASE_REPORT_SCOPE = "government:case:report";
+async function governmentReportPurposeHash({taskId,taskVersion,identityId,entities}) {
+  if (!validText(taskId) || !Number.isSafeInteger(taskVersion) || !validText(identityId) || !Array.isArray(entities) || !globalThis.crypto?.subtle) return null;
+  const values = new Map(entities.filter(item => isRecord(item) && typeof item.type === "string" && typeof item.value === "string").map(item => [item.type,item.value.trim()]));
+  const status = (values.get("government_reported_status") ?? "").toUpperCase().replace(/[ -]+/g,"_");
+  if (!GOVERNMENT_REPORT_STATUSES.has(status)) return null;
+  const payload = JSON.stringify({version:1,taskId,taskVersion,identityId,status,portalRef:values.get("government_portal_ref") ?? null,description:values.get("government_reported_description") ?? null,reportedAt:values.get("government_reported_date") ?? null,receiptReference:values.get("government_receipt_reference") ?? null});
+  try { const digest = await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload)); return "sha256:"+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join(""); } catch { return null; }
+}
 const GOVERNMENT_CASE_REPORT_PURPOSE_HASH = "sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e";
 const GOVERNMENT_REPORT_STATUSES = new Set(["SUBMITTED","PENDING","MORE_INFORMATION_REQUIRED","DECLINED","APPROVED","OTHER","UNKNOWN"]);
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
@@ -446,8 +454,9 @@ export function createCore({
                 : ["I couldn't safely reconnect that website visit to your saved government request. Nothing has been marked as submitted or accepted. Please continue from your existing request and tell me what happened."];
             } else if (result.outcome === "proposal_ready" && GOVERNMENT_REPORT_STATUSES.has(reportedStatus) && consentService && typeof consentService.request === "function") {
               let reportRequest;
+              const reportPurposeHash = await governmentReportPurposeHash({taskId:governmentTask.taskId,taskVersion:governmentTask.version,identityId:identity.identityId,entities});
               try {
-                reportRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_CASE_REPORT_SCOPE,purposeHash:GOVERNMENT_CASE_REPORT_PURPOSE_HASH,eventId});
+                reportRequest = reportPurposeHash ? await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_CASE_REPORT_SCOPE,purposeHash:reportPurposeHash,eventId}) : null;
               } catch { reportRequest = null; }
               directReplies = reportRequest?.outcome === "pending" ? [{
                 body:"May I save this update in your private government case as information you reported? It will not be treated as confirmed by the department.",
@@ -941,8 +950,7 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.scope === GOVERNMENT_CASE_REPORT_SCOPE &&
-            consentDecision.purposeHash === GOVERNMENT_CASE_REPORT_PURPOSE_HASH) {
+        if (consentDecision.scope === GOVERNMENT_CASE_REPORT_SCOPE) {
           if (consentDecision.outcome === "denied") {
             outcome = "government_case_report_declined";
             message = "No problem. I haven't saved that update. Your government request remains unchanged.";
@@ -951,7 +959,8 @@ export function createCore({
             message = "I couldn't safely save that update. Your government request remains unchanged.";
             const values = new Map((consentTask?.domainRef === "government.service-assistance" ? consentTask.entities ?? [] : []).filter(item => item && typeof item.type === "string" && typeof item.value === "string").map(item => [item.type,item.value.trim()]));
             const status = (values.get("government_reported_status") ?? "").toUpperCase().replace(/[ -]+/g,"_");
-            if (governmentCaseRecordService && GOVERNMENT_REPORT_STATUSES.has(status) && consentTask?.status && ["PREPARING","NEEDS_INPUT"].includes(consentTask.status)) {
+            const expectedReportPurposeHash = consentTask ? await governmentReportPurposeHash({taskId:consentTask.taskId,taskVersion:consentTask.version,identityId:identity.identityId,entities:consentTask.entities}) : null;
+            if (expectedReportPurposeHash && expectedReportPurposeHash === consentDecision.purposeHash && governmentCaseRecordService && GOVERNMENT_REPORT_STATUSES.has(status) && consentTask?.status && ["PREPARING","NEEDS_INPUT"].includes(consentTask.status)) {
               let recorded;
               try {
                 recorded = await governmentCaseRecordService.recordUserReport({
@@ -968,6 +977,8 @@ export function createCore({
                   ? "I've saved your report that you submitted the application. This is your report only; I have not confirmed it with the department. If you received a receipt or reference number, tell me so I can add it to the same case."
                   : "I've saved the update in your government case as information you reported. It has not been independently verified with the department.";
               }
+            } else {
+              message = "Those details have changed since you were asked. I haven't saved anything. Please tell me the current update again so I can ask permission for the exact details.";
             }
           }
         } else if (consentDecision.scope === GOVERNMENT_HANDOFF_SCOPE &&
