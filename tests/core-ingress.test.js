@@ -615,24 +615,24 @@ test("declining appeal preparation keeps the already-saved NSFAS case and makes 
 });
 
 
-test("NSFAS appeal draft directs missing evidence to myNSFAS instead of offering unavailable WhatsApp storage",async()=>{
+test("NSFAS appeal draft asks permission to receive supporting documents in WhatsApp",async()=>{
  const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please reassess my funding."}];
  const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
- let storageRequests=0;
+ let storageRequest;
  const consentService={
   async activeGrantForTask(input){return input.scope==="nsfas:appeal:prepare"?{consentId:"consent:appeal-1",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"}:null;},
-  async request(){storageRequests++;return{outcome:"pending",requestId:"storage-request-1"};}
+  async request(input){storageRequest=input;return{outcome:"pending",requestId:"storage-request-1"};}
  };
  const nsfasCaseService={async saveAppealDraft(){return{ok:true,version:1,missingEvidence:["official-institutional-academic-record"]};}};
  const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
  const result=await core.handle({...base,eventType:"text",content:"Prepare my appeal"});
  assert.equal(result.replyQueued,true);
- assert.equal(storageRequests,0);
- assert.match(calls.sealed.at(-1).body,/upload the missing supporting documents directly/);
- assert.match(calls.sealed.at(-1).body,/https:\/\/my\.nsfas\.org\.za\//);
- assert.match(calls.sealed.at(-1).body,/can't store documents sent in this WhatsApp chat yet/);
+ assert.equal(storageRequest.scope,"nsfas:appeal:prepare");
+ assert.equal(storageRequest.purposeHash,"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5");
+ assert.match(calls.sealed.at(-1).body,/securely store the supporting documents/);
+ assert.match(calls.sealed.at(-1).body,/confirm each exact file/);
+ assert.match(calls.sealed.at(-1).replyOverride[0].buttons[0].buttonId,/consent:grant:storage-request-1/);
 });
-
 test("WhatsApp document uploads are directed to myNSFAS when Vault unlock is unavailable",async()=>{
  const {core,calls}=harness({requestContext:nsfasContext});
  const hash="sha256:"+"b".repeat(64);
