@@ -64,7 +64,7 @@ function validatePack(pack,capabilityRefs){
     if(!Array.isArray(pack.destinations))throw new TypeError("Domain destinations must be an array");
     const seen=new Set();
     for(const destination of pack.destinations){
-      if(!record(destination)||!nonEmpty(destination.ref)||!nonEmpty(destination.name)||!nonEmpty(destination.authority)||!nonEmpty(destination.readiness))throw new TypeError("Destination requires ref, name, authority and readiness");
+      if(!record(destination)||!nonEmpty(destination.ref)||!nonEmpty(destination.name)||!nonEmpty(destination.authority)||!READINESS.has(destination.readiness)||!nonEmpty(destination.capabilityRef))throw new TypeError("Destination requires ref, name, authority, valid readiness and a registered capability reference");
       if(seen.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
       seen.add(destination.ref);
       if(destination.capabilityRef&&!pack.capabilityRefs.includes(destination.capabilityRef))throw new TypeError("Destination capability must belong to its domain pack");
