@@ -40,11 +40,12 @@ async function boundedBody(response,maxBytes){
 export function createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl=fetch}={}){
  if(!consentService||typeof consentService.activeGrantForTask!=="function"||!vaultService||typeof vaultService.upload!=="function"||!nsfasCaseService||typeof nsfasCaseService.addEvidenceReference!=="function"||typeof fetchImpl!=="function")throw new TypeError("Consent, Vault and download ports are required");
  return Object.freeze({
-  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash,consentId,nsfasEvidence}={}){
+  async ingest({actorId,taskId,eventId,downloadUrl,fileName,contentType,scope,purposeHash,consentId,vaultAccessGrant,nsfasEvidence}={}){
    if(!valid(actorId)||!valid(taskId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!ALLOWED_TYPES.has(contentType)||scope!=="nsfas:appeal:prepare"||purposeHash!==NSFAS_MEDIA_PURPOSE_HASH||!valid(consentId)||!trustedDownloadUrl(downloadUrl)||!nsfasEvidence||!valid(nsfasEvidence.caseId)||!valid(nsfasEvidence.evidenceId)||!valid(nsfasEvidence.evidenceType)||!valid(nsfasEvidence.description)||nsfasEvidence.ownerConfirmed!==true||!valid(nsfasEvidence.evidenceEventId))return{ok:false,code:"MEDIA_INTAKE_REQUEST_INVALID"};
    let grant;
    try{grant=await consentService.activeGrantForTask({actorId,taskId,scope,purposeHash});}catch{return{ok:false,code:"MEDIA_CONSENT_CHECK_UNAVAILABLE"};}
    if(!grant||grant.actorId!==actorId||grant.scope!==scope||grant.purposeHash!==purposeHash||grant.consentId!==consentId)return{ok:false,code:"MEDIA_EXACT_TASK_CONSENT_REQUIRED"};
+   if(!valid(vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    let response;
    try{response=await fetchImpl(downloadUrl,{method:"GET",redirect:"manual",headers:{accept:contentType},signal:AbortSignal.timeout(15000)});}catch{return{ok:false,code:"MEDIA_DOWNLOAD_UNAVAILABLE"};}
    if(response.status>=300&&response.status<400)return{ok:false,code:"MEDIA_REDIRECT_REJECTED"};
@@ -53,7 +54,7 @@ export function createGreenApiMediaIntakeService({consentService,vaultService,ns
    if(responseType!==contentType)return{ok:false,code:"MEDIA_CONTENT_TYPE_MISMATCH"};
    let bytes;try{bytes=await boundedBody(response,MAX_BYTES);}catch(error){return{ok:false,code:error?.message==="MEDIA_TOO_LARGE"?"MEDIA_TOO_LARGE":"MEDIA_BODY_INVALID"};}
    let stored;
-   try{stored=await vaultService.upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization:{actorId,taskId,consentId:grant.consentId,scope,purposeHash}});}catch{return{ok:false,code:"MEDIA_VAULT_UNAVAILABLE"};}
+   try{stored=await vaultService.upload({actorId,eventId,fileName,contentType,bytes,vaultAccessGrant,consentAuthorization:{actorId,taskId,consentId:grant.consentId,scope,purposeHash}});}catch{return{ok:false,code:"MEDIA_VAULT_UNAVAILABLE"};}
    if(!stored?.ok)return{ok:false,code:stored?.code??"MEDIA_VAULT_UNAVAILABLE"};
    let linked;try{linked=await nsfasCaseService.addEvidenceReference({actorId,eventId:nsfasEvidence.evidenceEventId,taskId,caseId:nsfasEvidence.caseId,evidenceId:nsfasEvidence.evidenceId,vaultItemRef:stored.itemRef,evidenceType:nsfasEvidence.evidenceType,description:nsfasEvidence.description,ownerConfirmed:true,consentId:grant.consentId,purposeHash});}catch{return{ok:false,code:"MEDIA_EVIDENCE_LINK_PENDING",itemRef:stored.itemRef};}
    if(!linked?.ok)return{ok:false,code:"MEDIA_EVIDENCE_LINK_PENDING",itemRef:stored.itemRef,linkCode:linked?.code??"NSFAS_EVIDENCE_LINK_FAILED"};
