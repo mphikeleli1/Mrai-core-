@@ -31,13 +31,19 @@ export const NSFAS_DOMAIN_PACK = Object.freeze({
   id: "nsfas-student-support",
   description: "Student funding status, appeal preparation and follow-through using current official NSFAS rules.",
   capabilityRefs: [NSFAS_CAPABILITY_REF],
+  interpretationInstructions: [
+    "For this destination, extract only facts the student explicitly provides, using these entity types: nsfas_student_category, nsfas_academic_year, nsfas_portal_status, nsfas_rejection_reason, nsfas_outcome_received_date, nsfas_appeal_option_visible, nsfas_appeal_ground. Preserve previously confirmed entities from the active task when the student answers a follow-up; update a field only when the student clearly corrects it. Do not treat the words funding stopped alone as an exact portal status.",
+    "Ask one short question at a time, in this order when missing: student category (new applicant or continuing university/TVET), academic funding year, exact myNSFAS status, reason, date outcome received, whether the portal currently shows an appeal option, then circumstances that may match an official appeal ground. After separate permission to prepare an appeal, collect nsfas_student_statement and nsfas_requested_outcome from the student's own words, one at a time. Never invent either. Never state a deadline or eligibility from incomplete facts. Do not ask for passwords, ID numbers or bank details in chat.",
+    "For an existing appeal draft, only when the student explicitly says they submitted it, extract nsfas_submission_status=SUBMITTED and stated nsfas_submission_date, nsfas_submission_channel and nsfas_receipt_reference. Ask for missing details one at a time; never infer them. When tracking is requested, set nsfas_tracking_request=YES. Extract nsfas_outcome_decision only when the student explicitly reports it, plus dates and references only when stated. Treat every outcome as student-reported, not independently verified. Never claim to submit an appeal or contact NSFAS."
+  ],
   authoritativeSources: [
     { id: "nsfas-appeals", authority: "National Student Financial Aid Scheme", url: "https://www.nsfas.org.za/content/appeals.html" },
     { id: "nsfas-2027-outcomes", authority: "South African Government News Agency reporting NSFAS statements", url: "https://www.sanews.gov.za/node/86483" }
   ],
   providerRefs: [],
   consentScopes: ["nsfas:case:read", "nsfas:case:write", "nsfas:documents:read", "nsfas:appeal:prepare"],
-  evidenceSchemas: ["nsfas-portal-status", "nsfas-outcome-notice", "nsfas-supporting-document", "nsfas-submission-receipt", "nsfas-appeal-outcome"]
+  evidenceSchemas: ["nsfas-portal-status", "nsfas-outcome-notice", "nsfas-supporting-document", "nsfas-submission-receipt", "nsfas-appeal-outcome"],
+  destinations: [{ref:"nsfas.student-funding",capabilityRef:NSFAS_CAPABILITY_REF,name:"Student financial aid",aliases:["NSFAS","student funding","bursary","student allowance"],discoveryTerms:["funding application","funding appeal","myNSFAS","university funding","TVET funding"],authority:"National Student Financial Aid Scheme",readiness:"PREPARATION_ONLY"}]
 });
 
 const KNOWN_STATUSES = new Set([

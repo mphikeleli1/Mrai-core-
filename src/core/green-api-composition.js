@@ -3,6 +3,10 @@ import {createTaskService} from "./task-service.js";
 import {createApprovalService} from "./approval-service.js";
 import {createD1ApprovalRepository} from "../infrastructure/d1-approval-repository.js";
 import {createCapabilityRegistry} from "./capability-registry.js";
+import {PROFESSIONAL_WORK_CAPABILITIES,PROFESSIONAL_WORK_DOMAIN_PACK} from "./professional-work-os.js";
+import {TRADES_OS_CAPABILITIES,TRADES_OS_DOMAIN_PACK} from "./trades-os.js";
+import {NSFAS_CAPABILITY,NSFAS_DOMAIN_PACK} from "./nsfas-student-support.js";
+import {GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "./government-services.js";
 import {createDefaultCapabilityCatalogue} from "./default-capability-catalogue.js";
 import {createRequestIntakeCoordinator} from "./request-intake-coordinator.js";
 import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
@@ -48,6 +52,8 @@ import {createD1VaultRepository} from "../infrastructure/d1-vault-repository.js"
 import {createD1NsfasMediaConfirmationRepository} from "../infrastructure/d1-nsfas-media-confirmation-repository.js";
 import {createNsfasMediaConfirmationService} from "./nsfas-media-confirmation-service.js";
 import {createExecutionService} from "./execution-service.js";
+import {createGovernmentPortalHandoffService} from "./government-portal-handoff-service.js";
+import {createGovernmentCaseRecordService} from "./government-case-record-service.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -55,9 +61,9 @@ import {createExecutionService} from "./execution-service.js";
  * and reply composition remain owned by their shared Core ports.
  */
 export function createGreenApiCoreComposition({
- db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
+ db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},browserRunAdapter=null,vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
  secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,knowledgeReviewAuthority,
- ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
+ ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,ruleBookCapabilities=[],ruleBooks=[],
  audit,auditIdFactory,clock,randomUUID
 }){
  if(!db||typeof db.prepare!=="function"||typeof db.batch!=="function")throw new TypeError("Core D1 database is required");
@@ -71,7 +77,10 @@ export function createGreenApiCoreComposition({
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
  const executionRepository=createD1ExecutionRepository(db);
- const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry);
+ const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY,...ruleBookCapabilities],
+  domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK,...ruleBooks]
+ });
  const taskService=createTaskService({
   repository:taskRepository,
   clock,
@@ -79,9 +88,9 @@ export function createGreenApiCoreComposition({
   transitionPolicy:{async authorize({task,actorId,nextStatus,evidence}){
    return task.ownerActorId===actorId&&task.capabilityRef==="core.request.intake"&&evidence===null&&
     ((task.status==="RECEIVED"&&nextStatus==="UNDERSTANDING")||
-     (task.status==="UNDERSTANDING"&&["NEEDS_INPUT","PAUSED"].includes(nextStatus))||
+     (task.status==="UNDERSTANDING"&&["NEEDS_INPUT","PREPARING","PAUSED"].includes(nextStatus))||
      (task.status==="NEEDS_INPUT"&&["UNDERSTANDING","PAUSED"].includes(nextStatus))||
-     (task.status==="PREPARING"&&nextStatus==="PAUSED")||
+     (task.status==="PREPARING"&&["NEEDS_INPUT","PAUSED"].includes(nextStatus))||
      (task.status==="PAUSED"&&nextStatus===task.pausedFromStatus));
   }}
  });
@@ -102,6 +111,8 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
+ const governmentPortalHandoffService=browserRunAdapter?createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,consentService,clock}):null;
+ const governmentCaseRecordService=createGovernmentCaseRecordService({requestIntakeCoordinator,workRecordService,consentService,clock});
  // NSFAS uploads use exact task-bound appeal consent and per-file confirmation.
  // The Vault service permits this one upload scope without a PIN session; reads
  // and deletes remain behind normal Vault authentication.
@@ -122,7 +133,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService,governmentPortalHandoffService,governmentCaseRecordService,capabilityRegistry});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
@@ -136,6 +147,6 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- const runtimeReadiness=Object.freeze({malwareScanning:malwareScanService.readiness,fileUploads:vaultService&&malwareScanService.readiness==="CONFIGURED"&&vaultService.readiness==="CONFIGURED"?"CONFIGURED":"BLOCKED",vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:typeof effectiveVaultAccessVerifier?.verify==="function"?"CONFIGURED":"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,malwareScanService,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ const runtimeReadiness=Object.freeze({browserRun:browserRunAdapter?.readiness??"NOT_CONFIGURED",malwareScanning:malwareScanService.readiness,fileUploads:vaultService&&malwareScanService.readiness==="CONFIGURED"&&vaultService.readiness==="CONFIGURED"?"CONFIGURED":"BLOCKED",vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:typeof effectiveVaultAccessVerifier?.verify==="function"?"CONFIGURED":"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
+ return Object.freeze({runtimeReadiness,browserRunAdapter,governmentPortalHandoffService,governmentCaseRecordService,malwareScanService,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }

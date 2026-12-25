@@ -29,6 +29,8 @@ function harness({
   nsfasCaseService = null,
   nsfasMediaConfirmationService = null,
   mediaIntakeService = null,
+  governmentPortalHandoffService = null,
+  governmentCaseRecordService = null,
   replyComposer = null
 } = {}) {
   const calls = {
@@ -864,4 +866,71 @@ test("Core can show the latest student-reported NSFAS outcome without claiming i
  assert.match(calls.sealed.at(-1).body,/more information required/);
  assert.match(calls.sealed.at(-1).body,/NSFAS-OUT-123/);
  assert.match(calls.sealed.at(-1).body,/not been independently verified/);
+});
+
+test("a returning government portal user is reconnected to the same task and never marked submitted",async()=>{
+ const task={taskId:"task-gov",threadId:"thread-gov",ownerActorId:"actor-1",identityId:"identity-1",version:7,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_operation",value:"open-official-portal"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_portal_returned",value:"yes"}]};
+ const calls=[];
+ const {core,calls:ingressCalls}=harness({
+  proposal:{summary:"I am back from the SASSA website",confidence:0.92,domainRef:"government.service-assistance",entities:task.entities,requestDisposition:"continue",taskId:"task-gov"},
+  requestContext:[task],
+  intakeResult:{outcome:"recorded",taskId:"task-gov",threadId:"thread-gov",taskStatus:"PREPARING",requestDisposition:"continue"},
+  consentService:{async activeGrantForTask(args){calls.push(["grant",args]);return{consentId:"consent-gov",actorId:"actor-1",identityId:"identity-1",scope:"government:portal:handoff",purposeHash:"sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0"};}},
+  governmentPortalHandoffService:{async recordReturn(args){calls.push(["return",args]);return{outcome:"return_recorded",submissionVerified:false};}}
+ });
+ const result=await core.handle({...base,eventId:"evt-gov-return",providerEventId:"provider-gov-return",eventType:"text",content:"I am back from the SASSA website"});
+ assert.equal(calls[0][0],"grant");assert.equal(calls[0][1].identityId,"identity-1");assert.equal(calls[1][0],"return");assert.equal(calls[1][1].taskId,"task-gov");assert.equal(calls[1][1].taskVersion,7);assert.equal(calls[1][1].identityId,"identity-1");assert.equal(calls[1][1].consentAuthorization.identityId,"identity-1");
+ assert.equal(result.outcome,"proposal_ready");
+ assert.ok(ingressCalls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("not confirmed that anything was submitted or accepted")));
+});
+
+test("government outcome reports require separate exact permission before saving",async()=>{
+ const task={taskId:"task-gov-report",threadId:"thread-gov-report",ownerActorId:"actor-1",version:8,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-123"}]};
+ const consentCalls=[],recordCalls=[];
+ const {core,calls}=harness({
+  proposal:{summary:"I submitted my SASSA application",confidence:0.93,domainRef:"government.service-assistance",entities:task.entities,requestDisposition:"continue",taskId:task.taskId},
+  requestContext:[task],intakeResult:{outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:"PREPARING",requestDisposition:"continue"},
+  consentService:{async request(args){consentCalls.push(args);return{outcome:"pending",requestId:"consent-request-1"};}},
+  governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved"};}}
+ });
+ const result=await core.handle({...base,eventId:"evt-gov-report",providerEventId:"provider-gov-report",eventType:"text",content:"I submitted my SASSA application. Receipt SASSA-123."});
+ assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:report");assert.equal(consentCalls[0].purposeHash,"sha256:792c9aa67f0fd9f512bd712e1364363beab20c269bbeb6ce985d8a9ae5abae39");assert.equal(recordCalls.length,0);
+ assert.ok(calls.sealed.some(value=>Array.isArray(value?.buttons)&&value.buttons.some(button=>button.buttonId==="consent:grant:consent-request-1")));
+});
+
+test("a granted government case-report permission saves only the task-bound unverified report",async()=>{
+ const task={taskId:"task-gov-grant",threadId:"thread-gov-grant",ownerActorId:"actor-1",version:9,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-456"}]};
+ const recordCalls=[];
+ const consentService={async decide(args){return{outcome:"granted",consentId:"consent-gov-write",taskId:task.taskId,scope:"government:case:report",purposeHash:"sha256:f5cb046593b8b8cd1267b753329d914b688cfd526180c3f74efffe66c7b2390c"};}};
+ const {core}=harness({requestContext:[task],consentService,governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved",recordType:"government-submission-receipt"};}}});
+ const hash="sha256:"+"b".repeat(64);
+ const result=await core.handle({...base,eventId:"evt-gov-grant",providerEventId:"provider-gov-grant",eventType:"button",payload:{selectionId:"consent:grant:request-gov-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"government_case_report_saved");assert.equal(recordCalls.length,1);assert.equal(recordCalls[0].taskId,task.taskId);assert.equal(recordCalls[0].taskVersion,9);assert.equal(recordCalls[0].status,"SUBMITTED");assert.equal(recordCalls[0].receiptReference,"SASSA-456");
+ assert.equal(recordCalls[0].consentAuthorization.consentId,"consent-gov-write");
+});
+
+test("changed government report details invalidate the earlier consent grant",async()=>{
+ const task={taskId:"task-gov-stale",threadId:"thread-gov-stale",ownerActorId:"actor-1",version:9,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-NEW"}]};
+ let recordCalls=0;
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent-old",taskId:task.taskId,scope:"government:case:report",purposeHash:"sha256:f5cb046593b8b8cd1267b753329d914b688cfd526180c3f74efffe66c7b2390c"};}};
+ const {core,calls}=harness({requestContext:[task],consentService,governmentCaseRecordService:{async recordUserReport(){recordCalls++;return{outcome:"reported_saved"};}}});
+ const hash="sha256:"+"d".repeat(64);
+ const result=await core.handle({...base,eventId:"evt-gov-stale",providerEventId:"provider-gov-stale",eventType:"button",payload:{selectionId:"consent:grant:request-gov-stale"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"government_case_report_unavailable");assert.equal(recordCalls,0);
+ assert.ok(calls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("details have changed")));
+});
+
+test("government service discovery identifies the registered authority without opening a portal",async()=>{
+ const entities=[{type:"government_service_ref",value:"sassa.social-assistance"}];
+ const task={taskId:"task-gov-discovery",threadId:"thread-gov-discovery",ownerActorId:"actor-1",identityId:"identity-1",version:1,status:"PREPARING",domainRef:"government.service-assistance",entities};
+ const {core,calls}=harness({
+  proposal:{summary:"Help me with social assistance",confidence:0.92,domainRef:"government.service-assistance",entities,requestDisposition:"continue",taskId:task.taskId},
+  requestContext:[task],
+  intakeResult:{outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:"PREPARING",requestDisposition:"continue"}
+ });
+ const result=await core.handle({...base,eventId:"evt-gov-discovery",providerEventId:"provider-gov-discovery",eventType:"text",content:"I need help with a social grant"});
+ assert.equal(result.outcome,"proposal_ready");
+ assert.ok(calls.sealed.some(value=>typeof value?.replyOverride?.[0]==="string"&&value.replyOverride[0].includes("South African Social Security Agency")));
+ assert.ok(calls.sealed.some(value=>typeof value?.replyOverride?.[0]==="string"&&value.replyOverride[0].includes("Nothing has been opened or submitted")));
+ assert.equal(calls.consents.length,0);
 });

@@ -27,6 +27,19 @@ function assertNoForbiddenKeys(value,path="pack"){
     assertNoForbiddenKeys(child,path+"."+key);
   }
 }
+const SEARCH_STOP_WORDS=new Set(["a","an","and","are","for","from","help","i","in","is","it","me","my","of","on","please","the","to","with","you"]);
+function searchTokens(value){
+ return String(value??"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).filter(token=>token.length>1&&!SEARCH_STOP_WORDS.has(token));
+}
+function destinationSearchScore(destination,queryTokens){
+ const fields=[destination.ref,destination.name,destination.authority,destination.description,...(destination.aliases??[]),...(destination.discoveryTerms??[])];
+ const searchable=new Set(fields.flatMap(searchTokens));
+ let score=0;
+ for(const token of queryTokens)if(searchable.has(token))score+=1;
+ const phrase=fields.some(field=>typeof field==="string"&&field.toLowerCase().includes(queryTokens.join(" ")));
+ return score+(phrase?2:0);
+}
+
 function validateCapability(cap){
   if(!record(cap)||!nonEmpty(cap.ref)||!nonEmpty(cap.operation))throw new TypeError("Capability requires ref and operation");
   if(!record(cap.inputSchema)||cap.inputSchema.type!=="object"||!record(cap.inputSchema.properties))throw new TypeError("Capability inputSchema must be an object schema");
@@ -46,6 +59,21 @@ function validatePack(pack,capabilityRefs){
     if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
   }
   if(!Array.isArray(pack.consentScopes)||!Array.isArray(pack.evidenceSchemas))throw new TypeError("Domain pack requires consent and evidence declarations");
+  if(pack.interpretationInstructions!==undefined&&(!Array.isArray(pack.interpretationInstructions)||pack.interpretationInstructions.some(v=>!nonEmpty(v)||v.length>4000)))throw new TypeError("Rule-book interpretation instructions must be bounded declarative text");
+  if(pack.destinations!==undefined){
+    if(!Array.isArray(pack.destinations))throw new TypeError("Domain destinations must be an array");
+    const seen=new Set();
+    for(const destination of pack.destinations){
+      if(!record(destination)||!nonEmpty(destination.ref)||!nonEmpty(destination.name)||!nonEmpty(destination.authority)||!READINESS.has(destination.readiness)||!nonEmpty(destination.capabilityRef))throw new TypeError("Destination requires ref, name, authority, valid readiness and a registered capability reference");
+      if(seen.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
+      seen.add(destination.ref);
+      if(destination.capabilityRef&&!pack.capabilityRefs.includes(destination.capabilityRef))throw new TypeError("Destination capability must belong to its domain pack");
+      if(destination.discoveryTerms!==undefined&&(!Array.isArray(destination.discoveryTerms)||destination.discoveryTerms.some(term=>!nonEmpty(term)||term.length>200)))throw new TypeError("Destination discovery terms must be bounded strings");
+      if(destination.aliases!==undefined&&(!Array.isArray(destination.aliases)||destination.aliases.some(alias=>!nonEmpty(alias)||alias.length>200)))throw new TypeError("Destination aliases must be bounded strings");
+      if(destination.sourceRef&&!pack.authoritativeSources.some(source=>source.id===destination.sourceRef))throw new TypeError("Destination references an unknown authoritative source");
+      if(destination.providerRef&&!pack.providerRefs.some(provider=>provider.ref===destination.providerRef))throw new TypeError("Destination references an unknown provider");
+    }
+  }
   return pack;
 }
 
@@ -63,16 +91,31 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     if(capMap.has(cap.ref))throw new TypeError("Duplicate capability reference: "+cap.ref);
     capMap.set(cap.ref,deepFreeze(cap));
   }
-  const refs=new Set(capMap.keys()),packMap=new Map();
+  const refs=new Set(capMap.keys()),packMap=new Map(),destinationMap=new Map();
   for(const raw of domainPacks){
     const pack=clonePlain(raw);
     validatePack(pack,refs);
     if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
+    for(const destination of pack.destinations??[]){
+      if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
+      destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));
+    }
     packMap.set(pack.id,deepFreeze(pack));
   }
   return Object.freeze({
     resolveCapability(ref){return capMap.get(ref)??null;},
     resolveDomainPack(id){return packMap.get(id)??null;},
+    listDomainPacks(){return Object.freeze([...packMap.values()].sort((a,b)=>a.id.localeCompare(b.id)));},
+    resolveDestination(ref){return destinationMap.get(ref)??null;},
+    listDestinations(){return Object.freeze([...destinationMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
+    searchDestinations(query,{limit=20}={}){
+      if(!nonEmpty(query,1200)||!Number.isInteger(limit)||limit<1||limit>50)return Object.freeze([]);
+      const tokens=searchTokens(query);
+      if(!tokens.length)return Object.freeze([]);
+      return Object.freeze([...destinationMap.values()].map(destination=>({destination,score:destinationSearchScore(destination,tokens)}))
+        .filter(item=>item.score>0).sort((a,b)=>b.score-a.score||a.destination.ref.localeCompare(b.destination.ref))
+        .slice(0,limit).map(item=>deepFreeze({...item.destination,matchScore:item.score})));
+    },
     isExecutableAction({capabilityRef,actionRef,providerRef}){
       const capability=capMap.get(capabilityRef);
       if(!capability||!capability.actions.includes(actionRef))return false;

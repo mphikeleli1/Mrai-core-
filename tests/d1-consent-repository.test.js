@@ -67,6 +67,15 @@ test("active consent lookup for a task joins the exact granted request",async()=
  assert.deepEqual(values,["actor-1","task-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"actor-1","nsfas:appeal:prepare","sha256:"+"b".repeat(64),"2026-12-24T12:01:00.000Z"]);
 });
 
+test("government portal grant lookup is bound to the exact WhatsApp identity",async()=>{
+ let query,values;
+ const db={prepare(sql){query=sql;return{bind(...args){values=args;return{async first(){return{consent_id:"consent:req-2",actor_id:"actor-1",identity_id:"identity-1",task_id:"task-1",scope:"government:portal:handoff",purpose_hash:"sha256:"+"c".repeat(64),version:1,granted_at:"2026-12-25T12:00:00.000Z",expires_at:"2026-12-25T12:10:00.000Z"};}};}};}};
+ const repository=createD1ConsentRepository(db);
+ const result=await repository.getActiveGrantForTask({actorId:"actor-1",taskId:"task-1",identityId:"identity-1",consentId:"consent:req-2",scope:"government:portal:handoff",purposeHash:"sha256:"+"c".repeat(64),now:"2026-12-25T12:01:00.000Z"});
+ assert.equal(result.identityId,"identity-1");assert.equal(result.taskId,"task-1");
+ assert.match(query,/r.identity_id=\?/);
+ assert.deepEqual(values,["consent:req-2","identity-1","actor-1","task-1","government:portal:handoff","sha256:"+"c".repeat(64),"actor-1","government:portal:handoff","sha256:"+"c".repeat(64),"2026-12-25T12:01:00.000Z"]);
+});
 test("NSFAS write grant lookup also binds the exact consent ID",async()=>{
  let query,values;
  const db={prepare(sql){query=sql;return{bind(...args){values=args;return{async first(){return{consent_id:"consent:req-2",actor_id:"actor-1",scope:"nsfas:case:write",purpose_hash:"sha256:"+"c".repeat(64),version:1,granted_at:"2026-12-24T12:00:00.000Z",expires_at:"2026-12-24T12:10:00.000Z"};}};}};}};

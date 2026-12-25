@@ -154,3 +154,14 @@ Build and validate the new foundation in isolation. No production database, acco
 ## 12. Specialist agent boundary
 
 Professional Work OS and Trades OS may expose specialised agent roles, but agents are workers inside the existing Core architecture, not independent assistants or lifecycle engines. Each run must use the authenticated actor's owner-scoped records and approved shared knowledge, carry source record/version references, declare its domain, and report whether it caused side effects. Agents cannot grant themselves permissions, approve their own output, change task state, contact customers or suppliers, schedule work, place orders, issue invoices, or claim external completion. Research is jurisdiction-scoped and uses independently verified knowledge only. Missing data or unavailable provider integrations produce an explicit gap and a human next step. Any future draft writes must use the existing encrypted record services; consequential actions must pass the same Core consent, exact-approval, execution and reconciliation path as every other capability.
+
+
+## 13. Unlimited destinations; immutable Core engine
+
+Core is the permanent engine. AI interpretation, destination resolution, task lifecycle, identity, consent, approval, evidence, execution, audit, Vault, memory and recovery are shared Core services. AI is not a parallel service: all free-form text and voice-transcript input enters the single Core interpretation gate.
+
+Destinations are declarative rule-book data loaded from the shared Cloudflare KV rule-book catalogue (binding: `MRAI_RULEBOOKS`). Adding a destination means adding a destination record; adding a new territory means adding a rule-book JSON file under `rulebooks/`. Neither operation may require a change to Core, the AI interpreter, the Worker ingress or the shared lifecycle. Rule books may describe rules and references but may not own handlers, state machines, workflow engines, approval systems, task managers or provider execution.
+
+Core supplies the registered destination catalogue and associated rule-book interpretation instructions to AI. AI returns an exact destination reference; Core resolves it against the validated registry and derives the capability reference. Unknown references fail closed. Consent, approval and execution authority never come from AI or rule-book content. Provider readiness must be verified independently; a listed destination is not proof of an operational integration.
+
+A genuinely new operation/provider may require a reusable capability adapter. That adapter plugs into the existing Core capability and execution contracts. It must not create a parallel lifecycle, permission, approval, evidence or recovery path. The architecture test suite must include a synthetic new destination and prove that registration does not alter Core or the interpreter.

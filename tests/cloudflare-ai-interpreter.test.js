@@ -1,58 +1,73 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createCloudflareAiInterpreter} from "../src/core/cloudflare-ai-interpreter.js";
-function harness(response){const calls=[];return{calls,interpreter:createCloudflareAiInterpreter({ai:{async run(model,input){calls.push({model,input});return {response};}},model:"@cf/test/intent-model"})};}
-test("extracts only structured intent fields from the configured model",async()=>{const {interpreter,calls}=harness(JSON.stringify({summary:"Find food delivery near me",confidence:0.91,clarificationRequired:false,entities:[{type:"service",value:"food delivery"}],requestDisposition:"new",taskId:null}));const result=await interpreter.interpret({content:"Can you find food delivery?",modality:"text",channel:"whatsapp"});assert.equal(result.summary,"Find food delivery near me");assert.equal(result.confidence,0.91);assert.equal(result.requestDisposition,"new");assert.equal(result.taskId,null);assert.equal(calls[0].model,"@cf/test/intent-model");assert.equal(calls[0].input.messages[0].role,"system");});
-test("accepts JSON fenced model output but strips invalid entity data",async()=>{const {interpreter}=harness(' ```json\n{"summary":"Need a visa","confidence":0.8,"clarificationRequired":false,"entities":[{"type":"country","value":"South Africa"},null],"requestDisposition":"new","taskId":null}\n``` ');const result=await interpreter.interpret({content:"Help with visa",modality:"text",channel:"whatsapp"});assert.deepEqual(result.entities,[{type:"country",value:"South Africa"}]);});
-test("rejects malformed, invented-confidence and unsupported output",async()=>{const {interpreter}=harness("I think you need a visa");await assert.rejects(()=>interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"}));});
-test("rejects invalid channel and modality before model invocation",async()=>{const {interpreter,calls}=harness("{}");await assert.rejects(()=>interpreter.interpret({content:"hello",modality:"audio",channel:"whatsapp"}));assert.equal(calls.length,0);});
-test("requires an explicit model and AI binding",()=>{assert.throws(()=>createCloudflareAiInterpreter({ai:null,model:"model"}));assert.throws(()=>createCloudflareAiInterpreter({ai:{run(){}},model:""}));});
 
-test("passes paused task origin into the model context for exact resume",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Resume my CV",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"resume",taskId:"task-cv"}));
- const result=await interpreter.interpret({content:"Resume my CV",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-cv",threadId:"thread-cv",status:"PAUSED",pausedFromStatus:"PREPARING",goalSummary:"Prepare my CV",entities:[]}]});
- const prompt=calls[0].input.messages[0].content;
- assert.equal(result.requestDisposition,"resume");assert.equal(result.taskId,"task-cv");
- assert.match(prompt,/"status":"PAUSED"/);assert.match(prompt,/"pausedFromStatus":"PREPARING"/);
-});
-test("supplies only the bounded decrypted owner task summaries to the model",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Continue the visa application",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"continue",taskId:"task-1"}));
- await interpreter.interpret({content:"Here is my passport number",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-1",status:"NEEDS_INPUT",goalSummary:"Prepare my visa application",entities:[]}]});
- const prompt=calls[0].input.messages[0].content;
- assert.match(prompt,/Prepare my visa application/);
- assert.match(prompt,/decrypted goalSummary/);
- assert.doesNotMatch(prompt,/passport number/);
+function harness(response){
+ const calls=[];
+ return {calls,interpreter:createCloudflareAiInterpreter({ai:{async run(model,input){calls.push({model,input});return{response};}},model:"@cf/test/intent-model"})};
+}
+const destination={ref:"future.city-permits",name:"City permits",authority:"Example Municipality",domainRef:"future-services",readiness:"PREPARATION_ONLY"};
+
+test("extracts structured intent and exact destination reference",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Help me apply for a city permit",confidence:0.91,clarificationRequired:false,entities:[],requestDisposition:"new",destinationRef:"future.city-permits"}));
+ const result=await interpreter.interpret({content:"Help me apply for a city permit",modality:"text",channel:"whatsapp",registeredDestinations:[destination]});
+ assert.equal(result.summary,"Help me apply for a city permit");
+ assert.equal(result.destinationRef,"future.city-permits");
+ assert.equal(result.confidence,0.91);
+ assert.equal(result.requestDisposition,"new");
+ assert.equal(calls[0].model,"@cf/test/intent-model");
 });
 
-test("returns a single natural-language clarification question and applies the no-jargon rule",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Find a plumber",clarificationQuestion:"Which town should I look in?",confidence:0.5,clarificationRequired:true,entities:[],requestDisposition:"new",taskId:null}));
- const result=await interpreter.interpret({content:"I need a plumber",modality:"text",channel:"whatsapp"});
- assert.equal(result.clarificationQuestion,"Which town should I look in?");
- assert.match(calls[0].input.messages[0].content,/PLATFORM-WIDE NO-JARGON RULE/);
- assert.match(calls[0].input.messages[0].content,/one short question/);
+test("accepts fenced JSON but strips malformed entity data",async()=>{
+ const {interpreter}=harness(' ```json\n{"summary":"Need a visa","confidence":0.8,"clarificationRequired":false,"entities":[{"type":"country","value":"South Africa"},null],"requestDisposition":"new"}\n``` ');
+ const result=await interpreter.interpret({content:"Help with visa",modality:"text",channel:"whatsapp"});
+ assert.deepEqual(result.entities,[{type:"country",value:"South Africa"}]);
 });
 
-test("recognizes NSFAS as a domain hint without granting execution authority",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Help with stopped NSFAS funding",confidence:0.8,clarificationRequired:true,clarificationQuestion:"What exact status and reason does myNSFAS show?",entities:[],requestDisposition:"new",taskId:null,domainRef:"nsfas.student-funding-support"}));
- const result=await interpreter.interpret({content:"My NSFAS funding was stopped",modality:"text",channel:"whatsapp"});
- assert.equal(result.domainRef,"nsfas.student-funding-support");
- assert.equal(result.clarificationQuestion,"What exact status and reason does myNSFAS show?");
+test("rejects malformed output and unsupported input before AI invocation",async()=>{
+ const {interpreter,calls}=harness("I think you need a visa");
+ await assert.rejects(()=>interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"}));
+ await assert.rejects(()=>interpreter.interpret({content:"hello",modality:"audio",channel:"whatsapp"}));
  assert.equal(calls.length,1);
- assert.match(calls[0].input.messages[0].content,/Do not ask for passwords, ID numbers, bank details or document uploads in chat/);
 });
 
-test("NSFAS follow-up prompt preserves canonical field names and prior task facts",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Check stopped NSFAS funding",confidence:0.6,clarificationRequired:true,clarificationQuestion:"What academic year is this for?",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}],requestDisposition:"continue",taskId:"task-nsfas",domainRef:"nsfas.student-funding-support"}));
- const result=await interpreter.interpret({content:"I am a continuing university student",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-nsfas",threadId:"thread-nsfas",status:"NEEDS_INPUT",capabilityRef:"core.request.intake",goalSummary:"Help with stopped NSFAS funding",entities:[{type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"}]}]});
- assert.equal(result.domainRef,"nsfas.student-funding-support");
+test("requires an explicit model and AI binding",()=>{
+ assert.throws(()=>createCloudflareAiInterpreter({ai:null,model:"model"}));
+ assert.throws(()=>createCloudflareAiInterpreter({ai:{run(){}},model:""}));
+});
+
+test("supplies only bounded owner task context and exact destination continuity",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Continue my permit request",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"continue",taskId:"task-1",destinationRef:"future.city-permits"}));
+ const result=await interpreter.interpret({content:"Continue my permit request",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-1",threadId:"thread-1",status:"NEEDS_INPUT",destinationRef:"future.city-permits",goalSummary:"Prepare my city permit",entities:[]}]});
  const prompt=calls[0].input.messages[0].content;
- assert.match(prompt,/nsfas_student_category/);
- assert.match(prompt,/Preserve previously confirmed NSFAS entities/);
+ assert.equal(result.destinationRef,"future.city-permits");
+ assert.match(prompt,/Prepare my city permit/);
+ assert.match(prompt,/future.city-permits/);
+ assert.match(prompt,/decrypted goalSummary/);
 });
 
-test("preserves the student's own NSFAS appeal statement and requested outcome as separate entities",async()=>{
- const {interpreter,calls}=harness(JSON.stringify({summary:"Prepare an NSFAS appeal draft",confidence:0.9,clarificationRequired:false,entities:[{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}],requestDisposition:"continue",taskId:"task-nsfas",domainRef:"nsfas.student-funding-support"}));
- const result=await interpreter.interpret({content:"My results were recorded incorrectly and I want them corrected so my funding can be reassessed.",modality:"text",channel:"whatsapp"});
- assert.deepEqual(result.entities,[{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please correct the results and reassess my funding."}]);
- assert.match(calls[0].input.messages[0].content,/nsfas_student_statement and nsfas_requested_outcome/);
+test("uses only the registered destination catalogue and rule-book instructions supplied by Core",async()=>{
+ const instruction="For city permits, ask for the municipality before preparing an application.";
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Apply for a city permit",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"new",destinationRef:"future.city-permits"}));
+ await interpreter.interpret({content:"Apply for a city permit",modality:"text",channel:"whatsapp",registeredDestinations:[destination],ruleBookInstructions:["future-services: "+instruction]});
+ const prompt=calls[0].input.messages[0].content;
+ assert.match(prompt,/future.city-permits/);
+ assert.match(prompt,/future-services/);
+ assert.match(prompt,/For city permits, ask for the municipality/);
+ assert.doesNotMatch(prompt,/nsfas_student_category|government_portal_returned|sassa\.social-assistance/);
+});
+
+test("the shared interpreter contains no hardcoded destination or rule-book routing",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"Find food",confidence:0.8,clarificationRequired:false,entities:[],requestDisposition:"new",destinationRef:null}));
+ await interpreter.interpret({content:"Find food",modality:"text",channel:"whatsapp"});
+ const prompt=calls[0].input.messages[0].content;
+ assert.doesNotMatch(prompt,/NSFAS|SASSA|Home Affairs|government\.service-assistance|professional\.work/);
+ assert.match(prompt,/registered destination catalogue/);
+ assert.match(prompt,/Core performs all validation, consent, approval and execution/);
+});
+
+test("untrusted destination references are returned for Core registry validation, not treated as authority",async()=>{
+ const {interpreter}=harness(JSON.stringify({summary:"Unknown destination",confidence:0.9,clarificationRequired:false,entities:[],requestDisposition:"new",destinationRef:"not.registered"}));
+ const result=await interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"});
+ assert.equal(result.destinationRef,"not.registered");
 });

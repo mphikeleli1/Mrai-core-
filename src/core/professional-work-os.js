@@ -15,6 +15,15 @@ export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
   id: "professional-work",
   description: "Adaptive professional operating system using shared Core work, evidence, review and lifecycle capabilities across professions and specialisations.",
   capabilityRefs: PROFESSIONAL_WORK_CAPABILITIES.map(capability => capability.ref),
+  destinations: [{
+    ref: "professional.workspace",
+    name: "Professional work and projects",
+    authority: "User-managed professional workspace",
+    capabilityRef: "professional.work.discover",
+    readiness: "PREPARATION_ONLY",
+    aliases: ["professional work", "projects", "client work", "team work"],
+    discoveryTerms: ["professional", "project", "deliverable", "work plan", "professional profile"]
+  }],
   authoritativeSources: [],
   providerRefs: [],
   consentScopes: ["professional-profile:read", "professional-work:read", "professional-work:write", "professional-evidence:read"],
@@ -22,6 +31,9 @@ export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
     { id: "professional-deliverable:v1", fields: ["type", "title", "version", "owner", "status", "sourceRefs", "evidenceRefs", "reviewState"] },
     { id: "professional-decision:v1", fields: ["decision", "rationale", "alternatives", "assumptions", "approver", "timestamp"] },
     { id: "professional-review:v1", fields: ["reviewer", "scope", "criteria", "findings", "disposition", "evidenceRefs"] }
+  ],
+  interpretationInstructions: [
+    "Only propose a professional profile when the person explicitly states a profession and asks for help with their professional work or asks to establish a professional workspace. Never infer a profession from a job search, task, employer, document or subject matter. Include only facts explicitly stated or confirmed; do not invent standards, tools, qualifications or jurisdiction. A proposed profile is an untrusted draft only, not confirmed, consented to or saved."
   ],
   professionFamilies: [
     "government-public-services", "health-wellness", "property-real-estate", "employment-education",

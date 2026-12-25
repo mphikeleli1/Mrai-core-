@@ -22,6 +22,15 @@ export const TRADES_OS_DOMAIN_PACK = Object.freeze({
   id:"trades",
   description:"Trade-business operations from customer enquiry and job scope through BOQ, quote, work order, invoice, payment evidence and completion.",
   capabilityRefs:TRADES_OS_CAPABILITIES.map(x=>x.ref),
+  destinations:[{
+    ref:"trades.business-workspace",
+    name:"Trades business and jobs",
+    authority:"User-managed trade business",
+    capabilityRef:"trades.job-scope",
+    readiness:"PREPARATION_ONLY",
+    aliases:["trades","trade business","building work","maintenance jobs"],
+    discoveryTerms:["plumbing","electrical","building","painting","roofing","solar","quotes","work orders"]
+  }],
   recordTypes:TRADES_OS_RECORD_TYPES,
   authoritativeSources:[],
   providerRefs:[],

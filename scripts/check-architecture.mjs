@@ -94,6 +94,42 @@ for (const [file, text] of source) {
   }
 }
 
+const registrySource = source.get("src/core/capability-registry.js") ?? "";
+const interpreterSource = source.get("src/core/cloudflare-ai-interpreter.js") ?? "";
+const coreHandlerSource = source.get("src/core/handle-event.js") ?? "";
+const workerSource = source.get("src/worker.js") ?? "";
+const ruleBookLoaderSource = source.get("src/core/rule-book-loader.js") ?? "";
+const catalogueSource = source.get("src/core/default-capability-catalogue.js") ?? "";
+if (!registrySource.includes("resolveDestination(ref)") || !registrySource.includes("listDestinations()") || !registrySource.includes("listDomainPacks()")) {
+  fail("The single Core registry must resolve and enumerate all registered destinations and rule books.");
+}
+if (!interpreterSource.includes("registeredDestinations") || !interpreterSource.includes("ruleBookInstructions") || !interpreterSource.includes("destinationRef")) {
+  fail("The single Core AI gate must interpret against the live registered destination catalogue and rule-book instructions.");
+}
+if (/NSFAS|SASSA|Home Affairs|government\.service-assistance|nsfas\.student-funding/.test(interpreterSource)) {
+  fail("The shared AI interpreter must not contain destination-specific routing or rule-book instructions.");
+}
+if (!coreHandlerSource.includes("resolveDestination?.(proposal.destinationRef)") || !coreHandlerSource.includes("searchDestinations?.(envelope.content") || !coreHandlerSource.includes("destinationRef")) {
+  fail("Core must retrieve relevant destinations from the universal registry and validate AI destination references before routing.");
+}
+if (!workerSource.includes("createRuleBookLoader") || !workerSource.includes("env.MRAI_RULEBOOKS") || !workerSource.includes("ruleBookConfig.domainPacks")) {
+  fail("The Worker must load optional declarative rule books through the single shared catalogue binding.");
+}
+if (!ruleBookLoaderSource.includes("store.list") || !ruleBookLoaderSource.includes("store.get") || !ruleBookLoaderSource.includes("JSON.parse")) {
+  fail("Rule books must be loaded as validated declarative data, not executable domain engines.");
+}
+if (!catalogueSource.includes("...domainPacks") || !catalogueSource.includes("...capabilities")) {
+  fail("The Core catalogue must accept new rule books and capabilities without engine-specific imports.");
+}
+if (/(?:professional-work-os|trades-os|nsfas-student-support|government-services)\.js/.test(catalogueSource)) {
+  fail("The generic Core catalogue must not import or enumerate destination rule books; composition supplies built-in packs and Worker supplies new packs as data.");
+}
+if (!registrySource.includes("!nonEmpty(destination.capabilityRef)") || !registrySource.includes("READINESS.has(destination.readiness)")) {
+  fail("Every destination must map to a registered shared capability and an allowed readiness state.");
+}
+if (/const domainRef=typeof value\.domainRef/.test(interpreterSource) || /domainRef:\s*typeof value\.domainRef/.test(interpreterSource)) {
+  fail("AI must return destination references only; Core derives capability references from the registry.");
+}
 const interpreterCalls = [];
 for (const [file, text] of source) {
   for (const match of text.matchAll(/\binterpreter\s*\.\s*interpret\s*\(/g)) interpreterCalls.push(normalized(file));
