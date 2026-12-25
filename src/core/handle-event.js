@@ -539,19 +539,8 @@ export function createCore({
                       const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
                       const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
                       directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the supporting documents are gathered and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate. When ready, submit it yourself on myNSFAS at https://my.nsfas.org.za/."];
-                      if(missingEvidence.length&&consentService&&typeof consentService.request==="function"){
-                        const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
-                        if(storageRequest.outcome==="pending"){
-                          directReplies.push({
-                            body:"May I store the supporting documents you choose to send and link them to this NSFAS appeal case? This is separate from permission to prepare the draft. I will ask you to confirm each exact document before downloading or saving it. Nothing has been stored.",
-                            buttons:[
-                              {type:"reply",buttonId:"consent:grant:"+storageRequest.requestId,buttonText:"Allow"},
-                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"No"}
-                            ]
-                          });
-                        }else{
-                          directReplies.push("I couldn't request permission to store supporting documents. You can still review the draft; no documents have been downloaded or saved.");
-                        }
+                      if(missingEvidence.length){
+                        directReplies[0] += "\n\nPlease upload the missing supporting documents directly to your appeal on myNSFAS at https://my.nsfas.org.za/. I can't store documents sent in this WhatsApp chat yet.";
                       }
                     } else {
                       directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
@@ -714,7 +703,7 @@ export function createCore({
         let outcome="media_document_not_processed";
         try {
           if (!mediaIntakeService || !nsfasMediaConfirmationService || !consentService || !nsfasCaseService) {
-            replies=["Secure document storage is not ready yet. Nothing was downloaded or saved. You can continue with your existing NSFAS case while this is being prepared."];
+            replies=["I can't store documents sent in this WhatsApp chat yet. Please upload the document directly to your appeal on myNSFAS at https://my.nsfas.org.za/. Nothing was downloaded or saved here."];
           } else {
             const tasks=await requestIntakeCoordinator.contextFor(identity.actorId);
             const candidates=tasks.filter(task=>task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status));
