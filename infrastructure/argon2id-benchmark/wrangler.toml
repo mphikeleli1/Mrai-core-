@@ -1,0 +1,19 @@
+name = "mrai-argon2id-benchmark-preview"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-25"
+workers_dev = true
+
+[build]
+command = "cargo install -q worker-build --version 0.8.7 && worker-build --release"
+
+[durable_objects]
+bindings = [
+  { name = "ARGON2_BENCHMARK", class_name = "Argon2Benchmark" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["Argon2Benchmark"]
+
+[observability]
+enabled = true
