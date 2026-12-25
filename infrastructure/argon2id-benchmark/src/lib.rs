@@ -51,9 +51,9 @@ fn verify_fixed_profile(pin: &str, encoded: &str) -> Result<bool> {
     };
     if parsed.algorithm.as_str() != "argon2id"
         || parsed.version != Some(19)
-        || parsed.params.get_decimal("m").ok().flatten() != Some(MEMORY_KIB)
-        || parsed.params.get_decimal("t").ok().flatten() != Some(TIME_COST)
-        || parsed.params.get_decimal("p").ok().flatten() != Some(PARALLELISM)
+        || parsed.params.get_decimal("m") != Some(MEMORY_KIB)
+        || parsed.params.get_decimal("t") != Some(TIME_COST)
+        || parsed.params.get_decimal("p") != Some(PARALLELISM)
     {
         return Ok(false);
     }
