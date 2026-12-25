@@ -18,8 +18,8 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:"government:case:report",purposeHash:consentAuthorization.purposeHash,now:clock()});
   }
   if(domain==="government"&&recordType==="government-portal-session"){
-   if(consentAuthorization?.scope!=="government:portal:handoff"||consentAuthorization.taskId!==recordId||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;
-   return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:"government:portal:handoff",purposeHash:consentAuthorization.purposeHash,now:clock()});
+   if(consentAuthorization?.scope!=="government:portal:handoff"||consentAuthorization.taskId!==recordId||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.identityId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return false;
+   return !!await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,identityId:consentAuthorization.identityId,consentId:consentAuthorization.consentId,scope:"government:portal:handoff",purposeHash:consentAuthorization.purposeHash,now:clock()});
   }
   if(domain!=="nsfas"&&domain!=="government")return allowed(actorId,domain,"read");
   const readScope=scope(domain,"read"),writeScope=scope(domain,"write");
@@ -50,17 +50,17 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    if(record.confirmed!==true)return{ok:false,code:"WORK_RECORD_REQUIRES_OWNER_CONFIRMATION"};
    const purpose="work-record:"+domain+":"+recordType+":"+recordId;
    const current=await repository.get({ownerActorId:actorId,domain,recordType,recordId});
+   if(domain==="nsfas"||domain==="government") {
+    const requiredScope=domain==="government"?(recordType==="government-portal-session"?"government:portal:handoff":(["government-case-status","government-submission-receipt"].includes(recordType)?"government:case:report":"government:case:write")):recordType==="nsfas-case"?"nsfas:case:write":"nsfas:appeal:prepare";
+    if(!consentAuthorization||consentAuthorization.scope!==requiredScope||(domain==="government"&&recordType==="government-portal-session"&&(consentAuthorization.taskId!==recordId||!valid(consentAuthorization.identityId)))||(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&record?.taskId!==consentAuthorization.taskId)||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
+    const grant=await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,identityId:recordType==="government-portal-session"?consentAuthorization.identityId:null,consentId:consentAuthorization.consentId,scope:requiredScope,purposeHash:consentAuthorization.purposeHash,now:clock()});
+    if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
+   } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    if(current?.lastEventId===eventId){
     const previous=await artifactSealer.open({ciphertext:current.ciphertext,hash:current.hash},{ownerId:actorId,eventId,purpose});
     const comparable=value=>{const copy={...value};delete copy.updatedAt;delete copy.createdAt;delete copy.addedAt;return JSON.stringify(copy);};
     return comparable(previous)===comparable(record)?{ok:true,version:current.version,replayed:true}:{ok:false,code:"WORK_RECORD_EVENT_REPLAY_MISMATCH"};
    }
-   if(domain==="nsfas"||domain==="government") {
-    const requiredScope=domain==="government"?(recordType==="government-portal-session"?"government:portal:handoff":(["government-case-status","government-submission-receipt"].includes(recordType)?"government:case:report":"government:case:write")):recordType==="nsfas-case"?"nsfas:case:write":"nsfas:appeal:prepare";
-    if(!consentAuthorization||consentAuthorization.scope!==requiredScope||(domain==="government"&&recordType==="government-portal-session"&&consentAuthorization.taskId!==recordId)||(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&record?.taskId!==consentAuthorization.taskId)||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
-    const grant=await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:requiredScope,purposeHash:consentAuthorization.purposeHash,now:clock()});
-    if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
-   } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
    const sealed=await artifactSealer.seal(record,{ownerId:actorId,eventId,purpose});
    const saved=await repository.put({ownerActorId:actorId,domain,recordType,recordId,expectedVersion,eventId,ciphertext:sealed.ciphertext,hash:sealed.hash,updatedAt:clock()});
    return saved?{ok:true,version:expectedVersion+1}:{ok:false,code:"WORK_RECORD_VERSION_CONFLICT"};
