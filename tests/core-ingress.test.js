@@ -874,7 +874,7 @@ test("a returning government portal user is reconnected to the same task and nev
   proposal:{summary:"I am back from the SASSA website",confidence:0.92,domainRef:"government.service-assistance",entities:task.entities,requestDisposition:"continue",taskId:"task-gov"},
   requestContext:[task],
   intakeResult:{outcome:"recorded",taskId:"task-gov",threadId:"thread-gov",taskStatus:"PREPARING",requestDisposition:"continue"},
-  consentService:{async activeGrantForTask(args){calls.push(["grant",args]);return{consentId:"consent-gov",actorId:"actor-1",scope:"government:case:write",purposeHash:"sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0"};}},
+  consentService:{async activeGrantForTask(args){calls.push(["grant",args]);return{consentId:"consent-gov",actorId:"actor-1",scope:"government:portal:handoff",purposeHash:"sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0"};}},
   governmentPortalHandoffService:{async recordReturn(args){calls.push(["return",args]);return{outcome:"return_recorded",submissionVerified:false};}}
  });
  const result=await core.handle({...base,eventId:"evt-gov-return",providerEventId:"provider-gov-return",eventType:"text",content:"I am back from the SASSA website"});
