@@ -79,3 +79,15 @@ test("extracts government portal outcomes only as unverified user reports",async
  assert.equal(result.domainRef,"government.service-assistance");assert.deepEqual(result.entities,[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_receipt_reference",value:"SASSA-123"}]);
  assert.match(calls[0].input.messages[0].content,/NOT_INDEPENDENTLY_VERIFIED/);
 });
+
+test("uses registered government service references without guessing an authority",async()=>{
+ const response=JSON.stringify({summary:"Help with a social grant",confidence:0.9,clarificationRequired:false,entities:[{type:"government_service_ref",value:"sassa.social-assistance"}],requestDisposition:"new",taskId:null,domainRef:"government.service-assistance"});
+ const {interpreter,calls}=harness(response);
+ const result=await interpreter.interpret({content:"I need help with a social grant",modality:"text",channel:"whatsapp"});
+ assert.deepEqual(result.entities,[{type:"government_service_ref",value:"sassa.social-assistance"}]);
+ const prompt=calls[0].input.messages[0].content;
+ assert.match(prompt,/government\.general-services/);
+ assert.match(prompt,/dha\.identity-and-civil-registration/);
+ assert.match(prompt,/sars\.tax-services/);
+ assert.match(prompt,/Never guess the authority/);
+});
