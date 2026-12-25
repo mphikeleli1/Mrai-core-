@@ -32,7 +32,6 @@ const SERVICE_DIRECTORY=Object.freeze([
  {ref:"dha.identity-and-civil-registration",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Identity documents and civil registration",authority:"Department of Home Affairs",authorityRef:"home-affairs-online",portalRef:"dha.online",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
  {ref:"dha.immigration-and-citizenship",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Immigration and citizenship services",authority:"Department of Home Affairs",authorityRef:"home-affairs-online",portalRef:"dha.online",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
  {ref:"sars.tax-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Tax and revenue services",authority:"South African Revenue Service",authorityRef:"sars-official",portalRef:"sars.home",sourceRef:"sars-official",readiness:"PREPARATION_ONLY"},
- {ref:"nsfas.student-funding",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Student financial aid",authority:"National Student Financial Aid Scheme",authorityRef:"nsfas-official",portalRef:"nsfas.my-nsfas",sourceRef:"nsfas-official",readiness:"PREPARATION_ONLY"}
 ]);
 export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
  id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
