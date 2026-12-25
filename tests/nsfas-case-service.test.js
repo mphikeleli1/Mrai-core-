@@ -215,3 +215,35 @@ test("non-rejected NSFAS cases can be saved without an outcome-received date",as
  const saved=await h.service.getCase({actorId:"student-1",caseId:"case-no-outcome"});
  assert.equal(saved.record.outcomeReceivedAt,null);
 });
+
+
+test("NSFAS submission receipt retries are idempotent and conflicting receipts are preserved",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ await h.service.saveAppealDraft({actorId:"student-1",eventId:"draft-event",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"My academic record is incorrect.",requestedOutcome:"Please reassess.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ const receipt={actorId:"student-1",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash};
+ const first=await h.service.recordSubmission({...receipt,eventId:"receipt-event-1"});
+ const retry=await h.service.recordSubmission({...receipt,eventId:"receipt-event-2"});
+ const conflict=await h.service.recordSubmission({...receipt,eventId:"receipt-event-3",receiptReference:"receipt-different",submissionId:"submission-2"});
+ assert.equal(first.ok,true);
+ assert.equal(retry.replayed,true);
+ assert.equal(conflict.code,"NSFAS_SUBMISSION_RECEIPT_CONFLICT");
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ assert.equal(history.records.filter(item=>item.recordType==="nsfas-submission").length,1);
+ assert.equal(history.records.find(item=>item.recordType==="nsfas-submission").record.receiptReference,"receipt-123");
+});
+
+test("NSFAS outcome retries are idempotent and conflicting same-date updates are not overwritten",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ await h.service.saveAppealDraft({actorId:"student-1",eventId:"draft-event",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"My academic record is incorrect.",requestedOutcome:"Please reassess.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ await h.service.recordSubmission({actorId:"student-1",eventId:"receipt-event",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ const outcome={actorId:"student-1",taskId:"task-1",caseId:"case-1",submissionId:"submission-1",outcomeId:"outcome-1",decision:"APPROVED",decisionDate:"2026-12-25",reference:"notice-456",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash};
+ const first=await h.service.recordOutcome({...outcome,eventId:"outcome-event-1"});
+ const retry=await h.service.recordOutcome({...outcome,eventId:"outcome-event-2"});
+ const conflict=await h.service.recordOutcome({...outcome,eventId:"outcome-event-3",outcomeId:"outcome-2",decision:"DECLINED",reference:"notice-different"});
+ assert.equal(first.ok,true);
+ assert.equal(retry.replayed,true);
+ assert.equal(conflict.code,"NSFAS_OUTCOME_CONFLICT");
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ assert.equal(history.records.filter(item=>item.recordType==="nsfas-outcome").length,1);
+ assert.equal(history.records.find(item=>item.recordType==="nsfas-outcome").record.decision,"APPROVED");
+});

@@ -532,7 +532,8 @@ export function createCore({
                     const latestOutcome = reportedOutcomes[0]?.record;
                     const decisionLabels = {APPROVED:"approved",DECLINED:"declined",MORE_INFORMATION_REQUIRED:"more information required",PENDING:"pending",UNKNOWN:"unclear"};
                     if (!entityValue("nsfas_outcome_decision") && latestOutcome) directReplies = ["The latest NSFAS update saved in your case is: "+(decisionLabels[latestOutcome.decision]??"an update")+", dated "+latestOutcome.decisionDate+", reference "+latestOutcome.reference+". This is information you reported; it has not been independently verified. Has NSFAS sent you a newer update?"];
-                    else if (priorOutcome) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
+                    else if (priorOutcome && decision && reference && priorOutcome.record?.decision === decision && priorOutcome.record?.reference === reference && priorOutcome.record?.decisionDate === decisionDate) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
+                    else if (priorOutcome && decision && reference) directReplies = ["I already have a different NSFAS update recorded for that date. I haven't overwritten it. Please check the date, decision and reference on the official NSFAS message, then tell me which detail needs correcting."];
                     else if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
                     else if (!decisionDate) directReplies = ["What date did NSFAS issue that update?"];
                     else if (!reference) directReplies = ["What reference number appears on the NSFAS update?"];
@@ -541,7 +542,15 @@ export function createCore({
                       directReplies = recorded?.ok ? ["I have added the NSFAS update to your case as information you reported. It has not been independently verified. Keep the official message for your records."] : ["I couldn't safely add that NSFAS update. Your existing case and receipt remain unchanged."];
                     } else directReplies = ["I can't record the NSFAS update safely just now. Your existing case remains unchanged."];
                   } else if (existingSubmission) {
-                    directReplies = ["Your submission receipt is saved in your NSFAS case as information you provided. It is not independently verified. If NSFAS has sent you an update, tell me and I can add it to the same case."];
+                    const submittedAt = entityValue("nsfas_submission_date");
+                    const channel = entityValue("nsfas_submission_channel");
+                    const receiptReference = entityValue("nsfas_receipt_reference");
+                    const savedReceipt = existingSubmission.record;
+                    const hasReceiptDetails = !!(submittedAt && channel && receiptReference);
+                    const matchesSavedReceipt = hasReceiptDetails && savedReceipt?.submittedAt === submittedAt && savedReceipt?.channel === channel.trim() && savedReceipt?.receiptReference === receiptReference.trim();
+                    directReplies = hasReceiptDetails && !matchesSavedReceipt
+                      ? ["I already have a different submission receipt saved for this case. I haven't replaced it. Please check the date, submission channel and receipt number on your official receipt, then tell me which detail needs correcting."]
+                      : ["Your submission receipt is saved in your NSFAS case as information you provided. It is not independently verified. If NSFAS has sent you an update, tell me and I can add it to the same case."];
                   } else if (existingDraft) {
                     let draftState = existingDraft.record;
                     if (typeof nsfasCaseService?.refreshAppealDraftEvidence === "function") {
