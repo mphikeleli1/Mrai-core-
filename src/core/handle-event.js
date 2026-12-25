@@ -689,8 +689,11 @@ export function createCore({
           }else{
             const metadata=mediaDecision.metadata;
             const ingestInput={actorId:identity.actorId,taskId:mediaDecision.taskId,eventId:mediaDecision.providerEventId,downloadUrl:metadata.downloadUrl,fileName:metadata.fileName,contentType:metadata.contentType,scope:mediaDecision.consentScope,purposeHash:mediaDecision.consentPurposeHash,consentId:mediaDecision.consentId,nsfasEvidence:{...metadata.nsfasEvidence,ownerConfirmed:true}};
-            let stored=await mediaIntakeService.ingest(ingestInput);
-            if(!stored?.ok&&stored?.code==="MEDIA_EVIDENCE_LINK_PENDING")stored=await mediaIntakeService.ingest(ingestInput);
+            let stored=null;
+            try{
+              stored=await mediaIntakeService.ingest(ingestInput);
+              if(!stored?.ok&&stored?.code==="MEDIA_EVIDENCE_LINK_PENDING")stored=await mediaIntakeService.ingest(ingestInput);
+            }catch{stored={ok:false,code:"MEDIA_INTAKE_UNAVAILABLE"};}
             if(stored?.ok){
               outcome="nsfas_document_saved";
               sideEffects=true;
