@@ -57,7 +57,7 @@ if (!vaultComposition.includes("createVaultService") || !vaultComposition.includ
 }
 for (const [file, text] of source) {
   const name = normalized(file);
-  if (name !== vaultFile && /\\b(?:vaultBucket|bucket|objectBucket|storageBucket)\\s*\\.\\s*put\\s*\\(/.test(text)) {
+  if (name !== vaultFile && /\b(?:vaultBucket|bucket|objectBucket|storageBucket)\s*\.\s*put\s*\(/.test(text)) {
     fail("Direct file storage is prohibited outside the shared Vault: " + name);
   }
 }
