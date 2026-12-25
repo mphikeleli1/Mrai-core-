@@ -649,7 +649,7 @@ test("NSFAS appeal draft asks permission to receive supporting documents in What
  assert.equal(calls.sealed.at(-1).replyOverride[0].buttons[1].buttonText,"Upload on myNSFAS");
  assert.match(calls.sealed.at(-1).replyOverride[0].buttons[0].buttonId,/consent:grant:storage-request-1/);
 });
-test("WhatsApp document uploads are directed to myNSFAS when Vault unlock is unavailable",async()=>{
+test("WhatsApp document uploads are directed to myNSFAS when secure storage is unavailable",async()=>{
  const {core,calls}=harness({requestContext:nsfasContext});
  const hash="sha256:"+"b".repeat(64);
  const result=await core.handle({...base,eventType:"media_document",payload:{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf"},payloadHash:hash,providerProof:{payloadHash:hash}});
