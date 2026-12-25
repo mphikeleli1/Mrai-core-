@@ -42,15 +42,17 @@ Every inbound event must be durably associated with exactly one validated reques
 
 ## Capability and destination resolution
 
-The current runtime catalogue contains only the shared intake capability. The broader capability model is documentation, not yet an operational catalogue or resolver.
+The shared Core capability registry is the only destination registry. It loads built-in rule books plus additional declarative rule-book JSON files from the optional Cloudflare KV binding `MRAI_RULEBOOKS`. The KV loader is configuration ingestion only; the shared registry validates every loaded capability and pack before Core can use it.
 
-Before any destination is added:
-- define stable, versioned capability and domain-pack schemas;
-- validate every pack at load time, including source provenance, jurisdiction, data sensitivity, risk, consent scopes, evidence schemas, readiness and capability compatibility;
-- resolve only exact registered references, never model-generated executable names;
-- distinguish discovery/preparation-only capabilities from capabilities whose providers are configured and verified;
-- ensure destination selection changes data/configuration, not Core control flow;
-- ensure unavailable destinations return an honest preparation/referral path, never a simulated completion.
+The extensibility contract is strict:
+- A rule book is declarative data: destination references, authority/provider/source metadata, jurisdiction, interpretation instructions, capability references, consent scopes and evidence schemas. It cannot own a state machine, task manager, interpreter, approval engine, workflow engine, handler or provider execution.
+- A destination is added by adding a destination record to a rule book. A new territory/rule book is added as a JSON file under the KV `rulebooks/` prefix. Neither operation changes the Core engine, AI interpreter, WhatsApp ingress, task lifecycle, consent, approvals, execution, Vault, audit or recovery.
+- AI is inside Core. Every free-form input enters the one Core interpretation gate. Core supplies the registered destination catalogue and rule-book instructions as untrusted interpretation context. AI may return only an exact registered `destinationRef`; Core resolves it and derives the capability reference. Unknown references fail closed.
+- AI never chooses a provider, grants permission, approves an action or executes a task. Deterministic Core validates all decisions and controls the only lifecycle and execution path.
+- A destination may reference only capabilities declared by its own rule book and registered with Core. Reusable capabilities are shared; no destination may create a duplicate capability or parallel engine.
+- Provider readiness is derived from actual verified provider configuration. A catalogue entry alone never means operational. Unavailable destinations return an honest preparation/referral path, never simulated completion.
+- A new capability adapter is required only when a genuinely new reusable operation/provider is introduced. That adapter plugs into the existing Core capability/execution contracts; it must not create a second task, consent, approval or execution system.
+- Registry load is fail-closed: invalid JSON, duplicate references, unknown capability/source/provider references, invalid readiness or malformed schemas prevent composition.
 
 ## Shared lifecycle and controls
 
