@@ -21,8 +21,17 @@ test("checks exact task consent before downloading and stores through shared Vau
  assert.equal(result.ok,true);assert.equal(result.itemRef,"vault:1");
  assert.equal(h.calls[0][0],"consent");assert.equal(h.calls[1][0],"vault");
  assert.equal(h.calls[1][1].consentAuthorization.consentId,"consent-1");
+ assert.equal("vaultAccessGrant" in h.calls[1][1],false);
  assert.equal(h.calls[2][0],"evidence");assert.equal(h.calls[2][1].vaultItemRef,"vault:1");
  assert.deepEqual([...h.calls[1][1].bytes],[...pdf]);
+});
+test("downloads only after exact task consent and needs no PIN-backed Vault grant for NSFAS",async()=>{
+ let downloads=0;
+ const h=harness({fetchImpl:async()=>{downloads++;return new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}});}});
+ const result=await h.service.ingest(input);
+ assert.equal(result.ok,true);
+ assert.equal(downloads,1);
+ assert.equal(h.calls.filter(call=>call[0]==="vault").length,1);
 });
 test("does not download or store without exact active task consent",async()=>{
  const h=harness({grant:false});const result=await h.service.ingest(input);

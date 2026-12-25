@@ -29,10 +29,10 @@ const NSFAS_BASE_QUESTIONS = Object.freeze([
  ["nsfas_student_category","Are you a new NSFAS applicant, or are you a continuing university or TVET student?"],
  ["nsfas_academic_year","Which academic funding year is this about?"],
  ["nsfas_portal_status","What exact status does your myNSFAS account show?"],
- ["nsfas_rejection_reason","What reason does myNSFAS give for stopping or rejecting the funding?"],
- ["nsfas_outcome_received_date","When did you receive the message or notice about this outcome?"]
+ ["nsfas_rejection_reason","What reason does myNSFAS give for stopping or rejecting the funding?"]
 ]);
 const NSFAS_APPEAL_QUESTIONS = Object.freeze([
+ ["nsfas_outcome_received_date","When did you receive the message or notice about this rejection?"],
  ["nsfas_appeal_option_visible","Does your myNSFAS account currently show an option to appeal?"],
  ["nsfas_appeal_ground","What has changed or what do you believe NSFAS got wrong?"]
 ]);

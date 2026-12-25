@@ -137,6 +137,20 @@ test("a funding-stopped case can be saved without pretending it is a rejection",
 });
 
 
+test("student-reported myNSFAS evidence is tracked separately from Vault-stored evidence",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ const recorded=await h.service.recordStudentReportedEvidence({actorId:"student-1",eventId:"external-evidence-event",taskId:"task-1",caseId:"case-1",evidenceId:"external-evidence-1",evidenceType:"official-institutional-academic-record",description:"Student says they uploaded the official academic record on myNSFAS",source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(recorded.ok,true);
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ const evidence=history.records.find(item=>item.recordId==="external-evidence-1");
+ assert.equal(evidence.record.source,"MYNSFAS_STUDENT_REPORTED");
+ assert.equal(evidence.record.verificationStatus,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
+ assert.equal("vaultItemRef" in evidence.record,false);
+ const wrongType=await h.service.recordStudentReportedEvidence({actorId:"student-1",eventId:"wrong-type",taskId:"task-1",caseId:"case-1",evidenceId:"wrong-type-evidence",evidenceType:"unrelated-document",description:"External",source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(wrongType.code,"NSFAS_EVIDENCE_NOT_CURRENTLY_REQUIRED");
+ const invalid=await h.service.recordStudentReportedEvidence({actorId:"student-1",eventId:"bad-source",taskId:"task-1",caseId:"case-1",evidenceId:"bad-evidence",evidenceType:"official-institutional-academic-record",description:"External",source:"MR_AI",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(invalid.code,"NSFAS_EXTERNAL_EVIDENCE_INVALID");
+});
 test("NSFAS submission receipts and student-reported outcomes are recorded in the existing case history",async()=>{
  const h=setup();await h.service.saveCase(caseInput);
  await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
@@ -168,4 +182,36 @@ test("adding Vault evidence refreshes the existing appeal draft checklist and re
  assert.equal(repeated.version,refreshed.version);
  const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  assert.equal(receipt.ok,true);
+});
+
+test("a student can record a myNSFAS receipt after submitting outside mrAI even when no file was stored in mrAI Vault",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ const draft=await h.service.saveAppealDraft({actorId:"student-1",eventId:"draft-event",taskId:"task-1",caseId:"case-1",draftId:"draft-external",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"My academic record is incorrect.",requestedOutcome:"Please reassess my funding.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ assert.equal(draft.status,"DRAFT_NEEDS_EVIDENCE");
+ const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"receipt-event",taskId:"task-1",caseId:"case-1",draftId:"draft-external",submissionId:"submission-external",submittedAt:now,channel:"myNSFAS",receiptReference:"NSFAS-RECEIPT-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(receipt.ok,true);
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ const saved=history.records.find(item=>item.recordType==="nsfas-submission");
+ assert.equal(saved.record.status,"STUDENT_REPORTED_RECEIPT_RECORDED");
+ assert.equal(saved.record.verificationStatus,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
+ assert.equal(saved.record.evidenceChecklistStatus,"NOT_COMPLETED_IN_MRAI");
+});
+
+
+test("NSFAS case details can be updated with the current version and reject stale updates",async()=>{
+ const h=setup();
+ assert.equal((await h.service.saveCase(caseInput)).version,1);
+ const updated=await h.service.saveCase({...caseInput,eventId:"event-update",expectedVersion:1,reason:"Corrected academic progression outcome"});
+ assert.deepEqual(updated,{ok:true,version:2});
+ const stale=await h.service.saveCase({...caseInput,eventId:"event-stale",expectedVersion:1,reason:"Stale overwrite"});
+ assert.equal(stale.code,"WORK_RECORD_VERSION_CONFLICT");
+ assert.equal((await h.service.getCase({actorId:"student-1",caseId:"case-1"})).record.reason,"Corrected academic progression outcome");
+});
+
+test("non-rejected NSFAS cases can be saved without an outcome-received date",async()=>{
+ const h=setup();
+ const result=await h.service.saveCase({...caseInput,eventId:"event-no-outcome",caseId:"case-no-outcome",portalStatus:"FUNDING_STOPPED",outcomeReceivedAt:null,appealButtonVisible:null,appealGround:null});
+ assert.deepEqual(result,{ok:true,version:1});
+ const saved=await h.service.getCase({actorId:"student-1",caseId:"case-no-outcome"});
+ assert.equal(saved.record.outcomeReceivedAt,null);
 });

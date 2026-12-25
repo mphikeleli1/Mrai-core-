@@ -78,3 +78,25 @@ test("uncertain NSFAS details do not trigger a plain-text permission request",as
  assert.match(replies[0],/What exact status does your myNSFAS account show/);
  assert.doesNotMatch(replies[0],/May I save|Allow|permission/i);
 });
+
+test("non-rejected NSFAS status does not ask for an outcome date",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"},
+  {type:"nsfas_rejection_reason",value:"Funding stopped without a rejection notice"}
+ ];
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"proposal_ready",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ assert.match(replies[0],/May I save them in a private NSFAS case/);
+ assert.doesNotMatch(replies[0],/When did you receive the message or notice/);
+});
+test("rejected NSFAS status still asks for the outcome date",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"REJECTED"},
+  {type:"nsfas_rejection_reason",value:"Academic progression"}
+ ];
+ const replies=await createDefaultReplyComposer().compose({result:{outcome:"clarification_required",proposal:{domainRef:"nsfas.student-funding-support",entities}}});
+ assert.equal(replies[0],"When did you receive the message or notice about this rejection?");
+});
