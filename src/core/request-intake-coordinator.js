@@ -28,13 +28,13 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
   const row=await contextRepository.getByTask({ownerActorId:actorId,taskId});
   if(!row)return null;
   if(row.ownerActorId!==actorId||!validText(row.threadId))throw new Error("Request task ownership or identity mismatch");
-  let goalSummary=null,entities=[],domainRef=null;
+  let goalSummary=null,entities=[],domainRef=null,destinationRef=null;
   if(row.contextCiphertext instanceof Uint8Array&&typeof row.contextHash==="string"){
    const opened=await artifactSealer.open({ciphertext:row.contextCiphertext,hash:row.contextHash},{ownerId:actorId,eventId:row.taskId,purpose:"task_context:v1:"+row.contextVersion});
    if(!isRecord(opened)||!validText(opened.goalSummary))throw new Error("Encrypted task context is invalid");
-   goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=validText(opened.domainRef,200)&&capabilityRegistry.resolveCapability(opened.domainRef)?opened.domainRef:null;
+   goalSummary=opened.goalSummary;entities=Array.isArray(opened.entities)?opened.entities:[];domainRef=validText(opened.domainRef,200)&&capabilityRegistry.resolveCapability(opened.domainRef)?opened.domainRef:null;destinationRef=validText(opened.destinationRef,200)&&capabilityRegistry.resolveDestination(opened.destinationRef)?opened.destinationRef:null;
   }
-  return Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,entities:Object.freeze(entities)});
+  return Object.freeze({taskId:row.taskId,threadId:row.threadId,ownerActorId:row.ownerActorId,status:row.status,pausedFromStatus:row.pausedFromStatus??null,version:row.taskVersion,capabilityRef:row.capabilityRef,correlationId:row.correlationId,createdAt:row.createdAt,updatedAt:row.updatedAt,goalSummary,domainRef,destinationRef,entities:Object.freeze(entities)});
  }
  async function createIntakeTask(actorId,eventId,needsInput,prepare){
   const created=await taskService.create({actorId,capabilityRef:CORE_INTAKE_CAPABILITY_REF,correlationId:eventId});
