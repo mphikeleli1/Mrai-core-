@@ -1,6 +1,6 @@
 import {validateProfessionalProfileProposal} from "./professional-work-os.js";
 const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
-const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
+const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback", "media_document"]);
 const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
 const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
@@ -87,7 +87,8 @@ export function validateEnvelope(envelope) {
     return null;
   }
   if (STRUCTURED_TYPES.has(envelope.eventType)) {
-    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof) || !/^sha256:[a-f0-9]{64}$/i.test(envelope.payloadHash || "") || envelope.providerProof.payloadHash !== envelope.payloadHash || !["button","list","flow","payment_callback","delivery_callback"].includes(envelope.eventType)) return "INVALID_STRUCTURED_EVENT";
+    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof) || !/^sha256:[a-f0-9]{64}$/i.test(envelope.payloadHash || "") || envelope.providerProof.payloadHash !== envelope.payloadHash || !["button","list","flow","payment_callback","delivery_callback","media_document"].includes(envelope.eventType)) return "INVALID_STRUCTURED_EVENT";
+    if (envelope.eventType === "media_document" && (!validText(envelope.payload.downloadUrl,2048) || !validText(envelope.payload.fileName,180) || !["application/pdf","image/jpeg","image/png"].includes(envelope.payload.contentType))) return "INVALID_MEDIA_DOCUMENT";
     return null;
   }
   return "UNSUPPORTED_EVENT_TYPE";
@@ -112,7 +113,9 @@ export function createCore({
   requestIntakeCoordinator,
   approvalService,
   consentService,
-  nsfasCaseService
+  nsfasCaseService,
+  nsfasMediaConfirmationService,
+  mediaIntakeService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -191,6 +194,20 @@ export function createCore({
       completedAt: clock.now()
     });
     return responses.length;
+  }
+
+  async function persistStructuredReply({eventId,workerId,fencingToken,identity,task=null,outcome,replies,sideEffects=false}) {
+    const result={outcome,replyOverride:replies};
+    let sealed;
+    try{sealed=await artifactSealer.seal(result,{ownerId:identity.identityId,eventId,purpose:"interpretation_result"});}catch{return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE");}
+    if(!validSealed(sealed))return reject("INTERPRETATION_PERSISTENCE_INVALID");
+    let persisted=false;
+    try{persisted=await inboundEvents.persistInterpretation({eventId,workerId,fencingToken,taskId:task?.taskId??null,threadId:task?.threadId??null,resultCiphertext:sealed.ciphertext,resultHash:sealed.hash});}catch{}
+    if(!persisted)return reject("INBOUND_LEASE_LOST");
+    try{
+      const queued=await queueReplies({eventId,identity,result,repliesOverride:replies});
+      return Object.freeze({outcome,replyQueued:queued>0,sideEffects});
+    }catch{return reject("OUTBOUND_QUEUE_UNAVAILABLE");}
   }
 
   async function resumePending({ stored, identity }) {
@@ -530,8 +547,23 @@ export function createCore({
       let verified = false;
       let structuredOutcome = null;
       let consentDecision = null;
+      let mediaDecision = null;
       try {
-        if (["button", "list"].includes(envelope.eventType) &&
+        if (envelope.eventType === "media_document") {
+          verified = true;
+          structuredOutcome = "MEDIA_DOCUMENT_RECEIVED";
+        } else if (["button", "list"].includes(envelope.eventType) &&
+            typeof envelope.payload.selectionId === "string" &&
+            envelope.payload.selectionId.startsWith("media:")) {
+          if (nsfasMediaConfirmationService && typeof nsfasMediaConfirmationService.decide === "function") {
+            mediaDecision = await nsfasMediaConfirmationService.decide({actorId:identity.actorId,identityId:identity.identityId,selectionId:envelope.payload.selectionId,eventId});
+            if (mediaDecision?.outcome === "unavailable") return reject("MEDIA_CONFIRMATION_PERSISTENCE_UNAVAILABLE");
+            if (mediaDecision?.outcome === "confirmed" || mediaDecision?.outcome === "declined") {
+              verified = true;
+              structuredOutcome = mediaDecision.outcome === "confirmed" ? "MEDIA_FILE_CONFIRMED" : "MEDIA_FILE_DECLINED";
+            }
+          }
+        } else if (["button", "list"].includes(envelope.eventType) &&
             typeof envelope.payload.selectionId === "string" &&
             envelope.payload.selectionId.startsWith("consent:")) {
           const match = /^consent:(grant|deny):(.+)$/.exec(envelope.payload.selectionId);
@@ -585,6 +617,96 @@ export function createCore({
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
+      if (envelope.eventType === "media_document") {
+        let matchedTask=null;
+        let replies=["I can't safely accept this document yet. Nothing was downloaded or saved."];
+        let outcome="media_document_not_processed";
+        try {
+          if (!mediaIntakeService || !nsfasMediaConfirmationService || !consentService || !nsfasCaseService) {
+            replies=["Secure document storage is not ready yet. Nothing was downloaded or saved. You can continue with your existing NSFAS case while this is being prepared."];
+          } else {
+            const tasks=await requestIntakeCoordinator.contextFor(identity.actorId);
+            const candidates=tasks.filter(task=>task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status));
+            if(candidates.length!==1){
+              replies=["I couldn't safely match this document to one open NSFAS appeal. Nothing was downloaded or saved. Please continue in the correct NSFAS appeal and send the document again."];
+            }else{
+              matchedTask=candidates[0];
+              const grant=await consentService.activeGrantForTask({actorId:identity.actorId,taskId:matchedTask.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH});
+              if(!grant||grant.actorId!==identity.actorId||grant.scope!==NSFAS_APPEAL_SCOPE||grant.purposeHash!==NSFAS_MEDIA_STORAGE_PURPOSE_HASH||!validText(grant.consentId)){
+                replies=["I don't have active permission to store documents for this NSFAS appeal. Nothing was downloaded or saved. Please give permission first, then send the document again."];
+              }else{
+                const records=await nsfasCaseService.listCases({actorId:identity.actorId});
+                const caseId="nsfas:"+matchedTask.taskId,draftId="nsfas-appeal:"+matchedTask.taskId;
+                const caseRecord=records?.ok===true?records.records.find(item=>item.recordType==="nsfas-case"&&item.recordId===caseId):null;
+                const draftRecord=records?.ok===true?records.records.find(item=>item.recordType==="nsfas-appeal-draft"&&item.recordId===draftId):null;
+                if(!caseRecord||!draftRecord||draftRecord.record?.caseRef!==caseId||draftRecord.record?.submissionStatus!=="NOT_SUBMITTED"){
+                  replies=["I couldn't find the saved NSFAS case and draft for this request. Nothing was downloaded or saved. Please continue with the existing case first."];
+                }else{
+                  const missing=Array.isArray(draftRecord.record.missingEvidence)?draftRecord.record.missingEvidence.filter(value=>typeof value==="string"&&value.trim()):[];
+                  if(missing.length!==1){
+                    replies=[missing.length===0?"Your saved appeal currently has no outstanding document requirement to attach. Nothing was downloaded or saved.":"Your appeal still needs more than one type of document. I can't safely guess which one this file supports. Nothing was downloaded or saved. Please clarify the document needed before sending it again."];
+                  }else{
+                    const evidenceType=missing[0],description=NSFAS_EVIDENCE_LABELS[evidenceType]??"the official document supporting your appeal";
+                    const evidenceId="nsfas-evidence:"+matchedTask.taskId+":"+evidenceType;
+                    const prepared=await nsfasMediaConfirmationService.prepare({
+                      actorId:identity.actorId,identityId:identity.identityId,taskId:matchedTask.taskId,eventId,
+                      providerEventId:envelope.providerEventId,downloadUrl:envelope.payload.downloadUrl,fileName:envelope.payload.fileName,contentType:envelope.payload.contentType,
+                      consentId:grant.consentId,consentScope:NSFAS_APPEAL_SCOPE,consentPurposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,
+                      nsfasEvidence:{caseId,evidenceId,evidenceType,description,evidenceEventId:envelope.providerEventId}
+                    });
+                    if(prepared?.outcome==="pending"){
+                      outcome="media_document_confirmation_pending";
+                      replies=[{body:"I received "+envelope.payload.fileName+". It matches the only document still missing from this NSFAS appeal. I have not downloaded or saved it. Do you want me to download and store this exact file?",buttons:[
+                        {type:"reply",buttonId:prepared.allowSelectionId,buttonText:"Confirm file"},
+                        {type:"reply",buttonId:prepared.declineSelectionId,buttonText:"Don't save"}
+                      ]}];
+                    }else{
+                      replies=["I couldn't prepare a safe confirmation for this file. Nothing was downloaded or saved. Please send it again later."];
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch {
+          replies=["I couldn't safely check this document against your NSFAS case. Nothing was downloaded or saved. Please try again later."];
+        }
+        return persistStructuredReply({eventId,workerId,fencingToken,identity,task:matchedTask,outcome,replies});
+      }
+
+      if (mediaDecision?.outcome === "declined" || mediaDecision?.outcome === "confirmed") {
+        let outcome=mediaDecision.outcome==="declined"?"nsfas_document_not_saved":"nsfas_document_storage_failed";
+        let replies=["I couldn't safely complete this document request. No document was added to your NSFAS case."];
+        let sideEffects=false;
+        if(mediaDecision.outcome==="declined"){
+          replies=["You chose not to save this file. It was not downloaded, and your NSFAS case and draft remain unchanged."];
+        }else{
+          let task=null;
+          try{task=await requestIntakeCoordinator.contextForTask(identity.actorId,mediaDecision.taskId);}catch{}
+          const activeTask=task&&task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status);
+          if(!activeTask||!mediaIntakeService){
+            replies=["I couldn't verify that this NSFAS request is still active or that secure storage is ready. This file was not downloaded."];
+          }else{
+            const metadata=mediaDecision.metadata;
+            const ingestInput={actorId:identity.actorId,taskId:mediaDecision.taskId,eventId:mediaDecision.providerEventId,downloadUrl:metadata.downloadUrl,fileName:metadata.fileName,contentType:metadata.contentType,scope:mediaDecision.consentScope,purposeHash:mediaDecision.consentPurposeHash,consentId:mediaDecision.consentId,nsfasEvidence:{...metadata.nsfasEvidence,ownerConfirmed:true}};
+            let stored=await mediaIntakeService.ingest(ingestInput);
+            if(!stored?.ok&&stored?.code==="MEDIA_EVIDENCE_LINK_PENDING")stored=await mediaIntakeService.ingest(ingestInput);
+            if(stored?.ok){
+              outcome="nsfas_document_saved";
+              sideEffects=true;
+              replies=["I've stored "+metadata.fileName+" privately and linked it to your existing NSFAS appeal. It still needs review. Nothing has been submitted."];
+            }else if(stored?.code==="MEDIA_EVIDENCE_LINK_PENDING"){
+              outcome="nsfas_document_link_pending";
+              sideEffects=true;
+              replies=["The file was stored privately, but I couldn't finish linking it to your NSFAS appeal. It has not been treated as submitted. I need to finish that link before it can be used."];
+            }else{
+              replies=["I couldn't safely download, scan and store this file. Nothing was added to your NSFAS case. Please try again later."];
+            }
+          }
+        }
+        return persistStructuredReply({eventId,workerId,fencingToken,identity,task:task??null,outcome,replies,sideEffects});
+      }
+
       if (consentDecision?.outcome === "denied" || consentDecision?.outcome === "granted") {
         let consentTask = null;
         try {
