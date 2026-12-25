@@ -1,5 +1,5 @@
 const HASH_PATTERN=/^[a-f0-9]{64}$/i;
-const PIN_PATTERN=/^\d{6,12}$/;
+const PIN_PATTERN=/^\d{4}$/;
 const CHANNEL_PATTERN=/^[a-z][a-z0-9_-]{1,79}$/;
 const MAX_FAILURES=5;
 function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
