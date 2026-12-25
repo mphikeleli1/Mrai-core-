@@ -34,6 +34,13 @@ export function createNsfasCaseService({workRecordService,vaultReferenceVerifier
    const record={schema:"nsfas-evidence:v1",caseRef:caseId,vaultItemRef,evidenceType,description:description.trim(),verificationStatus:"NOT_VERIFIED",confirmed:true,addedAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-evidence",recordId:evidenceId,expectedVersion,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
   },
+  async recordStudentReportedEvidence({actorId,eventId,taskId,caseId,evidenceId,evidenceType,description,source,ownerConfirmed,consentId,purposeHash}){
+   if(![actorId,eventId,taskId,caseId,evidenceId,evidenceType,description,source,consentId,purposeHash].every(valid)||ownerConfirmed!==true||source!=="MYNSFAS_STUDENT_REPORTED")return{ok:false,code:"NSFAS_EXTERNAL_EVIDENCE_INVALID"};
+   const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
+   if(!parent.ok)return{ok:false,code:"NSFAS_CASE_NOT_FOUND"};
+   const record={schema:"nsfas-evidence:v1",caseRef:caseId,evidenceType,description:description.trim(),source,verificationStatus:"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED",confirmed:true,addedAt:clock()};
+   return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-evidence",recordId:evidenceId,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
+  },
   async saveAppealDraft({actorId,eventId,taskId,caseId,draftId,expectedVersion=0,appealGround,studentStatement,requestedOutcome,evidenceRefs,ownerConfirmed,consentId,purposeHash,consentScope}){
    if(![actorId,eventId,taskId,caseId,draftId,appealGround,studentStatement,requestedOutcome,consentId,purposeHash].every(valid)||studentStatement.length>12000||requestedOutcome.length>2000||!list(evidenceRefs)||ownerConfirmed!==true||consentScope!=="nsfas:appeal:prepare")return{ok:false,code:"NSFAS_APPEAL_DRAFT_INVALID"};
    const parent=await workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});
