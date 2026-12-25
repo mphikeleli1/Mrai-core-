@@ -433,7 +433,41 @@ export function createCore({
                   directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
                 }
                 if (!directReplies && appealGrant) {
-                  if (typeof studentStatement !== "string" || !studentStatement.trim()) {
+                  let existingRecords = null;
+                  try { existingRecords = await nsfasCaseService?.listCases?.({actorId:identity.actorId}); } catch {}
+                  const existingDraft = existingRecords?.ok === true ? existingRecords.records.find(item => item.recordType === "nsfas-appeal-draft" && item.recordId === "nsfas-appeal:" + intake.taskId) : null;
+                  const existingSubmission = existingRecords?.ok === true ? existingRecords.records.find(item => item.recordType === "nsfas-submission" && item.record?.caseRef === "nsfas:" + intake.taskId) : null;
+                  const entityValue = type => activeEntities.find(item => item?.type === type)?.value;
+                  const submissionStatus = entityValue("nsfas_submission_status")?.trim().toUpperCase();
+                  const trackingRequested = entityValue("nsfas_tracking_request")?.trim().toUpperCase() === "YES";
+                  if (existingDraft && submissionStatus === "SUBMITTED" && !existingSubmission) {
+                    const submittedAt = entityValue("nsfas_submission_date");
+                    const channel = entityValue("nsfas_submission_channel");
+                    const receiptReference = entityValue("nsfas_receipt_reference");
+                    if (!submittedAt) directReplies = ["What date did you submit the appeal?"];
+                    else if (!channel) directReplies = ["Where did you submit it, for example through myNSFAS or another channel?"];
+                    else if (!receiptReference) directReplies = ["What receipt number or reference did NSFAS give you?"];
+                    else if (typeof nsfasCaseService?.recordSubmission === "function") {
+                      const recorded = await nsfasCaseService.recordSubmission({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:"nsfas-appeal:"+intake.taskId,submissionId:"nsfas-submission:"+intake.taskId,submittedAt,channel,receiptReference,ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                      directReplies = recorded?.ok ? ["I have recorded the submission details and receipt you provided against your existing NSFAS case. This is your report, not independent confirmation from NSFAS. Keep the original receipt safe."] : ["I couldn't safely record that submission receipt. Your existing case and draft remain unchanged. Please check the date and receipt details and try again."];
+                    } else directReplies = ["I can't record the submission receipt safely just now. Your existing case and draft remain unchanged."];
+                  } else if (existingSubmission && trackingRequested) {
+                    const decision = entityValue("nsfas_outcome_decision")?.trim().toUpperCase();
+                    const decisionDate = entityValue("nsfas_outcome_date");
+                    const reference = entityValue("nsfas_outcome_reference");
+                    if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
+                    else if (!decisionDate) directReplies = ["What date did NSFAS issue that update?"];
+                    else if (!reference) directReplies = ["What reference number appears on the NSFAS update?"];
+                    else if (typeof nsfasCaseService?.recordOutcome === "function") {
+                      const recorded = await nsfasCaseService.recordOutcome({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,submissionId:existingSubmission.recordId,outcomeId:"nsfas-outcome:"+intake.taskId+":"+Date.parse(decisionDate),decision,decisionDate,reference,ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                      directReplies = recorded?.ok ? ["I have added the NSFAS update to your case as information you reported. It has not been independently verified. Keep the official message for your records."] : ["I couldn't safely add that NSFAS update. Your existing case and receipt remain unchanged."];
+                    } else directReplies = ["I can't record the NSFAS update safely just now. Your existing case remains unchanged."];
+                  } else if (existingDraft) {
+                    const missing = Array.isArray(existingDraft.record?.missingEvidence) ? nsfasEvidenceLabels(existingDraft.record.missingEvidence) : [];
+                    directReplies = [existingDraft.record?.evidenceComplete === true && existingDraft.record?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
+                      ? "Your appeal draft and supporting evidence checklist are saved. Please review every detail, then submit it yourself through the official NSFAS channel. I cannot submit it for you. Nothing has been submitted by me."
+                      : "Your existing appeal draft is still being prepared. The supporting documents still needed are: "+(missing.length?missing.join("; "):"not yet confirmed")+". Nothing has been submitted."];
+                  } else if (typeof studentStatement !== "string" || !studentStatement.trim()) {
                     directReplies = ["In your own words, what happened that makes you believe NSFAS should reconsider its decision?"];
                   } else if (typeof requestedOutcome !== "string" || !requestedOutcome.trim()) {
                     directReplies = ["What would you like NSFAS to do after reviewing your case?"];
