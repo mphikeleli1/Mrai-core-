@@ -7,7 +7,7 @@ const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
 const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
-const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date"];
+const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason"];
 const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
 const NSFAS_EVIDENCE_LABELS = Object.freeze({
  "latest-SARS-ITA34":"your latest SARS income-tax assessment",
@@ -28,7 +28,7 @@ function nsfasEvidenceLabels(items){return Array.isArray(items)?items.map(item=>
 
 function nsfasRequiredFields(entities) {
   const status = Array.isArray(entities) ? entities.find(item => isRecord(item) && item.type === "nsfas_portal_status")?.value?.trim().toUpperCase().replace(/[ -]+/g,"_") : null;
-  return status === "REJECTED" ? [...NSFAS_BASE_FIELDS,...NSFAS_APPEAL_FIELDS] : NSFAS_BASE_FIELDS;
+  return status === "REJECTED" ? [...NSFAS_BASE_FIELDS,"nsfas_outcome_received_date",...NSFAS_APPEAL_FIELDS] : NSFAS_BASE_FIELDS;
 }
 function hasAllNsfasFields(entities) { return Array.isArray(entities) && nsfasRequiredFields(entities).every(type => entities.some(item => isRecord(item) && item.type === type && typeof item.value === "string" && item.value.trim().length > 0)); }
 function nsfasDetails(entities) {
@@ -50,7 +50,7 @@ function nsfasDetails(entities) {
   const groundAliases = {INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",HOUSEHOLD_INCOME_REDUCTION:"HOUSEHOLD_INCOME_DROPPED",PARENT_DIED:"PARENT_OR_GUARDIAN_DIED",GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DIED:"PARENT_OR_GUARDIAN_DIED",PARENT_GUARDIAN_DEATH:"PARENT_OR_GUARDIAN_DIED",SASSA:"SASSA_GRANT_RECIPIENT",SASSA_RECIPIENT:"SASSA_GRANT_RECIPIENT",ACADEMIC_RESULTS_INCORRECT:"INCORRECT_ACADEMIC_RESULTS",N_PLUS:"N_PLUS_RULE",DISABILITY:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTING_STUDIES:"DISABILITY_AFFECTED_STUDIES",DISABILITY_AFFECTS_STUDIES:"DISABILITY_AFFECTED_STUDIES",CHILDBIRTH:"GAVE_BIRTH_DURING_TERM",ONE_PARENT_PAYING_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",ONE_PARENT_SUPPORT_AFTER_DIVORCE:"ONE_PARENT_PAYS_AFTER_DIVORCE",FEW_TVET_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",TVET_FEW_SUBJECTS_LEFT:"FEW_TVET_SUBJECTS_LEFT",COURT_ORDERED_INDEPENDENT:"COURT_DECLARED_INDEPENDENT",OTHER:"OTHER"};
   const appealGround = groundAliases[groundRaw] ?? groundRaw;
   if (!studentCategory || !Number.isInteger(academicYear) || academicYear < 2020 || academicYear > 2100 ||
-      !portalStatus || !validText(reason,500) || !receivedDate) return null;
+      !portalStatus || !validText(reason,500) || (portalStatus === "REJECTED" && !receivedDate)) return null;
   if (portalStatus === "REJECTED" && (appealButtonVisible === null || !NSFAS_GROUNDS.has(appealGround))) return null;
   return {academicYear,studentCategory,portalStatus,reason,noticeDate:null,outcomeReceivedAt:receivedDate,appealButtonVisible:portalStatus === "REJECTED" ? appealButtonVisible : null,appealGround:portalStatus === "REJECTED" ? appealGround : null};
 }
@@ -431,6 +431,42 @@ export function createCore({
                   }
                 } catch {
                   directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
+                }
+                if (!directReplies && caseGrant && nsfasCaseService &&
+                    typeof nsfasCaseService.getCase === "function" &&
+                    typeof nsfasCaseService.saveCase === "function") {
+                  const caseId = "nsfas:" + intake.taskId;
+                  let currentCase;
+                  try {
+                    currentCase = await nsfasCaseService.getCase({actorId:identity.actorId,caseId});
+                  } catch {
+                    directReplies = ["I couldn't safely check your saved NSFAS case. Nothing has been changed. Please try again."];
+                  }
+                  if (!directReplies) {
+                    const currentRecord = currentCase?.ok === true ? currentCase.record : null;
+                    const missing = currentCase?.ok !== true && currentCase?.code !== "WORK_RECORD_NOT_FOUND";
+                    if (missing) {
+                      directReplies = ["I couldn't safely check your saved NSFAS case. Nothing has been changed. Please try again."];
+                    } else {
+                      const fields = ["academicYear","studentCategory","portalStatus","reason","noticeDate","outcomeReceivedAt","appealButtonVisible","appealGround"];
+                      const unchanged = currentRecord && fields.every(field => currentRecord[field] === details[field]);
+                      if (!unchanged) {
+                        let savedCase;
+                        try {
+                          savedCase = await nsfasCaseService.saveCase({
+                            actorId:identity.actorId,eventId,taskId:intake.taskId,caseId,
+                            expectedVersion:currentCase?.ok === true ? currentCase.version : 0,
+                            ...details,ownerConfirmed:true,consentId:caseGrant.consentId,purposeHash:caseGrant.purposeHash
+                          });
+                        } catch {
+                          savedCase = null;
+                        }
+                        if (!savedCase?.ok) {
+                          directReplies = ["I couldn't safely update your NSFAS case. Your existing details have been left unchanged. Please try again."];
+                        }
+                      }
+                    }
+                  }
                 }
                 if (!directReplies && appealGrant) {
                   let existingRecords = null;
