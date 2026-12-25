@@ -897,3 +897,14 @@ test("government outcome reports require separate exact permission before saving
  assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:write");assert.equal(recordCalls.length,0);
  assert.ok(calls.sealed.some(value=>Array.isArray(value?.buttons)&&value.buttons.some(button=>button.buttonId==="consent:grant:consent-request-1")));
 });
+
+test("a granted government case-report permission saves only the task-bound unverified report",async()=>{
+ const task={taskId:"task-gov-grant",threadId:"thread-gov-grant",ownerActorId:"actor-1",version:9,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-456"}]};
+ const recordCalls=[];
+ const consentService={async decide(args){return{outcome:"granted",consentId:"consent-gov-write",taskId:task.taskId,scope:"government:case:write",purposeHash:"sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e"};}};
+ const {core}=harness({requestContext:[task],consentService,governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved",recordType:"government-submission-receipt"};}}});
+ const hash="sha256:"+"b".repeat(64);
+ const result=await core.handle({...base,eventId:"evt-gov-grant",providerEventId:"provider-gov-grant",eventType:"button",payload:{selectionId:"consent:grant:request-gov-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"government_case_report_saved");assert.equal(recordCalls.length,1);assert.equal(recordCalls[0].taskId,task.taskId);assert.equal(recordCalls[0].taskVersion,9);assert.equal(recordCalls[0].status,"SUBMITTED");assert.equal(recordCalls[0].receiptReference,"SASSA-456");
+ assert.equal(recordCalls[0].consentAuthorization.consentId,"consent-gov-write");
+});
