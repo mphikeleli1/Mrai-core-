@@ -483,18 +483,29 @@ export function createCore({
                   const submissionStatus = entityValue("nsfas_submission_status")?.trim().toUpperCase();
                   const trackingRequested = entityValue("nsfas_tracking_request")?.trim().toUpperCase() === "YES";
                   const evidenceSource = entityValue("nsfas_evidence_source")?.trim().toUpperCase();
-                  const externalEvidenceType = entityValue("nsfas_evidence_type")?.trim();
-                  const externalEvidenceDescription = entityValue("nsfas_evidence_description")?.trim() || (externalEvidenceType ? "Student reports uploading this document directly to myNSFAS." : null);
-                  if (existingDraft && evidenceSource === "MYNSFAS" && !externalEvidenceType) {
-                    directReplies = ["Which supporting document did you upload directly on myNSFAS? Tell me its name so I can update the correct item in your checklist."];
-                  } else if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceType && typeof nsfasCaseService?.recordStudentReportedEvidence === "function") {
-                    const recorded = await nsfasCaseService.recordStudentReportedEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,evidenceId:"nsfas-evidence-external:"+eventId,evidenceType:externalEvidenceType,description:externalEvidenceDescription,source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
-                    if (recorded?.ok) {
-                      const refreshed = await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:existingDraft.recordId,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
-                      directReplies = refreshed?.ok
-                        ? ["I have recorded that you uploaded "+externalEvidenceType.replaceAll("_"," ")+" directly on myNSFAS. This is your report and has not been independently verified. Your checklist now shows: "+(refreshed.missingEvidence?.length?nsfasEvidenceLabels(refreshed.missingEvidence).join("; ")+" still needed.":"all listed evidence received; please review the appeal before submitting.")]
-                        : ["I have recorded your report of the myNSFAS upload, but could not refresh the checklist yet. The report remains marked as unverified."];
-                    } else directReplies = ["I could not safely record that myNSFAS upload. Your existing appeal checklist remains unchanged. Please try again."];
+                  const externalEvidenceTypes = [...new Set(activeEntities.filter(item=>item?.type==="nsfas_evidence_type"&&typeof item.value==="string").map(item=>item.value.trim()).filter(Boolean))];
+                  const externalEvidenceDescription = entityValue("nsfas_evidence_description")?.trim() || "Student reports uploading this document directly to myNSFAS.";
+                  if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceTypes.length===0) {
+                    directReplies = ["Which supporting documents did you upload directly on myNSFAS? Tell me their names so I can update the correct items in your checklist."];
+                  } else if (existingDraft && evidenceSource === "MYNSFAS" && externalEvidenceTypes.length && typeof nsfasCaseService?.recordStudentReportedEvidence === "function") {
+                    const evidenceCheck = await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId:"nsfas:"+intake.taskId,appealGround:existingDraft.record.appealGround});
+                    const stillMissing = evidenceCheck?.ok===true && Array.isArray(evidenceCheck.missingEvidence) ? evidenceCheck.missingEvidence : [];
+                    if (!externalEvidenceTypes.every(type=>stillMissing.includes(type))) {
+                      directReplies = ["I couldn't match every document you named to an item still missing from this appeal. I haven't changed your checklist. Please tell me which of the outstanding documents you uploaded."];
+                    } else {
+                      const recordedTypes=[];
+                      let failedType=null;
+                      for (const [index,evidenceType] of externalEvidenceTypes.entries()) {
+                        const recorded = await nsfasCaseService.recordStudentReportedEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,evidenceId:"nsfas-evidence-external:"+eventId+":"+index,evidenceType,description:externalEvidenceDescription,source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                        if (!recorded?.ok) { failedType=evidenceType; break; }
+                        recordedTypes.push(evidenceType);
+                      }
+                      const refreshed = recordedTypes.length ? await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:existingDraft.recordId,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash}) : null;
+                      if (failedType) directReplies = ["I recorded "+recordedTypes.length+" of the documents you reported, but couldn't record "+failedType.replaceAll("_"," ")+". The saved checklist has been refreshed where possible. These reports are not independently verified."];
+                      else directReplies = refreshed?.ok
+                        ? ["I have recorded your report that you uploaded "+recordedTypes.map(type=>type.replaceAll("_"," ")).join(", ")+" directly on myNSFAS. These reports have not been independently verified. Your checklist now shows: "+(refreshed.missingEvidence?.length?nsfasEvidenceLabels(refreshed.missingEvidence).join("; ")+" still needed.":"all listed evidence received; please review the appeal before submitting.")]
+                        : ["I have recorded your report of the myNSFAS uploads, but could not refresh the checklist yet. The reports remain marked as unverified."];
+                    }
                   } else if (existingDraft && submissionStatus === "SUBMITTED" && !existingSubmission) {
                     const submittedAt = entityValue("nsfas_submission_date");
                     const channel = entityValue("nsfas_submission_channel");
