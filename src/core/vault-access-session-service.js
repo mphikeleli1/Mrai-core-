@@ -13,7 +13,7 @@ export function createVaultAccessSessionService({repository,clock=()=>new Date()
    let createdAt;try{createdAt=await now();}catch{return{ok:false,code:"VAULT_SESSION_CLOCK_UNAVAILABLE"};}
    const expiresAt=new Date(Date.parse(createdAt)+ttlMs).toISOString();
    let sessionId,grant;try{sessionId=randomUUID();grant="v1."+randomToken();}catch{return{ok:false,code:"VAULT_SESSION_RANDOMNESS_UNAVAILABLE"};}
-   if(!text(sessionId)||!/^v1\\.[a-f0-9]{64}$/.test(grant))return{ok:false,code:"VAULT_SESSION_RANDOMNESS_UNAVAILABLE"};
+   if(!text(sessionId)||!/^v1\.[a-f0-9]{64}$/.test(grant))return{ok:false,code:"VAULT_SESSION_RANDOMNESS_UNAVAILABLE"};
    try{
     const created=await repository.create({sessionId,identityId,tokenHash:await digest(grant),deviceHash:await digest(deviceId),createdAt,expiresAt});
     if(!created?.ok||!text(created.actorId))return{ok:false,code:"VAULT_SESSION_PERSISTENCE_UNAVAILABLE"};
