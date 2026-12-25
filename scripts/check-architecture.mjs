@@ -109,8 +109,8 @@ if (!interpreterSource.includes("registeredDestinations") || !interpreterSource.
 if (/NSFAS|SASSA|Home Affairs|government\.service-assistance|nsfas\.student-funding/.test(interpreterSource)) {
   fail("The shared AI interpreter must not contain destination-specific routing or rule-book instructions.");
 }
-if (!coreHandlerSource.includes("resolveDestination?.(proposal.destinationRef)") || !coreHandlerSource.includes("listDestinations?.()")) {
-  fail("Core must validate AI destination references against the universal registry before routing.");
+if (!coreHandlerSource.includes("resolveDestination?.(proposal.destinationRef)") || !coreHandlerSource.includes("searchDestinations?.(envelope.content") || !coreHandlerSource.includes("destinationRef")) {
+  fail("Core must retrieve relevant destinations from the universal registry and validate AI destination references before routing.");
 }
 if (!workerSource.includes("createRuleBookLoader") || !workerSource.includes("env.MRAI_RULEBOOKS") || !workerSource.includes("ruleBookConfig.domainPacks")) {
   fail("The Worker must load optional declarative rule books through the single shared catalogue binding.");
