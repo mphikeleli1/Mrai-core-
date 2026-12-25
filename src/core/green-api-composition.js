@@ -3,6 +3,10 @@ import {createTaskService} from "./task-service.js";
 import {createApprovalService} from "./approval-service.js";
 import {createD1ApprovalRepository} from "../infrastructure/d1-approval-repository.js";
 import {createCapabilityRegistry} from "./capability-registry.js";
+import {PROFESSIONAL_WORK_CAPABILITIES,PROFESSIONAL_WORK_DOMAIN_PACK} from "./professional-work-os.js";
+import {TRADES_OS_CAPABILITIES,TRADES_OS_DOMAIN_PACK} from "./trades-os.js";
+import {NSFAS_CAPABILITY,NSFAS_DOMAIN_PACK} from "./nsfas-student-support.js";
+import {GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "./government-services.js";
 import {createDefaultCapabilityCatalogue} from "./default-capability-catalogue.js";
 import {createRequestIntakeCoordinator} from "./request-intake-coordinator.js";
 import {createD1TaskRepository} from "../infrastructure/d1-task-repository.js";
@@ -74,8 +78,8 @@ export function createGreenApiCoreComposition({
  const approvalRepository=createD1ApprovalRepository(db);
  const executionRepository=createD1ExecutionRepository(db);
  const capabilityRegistry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
-  capabilities:ruleBookCapabilities,
-  domainPacks:ruleBooks
+  capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY,...ruleBookCapabilities],
+  domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK,...ruleBooks]
  });
  const taskService=createTaskService({
   repository:taskRepository,
