@@ -870,7 +870,7 @@ test("Core can show the latest student-reported NSFAS outcome without claiming i
 test("a returning government portal user is reconnected to the same task and never marked submitted",async()=>{
  const task={taskId:"task-gov",threadId:"thread-gov",ownerActorId:"actor-1",identityId:"identity-1",version:7,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_operation",value:"open-official-portal"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_portal_returned",value:"yes"}]};
  const calls=[];
- const {core}=harness({
+ const {core,calls:ingressCalls}=harness({
   proposal:{summary:"I am back from the SASSA website",confidence:0.92,domainRef:"government.service-assistance",entities:task.entities,requestDisposition:"continue",taskId:"task-gov"},
   requestContext:[task],
   intakeResult:{outcome:"recorded",taskId:"task-gov",threadId:"thread-gov",taskStatus:"PREPARING",requestDisposition:"continue"},
@@ -880,5 +880,5 @@ test("a returning government portal user is reconnected to the same task and nev
  const result=await core.handle({...base,eventId:"evt-gov-return",providerEventId:"provider-gov-return",eventType:"text",content:"I am back from the SASSA website"});
  assert.equal(calls[0][0],"grant");assert.equal(calls[1][0],"return");assert.equal(calls[1][1].taskId,"task-gov");assert.equal(calls[1][1].taskVersion,7);assert.equal(calls[1][1].identityId,"identity-1");
  assert.equal(result.outcome,"proposal_ready");
- assert.match(calls.length? "Welcome back. I have reconnected you to the same government request. Your return is recorded as your report only; I have not confirmed that anything was submitted or accepted. What did the official website show?":"",/not confirmed/);
+ assert.ok(ingressCalls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("not confirmed that anything was submitted or accepted")));
 });
