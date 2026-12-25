@@ -24,3 +24,9 @@ test("active grant lookup remains bound to the originating task and scope",async
  assert.equal(lookup.taskId,"task-1");
  assert.equal(lookup.scope,"nsfas:appeal:prepare");
 });
+
+test("active grant lookup can require one exact consent grant ID",async()=>{
+ let lookup;const service=setup({async createRequest(){return true;},async consumeRequest(){},async getActiveGrantForTask(input){lookup=input;return{consentId:input.consentId,...input};}});
+ const result=await service.activeGrantForTask({actorId:"actor-1",taskId:"task-1",consentId:"consent:exact-1",scope:"government:portal:handoff",purposeHash});
+ assert.equal(result.consentId,"consent:exact-1");assert.equal(lookup.consentId,"consent:exact-1");
+});
