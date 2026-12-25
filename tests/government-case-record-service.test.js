@@ -40,3 +40,11 @@ test("a government case report cannot be saved with consent granted to another W
  assert.equal(result.code,"GOVERNMENT_REPORT_CONSENT_REQUIRED");
  assert.equal(h.calls.length,0);
 });
+
+test("government report authorization must explicitly name the reporting WhatsApp identity",async()=>{
+ const h=setup();
+ const result=await h.service.recordUserReport({actorId:"actor-1",identityId:"identity-1",taskId:"task-1",taskVersion:4,eventId:"event-auth-identity",status:"PENDING",consentAuthorization:{...consentAuthorization,identityId:"identity-other"}});
+ assert.equal(result.code,"GOVERNMENT_REPORT_REQUEST_INVALID");
+ assert.equal(h.grantLookups.length,0);
+ assert.equal(h.calls.length,0);
+});
