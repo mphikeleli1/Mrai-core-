@@ -46,6 +46,18 @@ function validatePack(pack,capabilityRefs){
     if(!record(provider)||!nonEmpty(provider.ref)||!READINESS.has(provider.readiness))throw new TypeError("Provider reference has invalid readiness");
   }
   if(!Array.isArray(pack.consentScopes)||!Array.isArray(pack.evidenceSchemas))throw new TypeError("Domain pack requires consent and evidence declarations");
+  if(pack.destinations!==undefined){
+    if(!Array.isArray(pack.destinations))throw new TypeError("Domain destinations must be an array");
+    const seen=new Set();
+    for(const destination of pack.destinations){
+      if(!record(destination)||!nonEmpty(destination.ref)||!nonEmpty(destination.name)||!nonEmpty(destination.authority)||!nonEmpty(destination.readiness))throw new TypeError("Destination requires ref, name, authority and readiness");
+      if(seen.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
+      seen.add(destination.ref);
+      if(destination.capabilityRef&&!pack.capabilityRefs.includes(destination.capabilityRef))throw new TypeError("Destination capability must belong to its domain pack");
+      if(destination.sourceRef&&!pack.authoritativeSources.some(source=>source.id===destination.sourceRef))throw new TypeError("Destination references an unknown authoritative source");
+      if(destination.providerRef&&!pack.providerRefs.some(provider=>provider.ref===destination.providerRef))throw new TypeError("Destination references an unknown provider");
+    }
+  }
   return pack;
 }
 
@@ -63,16 +75,16 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     if(capMap.has(cap.ref))throw new TypeError("Duplicate capability reference: "+cap.ref);
     capMap.set(cap.ref,deepFreeze(cap));
   }
-  const refs=new Set(capMap.keys()),packMap=new Map();
+  const refs=new Set(capMap.keys()),packMap=new Map(),destinationMap=new Map();
   for(const raw of domainPacks){
     const pack=clonePlain(raw);
     validatePack(pack,refs);
     if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
-    packMap.set(pack.id,deepFreeze(pack));
+    for(const destination of pack.destinations??[]){\n      if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);\n      destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));\n    }\n    packMap.set(pack.id,deepFreeze(pack));
   }
   return Object.freeze({
     resolveCapability(ref){return capMap.get(ref)??null;},
-    resolveDomainPack(id){return packMap.get(id)??null;},
+    resolveDomainPack(id){return packMap.get(id)??null;},\n    resolveDestination(ref){return destinationMap.get(ref)??null;},\n    listDestinations(){return Object.freeze([...destinationMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
     isExecutableAction({capabilityRef,actionRef,providerRef}){
       const capability=capMap.get(capabilityRef);
       if(!capability||!capability.actions.includes(actionRef))return false;

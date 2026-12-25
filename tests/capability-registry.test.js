@@ -65,3 +65,19 @@ test("only declared actions with a VERIFIED provider are executable",()=>{
  const preparationOnly=createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[pack("not-ready",["shared.prepare"])]});
  assert.equal(preparationOnly.isExecutableAction({capabilityRef:"shared.prepare",actionRef:"prepare",providerRef:"official-provider"}),false);
 });
+
+test("new destinations register centrally without adding Core branches",()=>{
+ const destination={ref:"future.city-permits",name:"City permits",authority:"Municipality",readiness:"PREPARATION_ONLY",sourceRef:"official-source",providerRef:"official-provider",capabilityRef:"shared.discover"};
+ const registry=createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[{...pack("future-services",["shared.discover"]),destinations:[destination]}]});
+ assert.equal(registry.resolveDestination("future.city-permits").domainRef,"future-services");
+ assert.equal(registry.resolveDestination("future.city-permits").capabilityRef,"shared.discover");
+ assert.equal(registry.listDestinations().length,1);
+});
+test("destination references cannot cross-wire capabilities, sources or providers",()=>{
+ const bad={...pack("bad",["shared.discover"]),destinations:[{ref:"bad.destination",name:"Bad",authority:"Authority",readiness:"PREPARATION_ONLY",capabilityRef:"other.capability"}]};
+ assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[bad]}),/capability must belong/);
+});
+test("duplicate destination references across packs are rejected",()=>{
+ const d={ref:"same.ref",name:"Same",authority:"Authority",readiness:"PREPARATION_ONLY"};
+ assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[{...pack("one",["shared.discover"]),destinations:[d]},{...pack("two",["shared.discover"]),destinations:[d]}]}),/Duplicate destination/);
+});
