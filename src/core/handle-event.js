@@ -441,6 +441,15 @@ export function createCore({
             return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
           }
           if (contextSaved !== true) return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE");
+          if (typeof requestIntakeCoordinator.contextForTask === "function") {
+            let persistedTaskContext;
+            try { persistedTaskContext = await requestIntakeCoordinator.contextForTask(identity.actorId,intake.taskId); }
+            catch { return reject("REQUEST_CONTEXT_PERSISTENCE_UNAVAILABLE"); }
+            if (!proposal?.domainRef && persistedTaskContext?.domainRef) {
+              proposal = {...proposal,domainRef:persistedTaskContext.domainRef,destinationRef:persistedTaskContext.destinationRef??proposal.destinationRef};
+              result = {...result,proposal:{...result.proposal,domainRef:proposal.domainRef,destinationRef:proposal.destinationRef}};
+            }
+          }
           if (proposal?.domainRef === "government.service-assistance") {
             let governmentTask;
             try {
@@ -497,7 +506,7 @@ export function createCore({
                 }] : ["I couldn't request permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
               }
             } else if (result.outcome === "proposal_ready") {
-              const service = capabilityRegistry?.resolveDestination?.(entityValue("government_service_ref")) ?? null;
+              const service = capabilityRegistry?.resolveDestination?.(governmentTask?.destinationRef ?? entityValue("government_service_ref")) ?? null;
               directReplies = service
                 ? [`This service is handled by ${service.authority}. I can help you prepare it and guide you to the official route. Nothing has been opened or submitted.`]
                 : ["I understand that you need help with a government service. Which official service or website should we continue with? Nothing has been opened or submitted."];
