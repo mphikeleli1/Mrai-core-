@@ -24,9 +24,9 @@ export function createCloudflareBrowserRunAdapter({browserBinding,puppeteer,port
     const cdp=await page.createCDPSession();
     const liveView=await cdp.send("Cloudflare.getLiveView",{mode:"tab",expiresInMs:300000});
     if(!validText(liveView?.devtoolsFrontendUrl,4096)||!liveView.devtoolsFrontendUrl.startsWith("https://live.browser.run/"))return Object.freeze({outcome:"unknown",code:"BROWSER_HANDOFF_LINK_UNAVAILABLE"});
-    await browser.disconnect();handedOff=true;
     const now=Date.parse(clock.now());
     if(!Number.isFinite(now))return Object.freeze({outcome:"unknown",code:"BROWSER_HANDOFF_CLOCK_INVALID"});
+    await browser.disconnect();handedOff=true;
     return Object.freeze({outcome:"handoff_ready",actorId,taskId,portalRef,authority:portal.authority,officialUrl:finalUrl.toString(),handoffUrl:liveView.devtoolsFrontendUrl,handoffUrlExpiresAt:new Date(now+300000).toISOString(),sessionKeepAliveMs:keepAliveMs,requiresUserAction:true,submissionPerformed:false,credentialsCollected:false});
    }catch{return Object.freeze({outcome:"unknown",code:"BROWSER_HANDOFF_UNAVAILABLE"});}
    finally{if(browser&&!handedOff){try{await browser.close();}catch{}}}

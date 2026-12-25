@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createGovernmentPortalRegistry,GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "../src/core/government-services.js";
 import {createCloudflareBrowserRunAdapter} from "../src/core/cloudflare-browser-run-adapter.js";
+import {createCapabilityRegistry} from "../src/core/capability-registry.js";
+import {createDefaultCapabilityCatalogue} from "../src/core/default-capability-catalogue.js";
 test("government services are a declarative destination on shared Core capabilities",()=>{
  const registry=createGovernmentPortalRegistry();
  assert.equal(GOVERNMENT_SERVICE_CAPABILITY.ref,"government.service-assistance");
@@ -9,6 +11,9 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK.providerRefs[0].readiness,"NOT_CONFIGURED");
  assert.equal(registry.resolvePortal("sassa.services").url,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.equal(registry.resolvePortal("unknown"),null);
+ const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
+ assert.ok(catalogue.resolveDomainPack("south-african-government"));
+ assert.ok(catalogue.resolveCapability("government.service-assistance"));
 });
 function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed"}={}){
  const calls=[];
