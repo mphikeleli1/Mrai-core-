@@ -50,7 +50,7 @@ export function createGovernmentPortalHandoffService({browserRunAdapter,requestI
   },
   async recordReturn(args){
    const {actorId,identityId,taskId,taskVersion,eventId,portalRef,consentAuthorization}=args??{};
-   if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!valid(portalRef)||!Number.isSafeInteger(taskVersion)||taskVersion<0||consentAuthorization?.scope!=="government:portal:handoff"||consentAuthorization.taskId!==taskId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return denied("GOVERNMENT_RETURN_REQUEST_INVALID");
+   if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!valid(portalRef)||!Number.isSafeInteger(taskVersion)||taskVersion<0||consentAuthorization?.scope!=="government:portal:handoff"||consentAuthorization.taskId!==taskId||consentAuthorization.identityId!==identityId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return denied("GOVERNMENT_RETURN_REQUEST_INVALID");
    let task;try{task=await requestIntakeCoordinator.contextForTask(actorId,taskId);}catch{return denied("GOVERNMENT_TASK_LOOKUP_UNAVAILABLE");}
    if(!task||task.ownerActorId!==actorId||task.taskId!==taskId||task.version!==taskVersion||task.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||task.status!=="PREPARING")return denied("GOVERNMENT_TASK_NOT_CURRENT");
    let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,identityId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return denied("GOVERNMENT_RETURN_CONSENT_UNAVAILABLE");}
