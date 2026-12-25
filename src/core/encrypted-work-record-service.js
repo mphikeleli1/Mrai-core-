@@ -34,6 +34,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    const row=await repository.get({ownerActorId:actorId,domain,recordType,recordId});
    if(!row)return{ok:false,code:"WORK_RECORD_NOT_FOUND"};
    const record=await artifactSealer.open({ciphertext:row.ciphertext,hash:row.hash},{ownerId:actorId,eventId:row.lastEventId,purpose:"work-record:"+domain+":"+recordType+":"+recordId});
+   if(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&consentAuthorization?.scope==="government:case:report"&&record?.taskId!==consentAuthorization.taskId)return{ok:false,code:"CONSENT_REQUIRED",scope:"government:case:report"};
    return{ok:true,record,version:row.version};
   },
   async list({actorId,domain,consentAuthorization=null}){
@@ -56,7 +57,7 @@ export function createEncryptedWorkRecordService({repository,consentRepository,a
    }
    if(domain==="nsfas"||domain==="government") {
     const requiredScope=domain==="government"?(recordType==="government-portal-session"?"government:portal:handoff":(["government-case-status","government-submission-receipt"].includes(recordType)?"government:case:report":"government:case:write")):recordType==="nsfas-case"?"nsfas:case:write":"nsfas:appeal:prepare";
-    if(!consentAuthorization||consentAuthorization.scope!==requiredScope||(domain==="government"&&recordType==="government-portal-session"&&consentAuthorization.taskId!==recordId)||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
+    if(!consentAuthorization||consentAuthorization.scope!==requiredScope||(domain==="government"&&recordType==="government-portal-session"&&consentAuthorization.taskId!==recordId)||(domain==="government"&&["government-case-status","government-submission-receipt"].includes(recordType)&&record?.taskId!==consentAuthorization.taskId)||!valid(consentAuthorization.taskId)||!valid(consentAuthorization.consentId)||typeof consentAuthorization.purposeHash!=="string"||!/^sha256:[a-f0-9]{64}$/i.test(consentAuthorization.purposeHash)||typeof consentRepository.getActiveGrantForTask!=="function")return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
     const grant=await consentRepository.getActiveGrantForTask({actorId,taskId:consentAuthorization.taskId,consentId:consentAuthorization.consentId,scope:requiredScope,purposeHash:consentAuthorization.purposeHash,now:clock()});
     if(!grant)return{ok:false,code:"EXACT_CONSENT_REQUIRED",scope:requiredScope};
    } else if(!await allowed(actorId,domain,"write"))return{ok:false,code:"CONSENT_REQUIRED",scope:scope(domain,"write")};
