@@ -26,7 +26,7 @@ export function createCloudflareAiInterpreter({ai,model}){
  if(!ai||typeof ai.run!=="function"||!valid(model,200))throw new TypeError("Cloudflare AI binding and explicit model are required");
  return Object.freeze({async interpret({content,modality,channel,requestContext=[],registeredDestinations=[],ruleBookInstructions=[]}){
   if(!valid(content)||modality!=="text"&&modality!=="voice_transcript"||channel!=="whatsapp")throw new TypeError("Unsupported interpretation input");
-  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,threadId:task.threadId,status:task.status,pausedFromStatus:task.pausedFromStatus??null,capabilityRef:task.capabilityRef,domainRef:task.domainRef??null,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
+  const candidates=Array.isArray(requestContext)?requestContext.slice(0,10).map(task=>({taskId:task.taskId,threadId:task.threadId,status:task.status,pausedFromStatus:task.pausedFromStatus??null,capabilityRef:task.capabilityRef,domainRef:task.domainRef??null,destinationRef:task.destinationRef??null,goalSummary:task.goalSummary,entities:task.entities,updatedAt:task.updatedAt})): [];
   const destinations=Array.isArray(registeredDestinations)?registeredDestinations.slice(0,500).filter(item=>item&&typeof item.ref==="string"&&typeof item.name==="string").map(item=>({ref:item.ref,name:item.name,authority:item.authority??null,readiness:item.readiness??"UNAVAILABLE"})):[];
   const instructions=Array.isArray(ruleBookInstructions)?ruleBookInstructions.slice(0,100).filter(item=>typeof item==="string"&&item.length<=4000):[];
   const prompt=[
