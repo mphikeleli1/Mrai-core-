@@ -3,11 +3,12 @@ const valid=(v,max=256)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const hash=v=>typeof v==="string"&&/^sha256:[a-f0-9]{64}$/i.test(v);
 function denied(code){return Object.freeze({outcome:"rejected",code,sideEffects:false});}
 /** Persists a bearer Live View URL only inside the owner's encrypted government task record. */
-export function createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,clock}){
+export function createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,consentService,clock}){
  if(!browserRunAdapter||typeof browserRunAdapter.openOfficialPortal!=="function")throw new TypeError("Browser Run adapter is required");
  if(!requestIntakeCoordinator||typeof requestIntakeCoordinator.contextForTask!=="function")throw new TypeError("Shared request task context is required");
  if(!workRecordService||typeof workRecordService.get!=="function"||typeof workRecordService.put!=="function")throw new TypeError("Shared encrypted work-record service is required");
  if(!clock||typeof clock.now!=="function")throw new TypeError("Clock is required");
+ if(!consentService||typeof consentService.activeGrantForTask!=="function")throw new TypeError("Task-bound consent verification is required");
  return Object.freeze({
   async open({actorId,identityId,taskId,taskVersion,portalRef,eventId,consentAuthorization}){
    if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!Number.isSafeInteger(taskVersion)||taskVersion<0||!valid(portalRef)||consentAuthorization?.scope!=="government:case:write"||consentAuthorization.taskId!==taskId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return denied("GOVERNMENT_HANDOFF_REQUEST_INVALID");
@@ -26,6 +27,25 @@ export function createGovernmentPortalHandoffService({browserRunAdapter,requestI
    let saved;try{saved=await workRecordService.put({actorId,eventId,domain:"government",recordType:"government-application",recordId:taskId,expectedVersion:existing?.version??0,record,consentAuthorization:authorization});}catch{return denied("GOVERNMENT_HANDOFF_PERSISTENCE_UNAVAILABLE");}
    if(saved?.ok!==true)return denied(saved?.code??"GOVERNMENT_HANDOFF_NOT_PERSISTED");
    return Object.freeze({outcome:"handoff_ready",taskId,portalRef,handoffUrl:opened.handoffUrl,handoffUrlExpiresAt:opened.handoffUrlExpiresAt,reused:false,submissionPerformed:false,credentialsCollected:false});
+  },
+  async recordReturn(args){
+   const {actorId,identityId,taskId,taskVersion,eventId,portalRef,consentAuthorization}=args??{};
+   if(!valid(actorId)||!valid(identityId)||!valid(taskId)||!valid(eventId)||!valid(portalRef)||!Number.isSafeInteger(taskVersion)||taskVersion<0||consentAuthorization?.scope!=="government:case:write"||consentAuthorization.taskId!==taskId||!valid(consentAuthorization.consentId)||!hash(consentAuthorization.purposeHash))return denied("GOVERNMENT_RETURN_REQUEST_INVALID");
+   let task;try{task=await requestIntakeCoordinator.contextForTask(actorId,taskId);}catch{return denied("GOVERNMENT_TASK_LOOKUP_UNAVAILABLE");}
+   if(!task||task.ownerActorId!==actorId||task.taskId!==taskId||task.version!==taskVersion||task.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||task.status!=="PREPARING")return denied("GOVERNMENT_TASK_NOT_CURRENT");
+   let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return denied("GOVERNMENT_RETURN_CONSENT_UNAVAILABLE");}
+   if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return denied("GOVERNMENT_RETURN_CONSENT_REQUIRED");
+   const authorization={scope:grant.scope,taskId,consentId:grant.consentId,purposeHash:grant.purposeHash};
+   let existing;try{existing=await workRecordService.get({actorId,domain:"government",recordType:"government-application",recordId:taskId,consentAuthorization:authorization});}catch{return denied("GOVERNMENT_RECORD_LOOKUP_UNAVAILABLE");}
+   if(existing?.ok!==true)return denied(existing?.code??"GOVERNMENT_HANDOFF_NOT_FOUND");
+   const prior=existing.record,hand=prior?.browserHandoff;
+   if(prior?.taskId!==taskId||prior?.taskVersion!==taskVersion||prior?.identityId!==identityId||hand?.portalRef!==portalRef||hand?.submissionPerformed!==false||hand?.credentialsCollected!==false||!valid(hand?.handoffUrl,4096))return denied("GOVERNMENT_HANDOFF_NOT_MATCHED");
+   if(hand.returnedAt)return Object.freeze({outcome:"return_recorded",taskId,portalRef,returnedAt:hand.returnedAt,reused:true,submissionVerified:false});
+   const returnedAt=clock.now();if(!valid(returnedAt)||Number.isNaN(Date.parse(returnedAt)))return denied("GOVERNMENT_RETURN_CLOCK_INVALID");
+   const record={...prior,browserHandoff:{...hand,returnedAt,returnStatus:"USER_REPORTED_RETURN",userReportedReturn:true,submissionVerified:false}};
+   let saved;try{saved=await workRecordService.put({actorId,eventId,domain:"government",recordType:"government-application",recordId:taskId,expectedVersion:existing.version,record,consentAuthorization:authorization});}catch{return denied("GOVERNMENT_RETURN_PERSISTENCE_UNAVAILABLE");}
+   if(saved?.ok!==true)return denied(saved?.code??"GOVERNMENT_RETURN_NOT_PERSISTED");
+   return Object.freeze({outcome:"return_recorded",taskId,portalRef,returnedAt,reused:false,submissionVerified:false});
   }
  });
 }
