@@ -70,3 +70,10 @@ test("normalizes an untrusted destination hint for later Core registry validatio
  const result=await interpreter.interpret({content:"Help",modality:"text",channel:"whatsapp"});
  assert.equal(result.domainRef,"not.registered");
 });
+
+test("extracts government portal outcomes only as unverified user reports",async()=>{
+ const {interpreter,calls}=harness(JSON.stringify({summary:"I submitted my SASSA application",confidence:0.9,clarificationRequired:false,entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_receipt_reference",value:"SASSA-123"}],requestDisposition:"continue",taskId:"task-gov",domainRef:"government.service-assistance"}));
+ const result=await interpreter.interpret({content:"I submitted my SASSA application. Receipt SASSA-123.",modality:"text",channel:"whatsapp",requestContext:[{taskId:"task-gov",status:"PREPARING",domainRef:"government.service-assistance",entities:[]}]});
+ assert.equal(result.domainRef,"government.service-assistance");assert.deepEqual(result.entities,[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_receipt_reference",value:"SASSA-123"}]);
+ assert.match(calls[0].input.messages[0].content,/NOT_INDEPENDENTLY_VERIFIED/);
+});
