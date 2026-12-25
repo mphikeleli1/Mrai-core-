@@ -8,6 +8,9 @@ const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac7
 const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const GOVERNMENT_HANDOFF_SCOPE = "government:portal:handoff";
 const GOVERNMENT_HANDOFF_PURPOSE_HASH = "sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0";
+const GOVERNMENT_CASE_WRITE_SCOPE = "government:case:write";
+const GOVERNMENT_CASE_WRITE_PURPOSE_HASH = "sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e";
+const GOVERNMENT_REPORT_STATUSES = new Set(["SUBMITTED","PENDING","MORE_INFORMATION_REQUIRED","DECLINED","APPROVED","OTHER","UNKNOWN"]);
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason"];
 const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
@@ -124,7 +127,8 @@ export function createCore({
   nsfasCaseService,
   nsfasMediaConfirmationService,
   mediaIntakeService,
-  governmentPortalHandoffService
+  governmentPortalHandoffService,
+  governmentCaseRecordService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -426,6 +430,7 @@ export function createCore({
             const operation = entityValue("government_operation");
             const portalRef = entityValue("government_portal_ref");
             const returned = ["yes","true","returned","back"].includes((entityValue("government_portal_returned") ?? "").toLowerCase());
+            const reportedStatus = (entityValue("government_reported_status") ?? "").toUpperCase().replace(/[ -]+/g,"_");
             if (result.outcome === "proposal_ready" && returned && portalRef && governmentTask?.status === "PREPARING" && governmentPortalHandoffService && consentService) {
               let grant = null, recorded = null;
               try {
@@ -439,6 +444,18 @@ export function createCore({
               directReplies = recorded?.outcome === "return_recorded"
                 ? ["Welcome back. I've reconnected you to the same government request. Your return is recorded as your report only; I have not confirmed that anything was submitted or accepted. What did the official website show?"]
                 : ["I couldn't safely reconnect that website visit to your saved government request. Nothing has been marked as submitted or accepted. Please continue from your existing request and tell me what happened."];
+            } else if (result.outcome === "proposal_ready" && GOVERNMENT_REPORT_STATUSES.has(reportedStatus) && consentService && typeof consentService.request === "function") {
+              let reportRequest;
+              try {
+                reportRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_CASE_WRITE_SCOPE,purposeHash:GOVERNMENT_CASE_WRITE_PURPOSE_HASH,eventId});
+              } catch { reportRequest = null; }
+              directReplies = reportRequest?.outcome === "pending" ? [{
+                body:"May I save this update in your private government case as information you reported? It will not be treated as confirmed by the department.",
+                buttons:[
+                  {type:"reply",buttonId:"consent:grant:"+reportRequest.requestId,buttonText:"Allow"},
+                  {type:"reply",buttonId:"consent:deny:"+reportRequest.requestId,buttonText:"No"}
+                ]
+              }] : ["I couldn't ask permission to save this update just now. Nothing has been added to your government case."];
             } else if (result.outcome === "proposal_ready" && operation === "open-official-portal" && portalRef) {
               if (!consentService || typeof consentService.request !== "function") {
                 directReplies = ["I couldn't ask for permission to open the official website just now. Nothing has been opened or submitted. Please try again."];
@@ -924,7 +941,36 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.scope === GOVERNMENT_HANDOFF_SCOPE &&
+        if (consentDecision.scope === GOVERNMENT_CASE_WRITE_SCOPE &&
+            consentDecision.purposeHash === GOVERNMENT_CASE_WRITE_PURPOSE_HASH) {
+          if (consentDecision.outcome === "denied") {
+            outcome = "government_case_report_declined";
+            message = "No problem. I haven't saved that update. Your government request remains unchanged.";
+          } else {
+            outcome = "government_case_report_unavailable";
+            message = "I couldn't safely save that update. Your government request remains unchanged.";
+            const values = new Map((consentTask?.domainRef === "government.service-assistance" ? consentTask.entities ?? [] : []).filter(item => item && typeof item.type === "string" && typeof item.value === "string").map(item => [item.type,item.value.trim()]));
+            const status = (values.get("government_reported_status") ?? "").toUpperCase().replace(/[ -]+/g,"_");
+            if (governmentCaseRecordService && GOVERNMENT_REPORT_STATUSES.has(status) && consentTask?.status && ["PREPARING","NEEDS_INPUT"].includes(consentTask.status)) {
+              let recorded;
+              try {
+                recorded = await governmentCaseRecordService.recordUserReport({
+                  actorId:identity.actorId,identityId:identity.identityId,taskId:consentTask.taskId,taskVersion:consentTask.version,eventId,status,
+                  description:values.get("government_reported_description") ?? null,
+                  reportedAt:values.get("government_reported_date") ?? null,
+                  receiptReference:values.get("government_receipt_reference") ?? null,
+                  consentAuthorization:{scope:GOVERNMENT_CASE_WRITE_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
+                });
+              } catch { recorded = null; }
+              if (recorded?.outcome === "reported_saved") {
+                outcome = "government_case_report_saved";
+                message = status === "SUBMITTED"
+                  ? "I've saved your report that you submitted the application. This is your report only; I have not confirmed it with the department. If you received a receipt or reference number, tell me so I can add it to the same case."
+                  : "I've saved the update in your government case as information you reported. It has not been independently verified with the department.";
+              }
+            }
+          }
+        } else if (consentDecision.scope === GOVERNMENT_HANDOFF_SCOPE &&
             consentDecision.purposeHash === GOVERNMENT_HANDOFF_PURPOSE_HASH) {
           if (consentDecision.outcome === "denied") {
             outcome = "government_portal_handoff_declined";
