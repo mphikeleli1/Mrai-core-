@@ -643,7 +643,7 @@ test("NSFAS appeal draft asks permission to receive supporting documents in What
  assert.equal(result.replyQueued,true);
  assert.equal(storageRequest.scope,"nsfas:appeal:prepare");
  assert.equal(storageRequest.purposeHash,"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5");
- assert.match(calls.sealed.at(-1).body,/securely store the supporting documents/);
+ assert.match(calls.sealed.at(-1).body,/send the documents here for secure storage/);
  assert.match(calls.sealed.at(-1).body,/confirm each exact file/);
  assert.match(calls.sealed.at(-1).body,/upload them yourself on myNSFAS/);
  assert.equal(calls.sealed.at(-1).buttons[1].buttonText,"Upload on myNSFAS");
