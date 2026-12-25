@@ -467,8 +467,15 @@ export function createCore({
                   } else if (existingSubmission) {
                     directReplies = ["Your submission receipt is saved in your NSFAS case as information you provided. It is not independently verified. If NSFAS has sent you an update, tell me and I can add it to the same case."];
                   } else if (existingDraft) {
-                    const missing = Array.isArray(existingDraft.record?.missingEvidence) ? nsfasEvidenceLabels(existingDraft.record.missingEvidence) : [];
-                    directReplies = [existingDraft.record?.evidenceComplete === true && existingDraft.record?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
+                    let draftState = existingDraft.record;
+                    if (typeof nsfasCaseService?.refreshAppealDraftEvidence === "function") {
+                      try {
+                        const refreshed = await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:existingDraft.recordId,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                        if (refreshed?.ok) draftState = {...draftState,status:refreshed.status,missingEvidence:refreshed.missingEvidence,evidenceComplete:refreshed.evidenceComplete};
+                      } catch {}
+                    }
+                    const missing = Array.isArray(draftState?.missingEvidence) ? nsfasEvidenceLabels(draftState.missingEvidence) : [];
+                    directReplies = [draftState?.evidenceComplete === true && draftState?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
                       ? "Your appeal draft and supporting evidence checklist are saved. Please review every detail, then submit it yourself through the official NSFAS channel. I cannot submit it for you. Nothing has been submitted by me."
                       : "Your existing appeal draft is still being prepared. The supporting documents still needed are: "+(missing.length?missing.join("; "):"not yet confirmed")+". Nothing has been submitted."];
                   } else if (typeof studentStatement !== "string" || !studentStatement.trim()) {
@@ -743,9 +750,18 @@ export function createCore({
               if(!stored?.ok&&stored?.code==="MEDIA_EVIDENCE_LINK_PENDING")stored=await mediaIntakeService.ingest(ingestInput);
             }catch{stored={ok:false,code:"MEDIA_INTAKE_UNAVAILABLE"};}
             if(stored?.ok){
-              outcome="nsfas_document_saved";
               sideEffects=true;
-              replies=["I've stored "+metadata.fileName+" privately and linked it to your existing NSFAS appeal. It still needs review. Nothing has been submitted."];
+              let refreshed=null;
+              try{
+                refreshed=await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:mediaDecision.taskId,caseId:metadata.nsfasEvidence.caseId,draftId:"nsfas-appeal:"+mediaDecision.taskId,consentId:mediaDecision.consentId,purposeHash:mediaDecision.consentPurposeHash});
+              }catch{}
+              if(refreshed?.ok){
+                outcome="nsfas_document_saved";
+                replies=["I have stored "+metadata.fileName+" privately and updated your appeal supporting-document checklist. The document still needs review. Nothing has been submitted."];
+              }else{
+                outcome="nsfas_document_saved_checklist_update_pending";
+                replies=["I have stored "+metadata.fileName+" privately and linked it to your NSFAS case, but I could not refresh the appeal checklist yet. It is not marked as complete. I will retry that update when you continue. Nothing has been submitted."];
+              }
             }else if(stored?.code==="MEDIA_EVIDENCE_LINK_PENDING"){
               outcome="nsfas_document_link_pending";
               sideEffects=true;

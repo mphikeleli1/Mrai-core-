@@ -153,3 +153,16 @@ test("NSFAS submission receipts and student-reported outcomes are recorded in th
  assert.equal(history.records.at(-1).record.status,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
  assert.equal((await h.service.recordOutcome({actorId:"student-1",eventId:"event-6",taskId:"task-1",caseId:"case-1",submissionId:"missing-submission",outcomeId:"outcome-2",decision:"APPROVED",decisionDate:now,reference:"x",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash})).code,"NSFAS_SUBMISSION_NOT_FOUND");
 });
+
+test("adding Vault evidence refreshes the existing appeal draft checklist and readiness",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review.",requestedOutcome:"Please reassess.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ const refreshed=await h.service.refreshAppealDraftEvidence({actorId:"student-1",eventId:"event-4",taskId:"task-1",caseId:"case-1",draftId:"draft-1",consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
+ assert.equal(refreshed.evidenceComplete,true);
+ assert.deepEqual(refreshed.missingEvidence,[]);
+ const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(receipt.ok,true);
+});

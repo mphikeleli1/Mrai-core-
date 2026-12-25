@@ -672,7 +672,8 @@ test("exact NSFAS file confirmation is identity-bound before media intake downlo
  const metadata={downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf",nsfasEvidence:{caseId:"nsfas:"+task.taskId,evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"an official academic record",appealGround:"INCORRECT_ACADEMIC_RESULTS",evidenceEventId:"green-document-1"}};
  const nsfasMediaConfirmationService={async decide(input){decisionInput=input;return{outcome:"confirmed",taskId:task.taskId,providerEventId:"green-document-1",consentId:"consent:storage-1",consentScope:"nsfas:appeal:prepare",consentPurposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5",metadata};}};
  const mediaIntakeService={async ingest(input){ingestInput=input;return{ok:true};}};
- const nsfasCaseService={async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record"]};}};
+ let refreshInput;
+ const nsfasCaseService={async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record"]};},async refreshAppealDraftEvidence(input){refreshInput=input;return{ok:true,status:"DRAFT_EVIDENCE_REVIEW_REQUIRED",evidenceComplete:true,missingEvidence:[]};}};
  const {core,calls}=harness({requestContext:[task],nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService});
  const hash="sha256:"+"b".repeat(64);
  const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"media:confirm:"+"c".repeat(64),stanzaId:"media-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
@@ -684,6 +685,9 @@ test("exact NSFAS file confirmation is identity-bound before media intake downlo
  assert.equal(ingestInput.eventId,"green-document-1");
  assert.equal(ingestInput.consentId,"consent:storage-1");
  assert.equal(ingestInput.nsfasEvidence.ownerConfirmed,true);
+ assert.equal(refreshInput.taskId,task.taskId);
+ assert.equal(refreshInput.draftId,"nsfas-appeal:"+task.taskId);
+ assert.equal(result.outcome,"nsfas_document_saved");
  assert.equal(calls.interpretations.length,0);
 });
 
