@@ -79,7 +79,7 @@ test("destination references cannot cross-wire capabilities, sources or provider
  assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[bad]}),/capability must belong/);
 });
 test("duplicate destination references across packs are rejected",()=>{
- const d={ref:"same.ref",name:"Same",authority:"Authority",readiness:"PREPARATION_ONLY"};
+ const d={ref:"same.ref",name:"Same",authority:"Authority",readiness:"PREPARATION_ONLY",capabilityRef:"shared.discover"};
  assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[{...pack("one",["shared.discover"]),destinations:[d]},{...pack("two",["shared.discover"]),destinations:[d]}]}),/Duplicate destination/);
 });
 
