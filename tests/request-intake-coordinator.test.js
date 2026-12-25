@@ -120,3 +120,17 @@ test("registered government destination survives follow-up turns in the same enc
  assert.equal(contexts[0].domainRef,"government.service-assistance");
  assert.deepEqual(contexts[0].entities,[{type:"service",value:"document renewal"},{type:"jurisdiction",value:"South Africa"}]);
 });
+
+test("the exact destination reference survives encrypted task context and follow-up turns",async()=>{
+ const {coordinator}=harness();
+ const first=await coordinator.coordinate({actorId:"actor-1",eventId:"event-destination",outcome:"clarification_required",requestDisposition:"new"});
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-destination",proposal:{summary:"Help with student funding",domainRef:"nsfas.student-funding-support",destinationRef:"nsfas.student-funding",entities:[]}});
+ const firstContext=await coordinator.contextFor("actor-1");
+ assert.equal(firstContext[0].destinationRef,"nsfas.student-funding");
+ const exact=await coordinator.contextForTask("actor-1",first.taskId);
+ assert.equal(exact.destinationRef,"nsfas.student-funding");
+ await coordinator.recordContext({actorId:"actor-1",taskId:first.taskId,eventId:"event-destination-followup",proposal:{summary:"Help with student funding",entities:[{type:"nsfas_portal_status",value:"REJECTED"}]}});
+ const follow=await coordinator.contextFor("actor-1");
+ assert.equal(follow[0].destinationRef,"nsfas.student-funding");
+ assert.equal(follow[0].domainRef,"nsfas.student-funding-support");
+});
