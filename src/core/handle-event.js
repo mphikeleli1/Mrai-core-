@@ -955,7 +955,7 @@ export function createCore({
               let recorded;
               try {
                 recorded = await governmentCaseRecordService.recordUserReport({
-                  actorId:identity.actorId,identityId:identity.identityId,taskId:consentTask.taskId,taskVersion:consentTask.version,eventId,status,
+                  actorId:identity.actorId,identityId:identity.identityId,taskId:consentTask.taskId,taskVersion:consentTask.version,eventId,status,portalRef:values.get("government_portal_ref") ?? null,
                   description:values.get("government_reported_description") ?? null,
                   reportedAt:values.get("government_reported_date") ?? null,
                   receiptReference:values.get("government_receipt_reference") ?? null,
