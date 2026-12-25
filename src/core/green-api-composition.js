@@ -11,6 +11,8 @@ import {createIdentityVerifier} from "./identity-verifier.js";
 import {createD1IdentityRepository} from "../infrastructure/d1-identity-repository.js";
 import {createIdentityAccountService} from "./identity-account-service.js";
 import {createD1IdentityAccountRepository} from "../infrastructure/d1-identity-account-repository.js";
+import {createVaultAccessSessionService} from "./vault-access-session-service.js";
+import {createD1VaultAccessSessionRepository} from "../infrastructure/d1-vault-access-session-repository.js";
 import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event-repository.js";
 import {createD1WhatsAppDeliveryEvidenceRepository} from "../infrastructure/d1-whatsapp-delivery-evidence-repository.js";
 import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js";
@@ -62,6 +64,7 @@ export function createGreenApiCoreComposition({
  const identityRepository=createD1IdentityRepository(db);
  if(!!secureInteractionVerifier!==!!pinHasher)throw new TypeError("Secure identity interaction verifier and Argon2id PIN adapter must be configured together");
  const identityAccountRepository=createD1IdentityAccountRepository(db);
+ const vaultAccessSessionService=createVaultAccessSessionService({repository:createD1VaultAccessSessionRepository(db),clock:()=>clock?.now?.()??new Date().toISOString()});
  const taskRepository=createD1TaskRepository(db);
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
@@ -84,7 +87,7 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const workRecordRepository=createD1WorkRecordRepository(db);
- const vaultService=vaultBucket&&typeof vaultKeyHex==="string"?createVaultService({bucket:vaultBucket,repository:createD1VaultRepository(db),consentRepository:createD1ConsentRepository(db),vaultAccessVerifier,malwareScanner:vaultMalwareScanner,keyHex:vaultKeyHex,clock:()=>clock?.now?.()??new Date().toISOString()}):null;
+ const vaultService=vaultBucket&&typeof vaultKeyHex==="string"?createVaultService({bucket:vaultBucket,repository:createD1VaultRepository(db),consentRepository:createD1ConsentRepository(db),vaultAccessVerifier:vaultAccessSessionService,malwareScanner:vaultMalwareScanner,keyHex:vaultKeyHex,clock:()=>clock?.now?.()??new Date().toISOString()}):null;
  const invoiceNumberRepository=createD1InvoiceNumberRepository(db);
  const knowledgeRepository=createD1KnowledgeRepository(db);
  const knowledgeBaseService=createKnowledgeBaseService({repository:knowledgeRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,reviewAuthority:knowledgeReviewAuthority,clock});
@@ -105,7 +108,7 @@ export function createGreenApiCoreComposition({
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
-  repository:identityAccountRepository,secureInteractionVerifier,pinHasher,clock,
+  repository:identityAccountRepository,secureInteractionVerifier,pinHasher,vaultAccessSessionService,clock,
   idGenerator:{next:(context={})=>(context.kind??"identity") + ":" + (randomUUID?randomUUID():crypto.randomUUID())}
  }):null;
  const auditPort=audit??createD1AuditRepository(db,{idFactory:auditIdFactory??{create:({eventId,kind})=>eventId+":"+kind},clock});
@@ -127,6 +130,6 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:typeof vaultAccessVerifier?.verify==="function"?"CONFIGURED":"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:"CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
