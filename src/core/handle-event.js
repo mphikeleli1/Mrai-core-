@@ -17,7 +17,6 @@ async function governmentReportPurposeHash({taskId,taskVersion,identityId,entiti
   const payload = JSON.stringify({version:1,taskId,taskVersion,identityId,status,portalRef:values.get("government_portal_ref") ?? null,description:values.get("government_reported_description") ?? null,reportedAt:values.get("government_reported_date") ?? null,receiptReference:values.get("government_receipt_reference") ?? null});
   try { const digest = await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload)); return "sha256:"+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join(""); } catch { return null; }
 }
-const GOVERNMENT_CASE_REPORT_PURPOSE_HASH = "sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e";
 const GOVERNMENT_REPORT_STATUSES = new Set(["SUBMITTED","PENDING","MORE_INFORMATION_REQUIRED","DECLINED","APPROVED","OTHER","UNKNOWN"]);
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason"];
