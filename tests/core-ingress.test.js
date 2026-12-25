@@ -919,3 +919,18 @@ test("changed government report details invalidate the earlier consent grant",as
  assert.equal(result.outcome,"government_case_report_unavailable");assert.equal(recordCalls,0);
  assert.ok(calls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("details have changed")));
 });
+
+test("government service discovery identifies the registered authority without opening a portal",async()=>{
+ const entities=[{type:"government_service_ref",value:"sassa.social-assistance"}];
+ const task={taskId:"task-gov-discovery",threadId:"thread-gov-discovery",ownerActorId:"actor-1",identityId:"identity-1",version:1,status:"PREPARING",domainRef:"government.service-assistance",entities};
+ const {core,calls}=harness({
+  proposal:{summary:"Help me with social assistance",confidence:0.92,domainRef:"government.service-assistance",entities,requestDisposition:"continue",taskId:task.taskId},
+  requestContext:[task],
+  intakeResult:{outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:"PREPARING",requestDisposition:"continue"}
+ });
+ const result=await core.handle({...base,eventId:"evt-gov-discovery",providerEventId:"provider-gov-discovery",eventType:"text",content:"I need help with a social grant"});
+ assert.equal(result.outcome,"proposal_ready");
+ assert.ok(calls.sealed.some(value=>typeof value?.replyOverride?.[0]==="string"&&value.replyOverride[0].includes("South African Social Security Agency")));
+ assert.ok(calls.sealed.some(value=>typeof value?.replyOverride?.[0]==="string"&&value.replyOverride[0].includes("Nothing has been opened or submitted")));
+ assert.equal(calls.consents.length,0);
+});
