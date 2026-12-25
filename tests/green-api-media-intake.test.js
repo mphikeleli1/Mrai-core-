@@ -14,25 +14,24 @@ function harness({grant=true,fetchImpl}={}){
  });
  return{service,calls};
 }
-const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,consentId:"consent-1",vaultAccessGrant:"vault-session-grant",nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
+const input={actorId:"student-1",taskId:"task-1",eventId:"event-1",downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"record.pdf",contentType:"application/pdf",scope:"nsfas:appeal:prepare",purposeHash,consentId:"consent-1",nsfasEvidence:{caseId:"case-1",evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"Academic record",ownerConfirmed:true,evidenceEventId:"evidence-event-1"}};
 
 test("checks exact task consent before downloading and stores through shared Vault",async()=>{
  const h=harness();const result=await h.service.ingest(input);
  assert.equal(result.ok,true);assert.equal(result.itemRef,"vault:1");
  assert.equal(h.calls[0][0],"consent");assert.equal(h.calls[1][0],"vault");
  assert.equal(h.calls[1][1].consentAuthorization.consentId,"consent-1");
- assert.equal(h.calls[1][1].vaultAccessGrant,"vault-session-grant");
+ assert.equal("vaultAccessGrant" in h.calls[1][1],false);
  assert.equal(h.calls[2][0],"evidence");assert.equal(h.calls[2][1].vaultItemRef,"vault:1");
  assert.deepEqual([...h.calls[1][1].bytes],[...pdf]);
 });
-test("does not download an attachment until the student has an authenticated Vault grant",async()=>{
+test("downloads only after exact task consent and needs no PIN-backed Vault grant for NSFAS",async()=>{
  let downloads=0;
  const h=harness({fetchImpl:async()=>{downloads++;return new Response(pdf,{status:200,headers:{"content-type":"application/pdf"}});}});
- const {vaultAccessGrant,...withoutVaultGrant}=input;
- const result=await h.service.ingest(withoutVaultGrant);
- assert.equal(result.code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
- assert.equal(downloads,0);
- assert.equal(h.calls.length,1);
+ const result=await h.service.ingest(input);
+ assert.equal(result.ok,true);
+ assert.equal(downloads,1);
+ assert.equal(h.calls.filter(call=>call[0]==="vault").length,1);
 });
 test("does not download or store without exact active task consent",async()=>{
  const h=harness({grant:false});const result=await h.service.ingest(input);
