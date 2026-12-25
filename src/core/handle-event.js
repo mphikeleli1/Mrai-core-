@@ -438,7 +438,7 @@ export function createCore({
                   const caseId = "nsfas:" + intake.taskId;
                   let currentCase;
                   try {
-                    currentCase = await nsfasCaseService.getCase({actorId:identity.actorId,caseId});
+                    currentCase = await nsfasCaseService.getCase({actorId:identity.actorId,caseId,taskId:intake.taskId,consentId:caseGrant.consentId,purposeHash:caseGrant.purposeHash});
                   } catch {
                     directReplies = ["I couldn't safely check your saved NSFAS case. Nothing has been changed. Please try again."];
                   }
