@@ -8,8 +8,8 @@ const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac7
 const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const GOVERNMENT_HANDOFF_SCOPE = "government:portal:handoff";
 const GOVERNMENT_HANDOFF_PURPOSE_HASH = "sha256:a33c705c2212f5bab320b178bc30ccfee68f536e8352a76cc2165d91b8717ed0";
-const GOVERNMENT_CASE_WRITE_SCOPE = "government:case:report";
-const GOVERNMENT_CASE_WRITE_PURPOSE_HASH = "sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e";
+const GOVERNMENT_CASE_REPORT_SCOPE = "government:case:report";
+const GOVERNMENT_CASE_REPORT_PURPOSE_HASH = "sha256:c2925919227b6c5324ca0a7edd9f8f1e7ea7bcc4ff65469647980a2a9541599e";
 const GOVERNMENT_REPORT_STATUSES = new Set(["SUBMITTED","PENDING","MORE_INFORMATION_REQUIRED","DECLINED","APPROVED","OTHER","UNKNOWN"]);
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason"];
@@ -447,7 +447,7 @@ export function createCore({
             } else if (result.outcome === "proposal_ready" && GOVERNMENT_REPORT_STATUSES.has(reportedStatus) && consentService && typeof consentService.request === "function") {
               let reportRequest;
               try {
-                reportRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_CASE_WRITE_SCOPE,purposeHash:GOVERNMENT_CASE_WRITE_PURPOSE_HASH,eventId});
+                reportRequest = await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:GOVERNMENT_CASE_REPORT_SCOPE,purposeHash:GOVERNMENT_CASE_REPORT_PURPOSE_HASH,eventId});
               } catch { reportRequest = null; }
               directReplies = reportRequest?.outcome === "pending" ? [{
                 body:"May I save this update in your private government case as information you reported? It will not be treated as confirmed by the department.",
@@ -941,8 +941,8 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.scope === GOVERNMENT_CASE_WRITE_SCOPE &&
-            consentDecision.purposeHash === GOVERNMENT_CASE_WRITE_PURPOSE_HASH) {
+        if (consentDecision.scope === GOVERNMENT_CASE_REPORT_SCOPE &&
+            consentDecision.purposeHash === GOVERNMENT_CASE_REPORT_PURPOSE_HASH) {
           if (consentDecision.outcome === "denied") {
             outcome = "government_case_report_declined";
             message = "No problem. I haven't saved that update. Your government request remains unchanged.";
@@ -959,7 +959,7 @@ export function createCore({
                   description:values.get("government_reported_description") ?? null,
                   reportedAt:values.get("government_reported_date") ?? null,
                   receiptReference:values.get("government_receipt_reference") ?? null,
-                  consentAuthorization:{scope:GOVERNMENT_CASE_WRITE_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
+                  consentAuthorization:{scope:GOVERNMENT_CASE_REPORT_SCOPE,taskId:consentTask.taskId,consentId:consentDecision.consentId,purposeHash:consentDecision.purposeHash}
                 });
               } catch { recorded = null; }
               if (recorded?.outcome === "reported_saved") {
