@@ -13,7 +13,7 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(registry.resolvePortal("government.eservices").url,"https://www.eservices.gov.za/");
  assert.equal(registry.resolvePortal("government.contact-directory").url,"https://www.gov.za/about-government/contact-directory");
  assert.equal(registry.resolveSource("south-african-eservices-portal").verificationEvidenceUrl,"https://www.gov.za/services/online-services");
- assert.equal(registry.resolvePortal("unknown"),null);
+ assert.equal(registry.resolvePortal("unknown"),null);\n const social=registry.resolveService("sassa.social-assistance");assert.equal(social.authority,"South African Social Security Agency");assert.equal(social.portalRef,"sassa.services");\n assert.equal(registry.resolveService("dha.identity-and-civil-registration").authority,"Department of Home Affairs");\n assert.equal(registry.resolveService("dha.immigration-and-citizenship").portalRef,"dha.online");\n assert.equal(registry.resolveService("sars.tax-services").portalRef,"sars.home");\n assert.equal(registry.resolveService("nsfas.student-funding").authority,"National Student Financial Aid Scheme");\n assert.equal(registry.resolveService("unmapped-service"),null);\n assert.ok(registry.listServices().length>=6);
  const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"VERIFIED");assert.equal(sassaSource.lastCheckedAt,"2026-12-25");assert.equal(sassaSource.freshnessPolicy,"MAX_AGE_24_HOURS");assert.equal(sassaSource.verificationEvidenceUrl,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
@@ -60,7 +60,7 @@ test("does not open a portal when its official source has not been freshly verif
  assert.equal(result.code,"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH");assert.deepEqual(calls,[]);
 });
 
-test("rejects an official source whose verification is older than 24 hours",async()=>{
+test("rejects an official source whose verification is older than 30 days",async()=>{
  const base=createGovernmentPortalRegistry();const staleRegistry={resolvePortal:ref=>base.resolvePortal(ref),resolveSource:ref=>{const source=base.resolveSource(ref);return source?{...source,lastCheckedAt:"2026-11-23T00:00:00.000Z"}:null;}};
  const page={async goto(){},url(){return"https://services.sassa.gov.za/portal/r/sassa/sassa/home/";},async createCDPSession(){return{async send(){return{devtoolsFrontendUrl:"https://live.browser.run/session"};}};}};const browser={async newPage(){return page;},async disconnect(){},async close(){}};
  const adapter=createCloudflareBrowserRunAdapter({browserBinding:{id:"binding"},puppeteer:{async launch(){return browser;}},portalRegistry:staleRegistry,clock:{now:()=>"2026-12-25T08:00:00.000Z"}});
