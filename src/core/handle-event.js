@@ -455,13 +455,17 @@ export function createCore({
                     const decision = entityValue("nsfas_outcome_decision")?.trim().toUpperCase();
                     const decisionDate = entityValue("nsfas_outcome_date");
                     const reference = entityValue("nsfas_outcome_reference");
-                    if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
+                    const priorOutcome = existingRecords.records.find(item => item.recordType === "nsfas-outcome" && item.record?.submissionRef === existingSubmission.recordId && item.record?.decisionDate === decisionDate);
+                    if (priorOutcome) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
+                    else if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
                     else if (!decisionDate) directReplies = ["What date did NSFAS issue that update?"];
                     else if (!reference) directReplies = ["What reference number appears on the NSFAS update?"];
                     else if (typeof nsfasCaseService?.recordOutcome === "function") {
                       const recorded = await nsfasCaseService.recordOutcome({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,submissionId:existingSubmission.recordId,outcomeId:"nsfas-outcome:"+intake.taskId+":"+Date.parse(decisionDate),decision,decisionDate,reference,ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
                       directReplies = recorded?.ok ? ["I have added the NSFAS update to your case as information you reported. It has not been independently verified. Keep the official message for your records."] : ["I couldn't safely add that NSFAS update. Your existing case and receipt remain unchanged."];
                     } else directReplies = ["I can't record the NSFAS update safely just now. Your existing case remains unchanged."];
+                  } else if (existingSubmission) {
+                    directReplies = ["Your submission receipt is saved in your NSFAS case as information you provided. It is not independently verified. If NSFAS has sent you an update, tell me and I can add it to the same case."];
                   } else if (existingDraft) {
                     const missing = Array.isArray(existingDraft.record?.missingEvidence) ? nsfasEvidenceLabels(existingDraft.record.missingEvidence) : [];
                     directReplies = [existingDraft.record?.evidenceComplete === true && existingDraft.record?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
