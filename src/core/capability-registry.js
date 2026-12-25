@@ -96,7 +96,17 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     const pack=clonePlain(raw);
     validatePack(pack,refs);
     if(packMap.has(pack.id))throw new TypeError("Duplicate domain pack: "+pack.id);
-    for(const source of pack.authoritativeSources){\n      const priorSource=sourceMap.get(source.id);\n      if(priorSource&&JSON.stringify(priorSource)!==JSON.stringify(source))throw new TypeError("Conflicting authoritative source reference: "+source.id);\n      if(!priorSource)sourceMap.set(source.id,deepFreeze(source));\n    }\n    for(const portal of pack.portals??[]){\n      if(!record(portal)||!nonEmpty(portal.ref)||!nonEmpty(portal.authority)||typeof portal.url!=="string"||!portal.url.startsWith("https://")||!Array.isArray(portal.allowedDomains)||portal.allowedDomains.length===0||portal.allowedDomains.some(host=>!nonEmpty(host))||!Array.isArray(portal.supportedOperations)||portal.supportedOperations.length===0||portal.supportedOperations.some(op=>!nonEmpty(op))||!READINESS.has(portal.readiness)||!sourceMap.has(portal.sourceRef))throw new TypeError("Official portal metadata is invalid or references an unknown source");\n      if(portalMap.has(portal.ref))throw new TypeError("Duplicate official portal reference: "+portal.ref);\n      portalMap.set(portal.ref,deepFreeze(portal));\n    }\n    for(const destination of pack.destinations??[]){
+    for(const source of pack.authoritativeSources){
+      const priorSource=sourceMap.get(source.id);
+      if(priorSource&&JSON.stringify(priorSource)!==JSON.stringify(source))throw new TypeError("Conflicting authoritative source reference: "+source.id);
+      if(!priorSource)sourceMap.set(source.id,deepFreeze(source));
+    }
+    for(const portal of pack.portals??[]){
+      if(!record(portal)||!nonEmpty(portal.ref)||!nonEmpty(portal.authority)||typeof portal.url!=="string"||!portal.url.startsWith("https://")||!Array.isArray(portal.allowedDomains)||portal.allowedDomains.length===0||portal.allowedDomains.some(host=>!nonEmpty(host))||!Array.isArray(portal.supportedOperations)||portal.supportedOperations.length===0||portal.supportedOperations.some(op=>!nonEmpty(op))||!READINESS.has(portal.readiness)||!sourceMap.has(portal.sourceRef))throw new TypeError("Official portal metadata is invalid or references an unknown source");
+      if(portalMap.has(portal.ref))throw new TypeError("Duplicate official portal reference: "+portal.ref);
+      portalMap.set(portal.ref,deepFreeze(portal));
+    }
+    for(const destination of pack.destinations??[]){
       if(destinationMap.has(destination.ref))throw new TypeError("Duplicate destination reference: "+destination.ref);
       destinationMap.set(destination.ref,deepFreeze({...destination,domainRef:pack.id}));
     }
