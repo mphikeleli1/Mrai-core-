@@ -731,3 +731,42 @@ test("Core records an NSFAS outcome against the existing submission and marks it
  const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
  await core.handle({...base,eventType:"text",content:"Please track it. NSFAS approved it on 25 December, reference NSFAS-OUT-456."});assert.equal(recorded.submissionId,"nsfas-submission:task-evt-1");assert.equal(recorded.decision,"APPROVED");assert.equal(recorded.ownerConfirmed,true);assert.match(calls.sealed.at(-1).body,/not been independently verified/);
 });
+
+test("NSFAS intake does not demand an outcome date for a funding status that is not rejected",async()=>{
+ const entities=[
+  {type:"nsfas_student_category",value:"CONTINUING_UNIVERSITY"},
+  {type:"nsfas_academic_year",value:"2027"},
+  {type:"nsfas_portal_status",value:"FUNDING_STOPPED"},
+  {type:"nsfas_rejection_reason",value:"My funding stopped without a rejection notice"}
+ ];
+ let requested;
+ const proposal={summary:"Help with stopped NSFAS funding",confidence:0.95,clarificationRequired:false,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const consentService={async activeGrantForTask(){return null;},async request(input){requested=input;return{outcome:"pending",requestId:"case-consent"};}};
+ const {core}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService});
+ const result=await core.handle({...base,eventType:"text",content:"My funding stopped but I did not receive a rejection"});
+ assert.equal(result.replyQueued,true);
+ assert.equal(requested.scope,"nsfas:case:write");
+});
+
+test("NSFAS updates changed case details using the current saved version and exact case consent",async()=>{
+ const changedEntities=nsfasEntities.map(item=>item.type==="nsfas_rejection_reason"?{...item,value:"Academic progression record is incorrect"}:item);
+ const proposal={summary:"Update my NSFAS case",confidence:0.95,clarificationRequired:false,domainRef:"nsfas.student-funding-support",entities:changedEntities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const consentId="consent:case-write";
+ const purposeHash="sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
+ let savedInput;
+ const consentService={
+  async activeGrantForTask(input){return input.scope==="nsfas:case:write"?{consentId,scope:input.scope,purposeHash}:null;},
+  async request(){return{outcome:"pending",requestId:"appeal-consent"};}
+ };
+ const nsfasCaseService={
+  async getCase(){return{ok:true,version:4,record:{academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20T00:00:00.000Z",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS"}};},
+  async saveCase(input){savedInput=input;return{ok:true,version:5};}
+ };
+ const {core}=harness({proposal,requestContext:[{...nsfasContext[0],entities:changedEntities}],consentService,nsfasCaseService});
+ const result=await core.handle({...base,eventType:"text",content:"The rejection reason was recorded incorrectly"});
+ assert.equal(result.replyQueued,true);
+ assert.equal(savedInput.expectedVersion,4);
+ assert.equal(savedInput.reason,"Academic progression record is incorrect");
+ assert.equal(savedInput.consentId,consentId);
+ assert.equal(savedInput.purposeHash,purposeHash);
+});
