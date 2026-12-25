@@ -894,7 +894,7 @@ test("government outcome reports require separate exact permission before saving
   governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved"};}}
  });
  const result=await core.handle({...base,eventId:"evt-gov-report",providerEventId:"provider-gov-report",eventType:"text",content:"I submitted my SASSA application. Receipt SASSA-123."});
- assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:report");assert.equal(recordCalls.length,0);
+ assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:report");assert.equal(consentCalls[0].purposeHash,"sha256:792c9aa67f0fd9f512bd712e1364363beab20c269bbeb6ce985d8a9ae5abae39");assert.equal(recordCalls.length,0);
  assert.ok(calls.sealed.some(value=>Array.isArray(value?.buttons)&&value.buttons.some(button=>button.buttonId==="consent:grant:consent-request-1")));
 });
 
@@ -907,4 +907,15 @@ test("a granted government case-report permission saves only the task-bound unve
  const result=await core.handle({...base,eventId:"evt-gov-grant",providerEventId:"provider-gov-grant",eventType:"button",payload:{selectionId:"consent:grant:request-gov-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
  assert.equal(result.outcome,"government_case_report_saved");assert.equal(recordCalls.length,1);assert.equal(recordCalls[0].taskId,task.taskId);assert.equal(recordCalls[0].taskVersion,9);assert.equal(recordCalls[0].status,"SUBMITTED");assert.equal(recordCalls[0].receiptReference,"SASSA-456");
  assert.equal(recordCalls[0].consentAuthorization.consentId,"consent-gov-write");
+});
+
+test("changed government report details invalidate the earlier consent grant",async()=>{
+ const task={taskId:"task-gov-stale",threadId:"thread-gov-stale",ownerActorId:"actor-1",version:9,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-NEW"}]};
+ let recordCalls=0;
+ const consentService={async decide(){return{outcome:"granted",consentId:"consent-old",taskId:task.taskId,scope:"government:case:report",purposeHash:"sha256:f5cb046593b8b8cd1267b753329d914b688cfd526180c3f74efffe66c7b2390c"};}};
+ const {core,calls}=harness({requestContext:[task],consentService,governmentCaseRecordService:{async recordUserReport(){recordCalls++;return{outcome:"reported_saved"};}}});
+ const hash="sha256:"+"d".repeat(64);
+ const result=await core.handle({...base,eventId:"evt-gov-stale",providerEventId:"provider-gov-stale",eventType:"button",payload:{selectionId:"consent:grant:request-gov-stale"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"government_case_report_unavailable");assert.equal(recordCalls,0);
+ assert.ok(calls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("details have changed")));
 });
