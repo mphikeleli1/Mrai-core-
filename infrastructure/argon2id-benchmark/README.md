@@ -24,15 +24,15 @@ worker-build --release
 npx wrangler dev --config wrangler.toml
 ```
 
-Wrangler local mode needs a local secret named `BENCHMARK_TOKEN`. Do not commit it.
+For local testing, create a `.dev.vars` file in this directory containing `BENCHMARK_TOKEN=<new-random-secret-of-32-characters-or-more>`. Keep this file private; `.gitignore` excludes it.
 
 ## Separate preview deployment
 
 From this directory:
 
 ```sh
-npx wrangler secret put BENCHMARK_TOKEN --config wrangler.toml
 npx wrangler deploy --config wrangler.toml
+npx wrangler secret put BENCHMARK_TOKEN --config wrangler.toml
 ```
 
 When prompted, enter a newly generated random secret of at least 32 characters. Do not reuse a mrAI production secret.
