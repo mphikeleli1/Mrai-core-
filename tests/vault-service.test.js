@@ -105,11 +105,10 @@ test("NSFAS uploads can use exact task consent without a Vault session verifier"
 
 test("CVs and professional documents use the same scan-before-storage Vault boundary",async()=>{
  const h=setup();
- const scans=[];
- const storage=[];
+ const events=[];
  const originalPut=h.dependencies.bucket.put;
- h.dependencies.bucket.put=async(...args)=>{storage.push("stored");return originalPut(...args);};
- const scanner={async scan({bytes,fileName}){scans.push(fileName);return{outcome:"clean",engine:"shared-test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:"2026-12-24T12:00:00.000Z",sha256:await sha256(bytes)};}};
+ h.dependencies.bucket.put=async(...args)=>{events.push("stored");return originalPut(...args);};
+ const scanner={async scan({bytes,fileName}){events.push("scanned:"+fileName);return{outcome:"clean",engine:"shared-test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:"2026-12-24T12:00:00.000Z",sha256:await sha256(bytes)};}};
  const service=createVaultService({...h.dependencies,malwareScanner:scanner});
  for(const [eventId,fileName,scope] of [
   ["cv-upload","professional-cv.pdf","professional-work:write"],
@@ -119,8 +118,7 @@ test("CVs and professional documents use the same scan-before-storage Vault boun
   const result=await service.upload({actorId:"student-1",eventId,fileName,contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:authorization(scope)});
   assert.equal(result.ok,true,result.code);
  }
- assert.deepEqual(scans,["professional-cv.pdf","client-contract.pdf","invoice.pdf"]);
- assert.deepEqual(storage,["stored","stored","stored"]);
+ assert.deepEqual(events,["scanned:professional-cv.pdf","stored","scanned:client-contract.pdf","stored","scanned:invoice.pdf","stored"]);
 });
 
 test("infected files and scanner outages never reach object storage",async()=>{
