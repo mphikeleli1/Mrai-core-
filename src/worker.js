@@ -1,7 +1,5 @@
 import {createClamAvVpcScanner} from "./providers/clamav-vpc-scanner.js";
 import {createGreenApiCoreComposition} from "./core/green-api-composition.js";
-import {createCloudflareBrowserRunAdapter} from "./core/cloudflare-browser-run-adapter.js";
-import {createGovernmentPortalRegistry} from "./core/government-services.js";
 import {createRuleBookLoader} from "./core/rule-book-loader.js";
 
 function nonEmpty(value,min=1,max=8192){return typeof value==="string"&&value.length>=min&&value.length<=max&&value.trim().length>0;}
@@ -20,16 +18,10 @@ function configured(env){
 }
 async function compose(env){
  const ruleBookConfig=env.MRAI_RULEBOOKS?await createRuleBookLoader({store:env.MRAI_RULEBOOKS}).load():{capabilities:[],domainPacks:[]};
- let browserRunAdapter=null;
+ let puppeteer=null;
  if(env.MRAI_BROWSER){
   const puppeteerModule=await import("@cloudflare/puppeteer");
-  browserRunAdapter=createCloudflareBrowserRunAdapter({
-   browserBinding:env.MRAI_BROWSER,
-   puppeteer:puppeteerModule.default??puppeteerModule,
-   portalRegistry:createGovernmentPortalRegistry(),
-   fetchImpl:fetch,
-   clock:{now:()=>new Date().toISOString()}
-  });
+  puppeteer=puppeteerModule.default??puppeteerModule;
  }
  return createGreenApiCoreComposition({
   db:env.MRAI_DB,
@@ -43,7 +35,8 @@ async function compose(env){
   vaultBucket:env.MRAI_VAULT_BUCKET??null,
   vaultKeyHex:env.MRAI_VAULT_KEY_HEX??null,
   vaultMalwareScanner:env.MRAI_VAULT_SCANNER?createClamAvVpcScanner({socketBinding:env.MRAI_VAULT_SCANNER}):null,
-  browserBinding:env.MRAI_BROWSER??null,\n  puppeteer,
+  browserBinding:env.MRAI_BROWSER??null,
+  puppeteer,
   ai:env.AI,
   interpreterModel:env.MRAI_INTERPRETER_MODEL,
   ruleBookCapabilities:ruleBookConfig.capabilities,
