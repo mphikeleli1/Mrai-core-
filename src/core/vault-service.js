@@ -1,5 +1,6 @@
 const MAX_BYTES=10*1024*1024;
 const TYPES=new Set(["application/pdf","image/jpeg","image/png"]);
+const NSFAS_MEDIA_STORAGE_PURPOSE_HASH="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=500;
 const hash=v=>typeof v==="string"&&/^sha256:[a-f0-9]{64}$/i.test(v);
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/i.test(v);
@@ -52,10 +53,9 @@ export function createVaultService({bucket,repository,consentRepository,vaultAcc
   async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization,vaultAccessGrant}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
-   // NSFAS document intake is authorised by exact, task-bound appeal consent and
-   // per-file confirmation. This narrowly replaces a PIN-backed Vault session
-   // for uploads only; Vault reads and deletes still require an authenticated session.
-   const consentOnlyNsfasUpload=consentAuthorization?.scope==="nsfas:appeal:prepare";
+   // Only the separate NSFAS document-storage consent removes the Vault PIN
+   // session for this upload. Ordinary appeal-preparation consent is insufficient.
+   const consentOnlyNsfasUpload=consentAuthorization?.scope==="nsfas:appeal:prepare"&&consentAuthorization?.purposeHash===NSFAS_MEDIA_STORAGE_PURPOSE_HASH;
    if(!consentOnlyNsfasUpload&&!await hasVaultAccess(actorId,"write",vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    if(!malwareScanner||typeof malwareScanner.scan!=="function")return{ok:false,code:"VAULT_MALWARE_SCANNER_NOT_CONFIGURED"};
    const expectedSha256=await digest(bytes);
