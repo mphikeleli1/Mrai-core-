@@ -1,4 +1,5 @@
-import {createCore} from "./handle-event.js";\nimport {createCloudflareBrowserRunAdapter} from "./cloudflare-browser-run-adapter.js";
+import {createCore} from "./handle-event.js";
+import {createCloudflareBrowserRunAdapter} from "./cloudflare-browser-run-adapter.js";
 import {createTaskService} from "./task-service.js";
 import {createApprovalService} from "./approval-service.js";
 import {createD1ApprovalRepository} from "../infrastructure/d1-approval-repository.js";
@@ -61,7 +62,7 @@ import {createGovernmentCaseRecordService} from "./government-case-record-servic
  * and reply composition remain owned by their shared Core ports.
  */
 export function createGreenApiCoreComposition({
- db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},browserRunAdapter=null,vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
+ db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
  secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,knowledgeReviewAuthority,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,ruleBookCapabilities=[],ruleBooks=[],browserBinding=null,puppeteer=null,
  audit,auditIdFactory,clock,randomUUID
@@ -81,7 +82,8 @@ export function createGreenApiCoreComposition({
   capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY,...ruleBookCapabilities],
   domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK,...ruleBooks]
  });
- const browserRunAdapter=browserBinding&&puppeteer?createCloudflareBrowserRunAdapter({browserBinding,puppeteer,portalRegistry:capabilityRegistry,fetchImpl,clock}):null;\n const taskService=createTaskService({
+ const browserRunAdapter=browserBinding&&puppeteer?createCloudflareBrowserRunAdapter({browserBinding,puppeteer,portalRegistry:capabilityRegistry,fetchImpl,clock}):null;
+ const taskService=createTaskService({
   repository:taskRepository,
   clock,
   idGenerator:{next:(context={})=>(context.kind??"task_event")+":"+(randomUUID?randomUUID():crypto.randomUUID())},
