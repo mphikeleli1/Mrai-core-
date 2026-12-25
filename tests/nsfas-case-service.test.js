@@ -182,3 +182,22 @@ test("a student can record a myNSFAS receipt after submitting outside mrAI even 
  assert.equal(saved.record.verificationStatus,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
  assert.equal(saved.record.evidenceChecklistStatus,"NOT_COMPLETED_IN_MRAI");
 });
+
+
+test("NSFAS case details can be updated with the current version and reject stale updates",async()=>{
+ const h=setup();
+ assert.equal((await h.service.saveCase(caseInput)).version,1);
+ const updated=await h.service.saveCase({...caseInput,eventId:"event-update",expectedVersion:1,reason:"Corrected academic progression outcome"});
+ assert.deepEqual(updated,{ok:true,version:2});
+ const stale=await h.service.saveCase({...caseInput,eventId:"event-stale",expectedVersion:1,reason:"Stale overwrite"});
+ assert.equal(stale.code,"WORK_RECORD_VERSION_CONFLICT");
+ assert.equal((await h.service.getCase({actorId:"student-1",caseId:"case-1"})).record.reason,"Corrected academic progression outcome");
+});
+
+test("non-rejected NSFAS cases can be saved without an outcome-received date",async()=>{
+ const h=setup();
+ const result=await h.service.saveCase({...caseInput,eventId:"event-no-outcome",caseId:"case-no-outcome",portalStatus:"FUNDING_STOPPED",outcomeReceivedAt:null,appealButtonVisible:null,appealGround:null});
+ assert.deepEqual(result,{ok:true,version:1});
+ const saved=await h.service.getCase({actorId:"student-1",caseId:"case-no-outcome"});
+ assert.equal(saved.record.outcomeReceivedAt,null);
+});
