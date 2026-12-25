@@ -17,6 +17,10 @@ Government services are a destination on the existing mrAI Core, not a second as
 
 Core owns tasks, permissions, evidence, approvals, execution, audit and recovery. Destination metadata supplies authority, official sources, requirements and provider readiness only.
 
+## Service-to-authority discovery
+
+The initial catalogue maps social assistance to SASSA; identity and civil registration plus immigration and citizenship to Home Affairs; tax services to SARS; and student financial aid to NSFAS. These are broad service-family mappings to official entry points, not a complete list of programme rules or a guarantee that every service can be completed online. The AI interpreter may select only a registered service reference when the request clearly matches. Ambiguous or unlisted services remain unresolved and require clarification or further authoritative research; no authority is guessed. All entries remain preparation-only.
+
 ## Browser Run provider
 
 The shared adapter opens only a portal already present in the trusted catalogue. It uses HTTPS, exact hostname allowlists and Browser Run session guardrails; rejects redirects outside the exact host; creates a fresh session for each handoff; and returns a short-lived Live View URL. It does not fill forms, submit, pay, collect credentials or bypass CAPTCHA/MFA.
