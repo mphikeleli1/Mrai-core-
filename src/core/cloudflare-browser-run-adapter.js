@@ -1,10 +1,11 @@
 function validText(value,max=240){return typeof value==="string"&&value.trim().length>0&&value.length<=max;}
 function hostAllowed(host,domains){return domains.includes(host);}
 /** Shared task-scoped Browser Run handoff. It never submits, pays or collects credentials. */
-export function createCloudflareBrowserRunAdapter({browserBinding,puppeteer,portalRegistry,clock,keepAliveMs=600000}){
+export function createCloudflareBrowserRunAdapter({browserBinding,puppeteer,portalRegistry,clock,fetchImpl=globalThis.fetch,keepAliveMs=600000}){
  if(!browserBinding||!puppeteer||typeof puppeteer.launch!=="function")throw new TypeError("Cloudflare Browser Run binding and Puppeteer launcher are required");
  if(!portalRegistry||typeof portalRegistry.resolvePortal!=="function")throw new TypeError("Trusted official portal registry is required");
  if(!clock||typeof clock.now!=="function")throw new TypeError("Clock is required");
+ if(typeof fetchImpl!=="function")throw new TypeError("Official source verification fetch is required");
  if(!Number.isSafeInteger(keepAliveMs)||keepAliveMs<60000||keepAliveMs>1200000)throw new TypeError("Browser session keep-alive must be between one and twenty minutes");
  return Object.freeze({
   readiness:"CONFIGURED",
@@ -17,7 +18,14 @@ export function createCloudflareBrowserRunAdapter({browserBinding,puppeteer,port
    const nowForSource=Date.parse(clock.now());
    let sourceUrl,evidenceUrl;
    try{sourceUrl=new URL(source?.url);evidenceUrl=new URL(source?.verificationEvidenceUrl);}catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});}
-   if(!source||source.sourceType!=="OFFICIAL_GOVERNMENT"||source.jurisdiction!=="ZA"||source.verificationStatus!=="VERIFIED"||sourceUrl.protocol!=="https:"||evidenceUrl.protocol!=="https:"||!portal.allowedDomains.includes(sourceUrl.hostname)||!Number.isFinite(sourceCheckedAt)||!Number.isFinite(nowForSource)||sourceCheckedAt>nowForSource||nowForSource-sourceCheckedAt>24*60*60*1000)return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});
+   if(!source||source.sourceType!=="OFFICIAL_GOVERNMENT"||source.jurisdiction!=="ZA"||source.verificationStatus!=="VERIFIED"||sourceUrl.protocol!=="https:"||evidenceUrl.protocol!=="https:"||!portal.allowedDomains.includes(sourceUrl.hostname)||!Number.isFinite(sourceCheckedAt)||!Number.isFinite(nowForSource)||sourceCheckedAt>nowForSource||nowForSource-sourceCheckedAt>30*24*60*60*1000)return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_NOT_VERIFIED_OR_FRESH"});
+   let sourceResponse;
+   try{
+    sourceResponse=await fetchImpl(sourceUrl.toString(),{method:"GET",redirect:"error",headers:{accept:"text/html,application/xhtml+xml"}});
+   }catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_LIVE_CHECK_FAILED"});}
+   let checkedResponseUrl;
+   try{checkedResponseUrl=typeof sourceResponse?.url==="string"&&sourceResponse.url?new URL(sourceResponse.url):sourceUrl;}catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_LIVE_CHECK_FAILED"});}
+   if(!sourceResponse?.ok||checkedResponseUrl.protocol!=="https:"||checkedResponseUrl.hostname!==sourceUrl.hostname)return Object.freeze({outcome:"rejected",code:"OFFICIAL_SOURCE_LIVE_CHECK_FAILED"});
    let url;try{url=new URL(portal.url);}catch{return Object.freeze({outcome:"rejected",code:"OFFICIAL_PORTAL_URL_INVALID"});}
    if(url.protocol!=="https:"||!hostAllowed(url.hostname,portal.allowedDomains))return Object.freeze({outcome:"rejected",code:"OFFICIAL_PORTAL_HOST_NOT_ALLOWED"});
    let browser=null,handedOff=false;
