@@ -351,8 +351,14 @@ export function createCore({
         let proposal;
         try {
           const requestContext = await requestIntakeCoordinator.contextFor(identity.actorId);
-          const registeredDestinations = capabilityRegistry?.listDestinations?.() ?? [];
-          const ruleBookInstructions = capabilityRegistry?.listDomainPacks?.().flatMap(pack => (pack.interpretationInstructions ?? []).map(instruction => pack.id + ": " + instruction)) ?? [];
+          // Search the declarative destination index to retrieve relevant rule-book
+          // data. This is catalogue lookup only; the single AI gate still makes
+          // the natural-language interpretation and Core validates its result.
+          const registeredDestinations = capabilityRegistry?.searchDestinations?.(envelope.content,{limit:50}) ?? [];
+          const relevantDomainRefs = new Set(registeredDestinations.map(destination => destination.domainRef).filter(Boolean));
+          const ruleBookInstructions = capabilityRegistry?.listDomainPacks?.()
+            .filter(pack => relevantDomainRefs.has(pack.id))
+            .flatMap(pack => (pack.interpretationInstructions ?? []).map(instruction => pack.id + ": " + instruction)) ?? [];
           proposal = await interpreter.interpret({
             requestContext,
             registeredDestinations,
