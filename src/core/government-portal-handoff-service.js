@@ -20,7 +20,16 @@ export function createGovernmentPortalHandoffService({browserRunAdapter,requestI
    let existing;try{existing=await workRecordService.get({actorId,domain:"government",recordType:"government-portal-session",recordId:taskId,consentAuthorization:authorization});}catch{return denied("GOVERNMENT_RECORD_LOOKUP_UNAVAILABLE");}
    if(existing?.ok===false&&existing.code!=="WORK_RECORD_NOT_FOUND")return denied(existing.code??"GOVERNMENT_RECORD_LOOKUP_FAILED");
    const prior=existing?.ok===true?existing.record:{};
-   if(prior?.browserHandoff?.handoffUrl&&prior.taskId===taskId&&prior.taskVersion===taskVersion&&prior.identityId===identityId&&prior.browserHandoff.portalRef===portalRef&&prior.browserHandoff.submissionPerformed===false&&prior.browserHandoff.credentialsCollected===false&&Date.parse(prior.browserHandoff.handoffUrlExpiresAt)>Date.parse(clock.now()))return Object.freeze({outcome:"handoff_ready",taskId,portalRef,handoffUrl:prior.browserHandoff.handoffUrl,handoffUrlExpiresAt:prior.browserHandoff.handoffUrlExpiresAt,reused:true,submissionPerformed:false,credentialsCollected:false});
+   if(prior?.browserHandoff?.handoffUrl&&prior.taskId===taskId&&prior.taskVersion===taskVersion&&prior.identityId===identityId&&prior.browserHandoff.portalRef===portalRef&&prior.browserHandoff.submissionPerformed===false&&prior.browserHandoff.credentialsCollected===false&&Date.parse(prior.browserHandoff.handoffUrlExpiresAt)>Date.parse(clock.now())){
+    let reuseTask,reuseGrant;
+    try{
+     reuseTask=await requestIntakeCoordinator.contextForTask(actorId,taskId);
+     reuseGrant=await consentService.activeGrantForTask({actorId,taskId,identityId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});
+    }catch{return denied("GOVERNMENT_HANDOFF_REUSE_CHECK_UNAVAILABLE");}
+    if(!reuseTask||reuseTask.ownerActorId!==actorId||reuseTask.taskId!==taskId||reuseTask.version!==taskVersion||reuseTask.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||!["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(reuseTask.status))return denied("GOVERNMENT_TASK_CHANGED_BEFORE_HANDOFF_REUSE");
+    if(!reuseGrant||reuseGrant.consentId!==consentAuthorization.consentId||reuseGrant.actorId!==actorId||reuseGrant.identityId!==identityId||reuseGrant.scope!==consentAuthorization.scope||reuseGrant.purposeHash!==consentAuthorization.purposeHash)return denied("GOVERNMENT_HANDOFF_CONSENT_REVOKED_BEFORE_REUSE");
+    return Object.freeze({outcome:"handoff_ready",taskId,portalRef,handoffUrl:prior.browserHandoff.handoffUrl,handoffUrlExpiresAt:prior.browserHandoff.handoffUrlExpiresAt,reused:true,submissionPerformed:false,credentialsCollected:false});
+   }
    let opened;try{opened=await browserRunAdapter.openOfficialPortal({actorId,taskId,portalRef});}catch{return denied("BROWSER_HANDOFF_UNAVAILABLE");}
    if(opened?.outcome!=="handoff_ready"||opened.actorId!==actorId||opened.taskId!==taskId||opened.portalRef!==portalRef||opened.submissionPerformed!==false||opened.credentialsCollected!==false||!valid(opened.handoffUrl,4096)||!opened.handoffUrl.startsWith("https://live.browser.run/")||!valid(opened.handoffUrlExpiresAt)||!valid(opened.officialUrl,2048)||!opened.officialUrl.startsWith("https://")||!Number.isSafeInteger(opened.sessionKeepAliveMs)||opened.sessionKeepAliveMs<60000||opened.sessionKeepAliveMs>1200000)return denied(opened?.code??"BROWSER_HANDOFF_NOT_READY");
    // Browser launch is asynchronous. Revalidate task version and the exact
