@@ -25,6 +25,7 @@ async function compose(env){
    browserBinding:env.MRAI_BROWSER,
    puppeteer:puppeteerModule.default??puppeteerModule,
    portalRegistry:createGovernmentPortalRegistry(),
+   fetchImpl:fetch,
    clock:{now:()=>new Date().toISOString()}
   });
  }
