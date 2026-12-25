@@ -13,7 +13,14 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(registry.resolvePortal("government.eservices").url,"https://www.eservices.gov.za/");
  assert.equal(registry.resolvePortal("government.contact-directory").url,"https://www.gov.za/about-government/contact-directory");
  assert.equal(registry.resolveSource("south-african-eservices-portal").verificationEvidenceUrl,"https://www.gov.za/services/online-services");
- assert.equal(registry.resolvePortal("unknown"),null);\n const social=registry.resolveService("sassa.social-assistance");assert.equal(social.authority,"South African Social Security Agency");assert.equal(social.portalRef,"sassa.services");\n assert.equal(registry.resolveService("dha.identity-and-civil-registration").authority,"Department of Home Affairs");\n assert.equal(registry.resolveService("dha.immigration-and-citizenship").portalRef,"dha.online");\n assert.equal(registry.resolveService("sars.tax-services").portalRef,"sars.home");\n assert.equal(registry.resolveService("nsfas.student-funding").authority,"National Student Financial Aid Scheme");\n assert.equal(registry.resolveService("unmapped-service"),null);\n assert.ok(registry.listServices().length>=6);
+ assert.equal(registry.resolvePortal("unknown"),null);
+ const social=registry.resolveService("sassa.social-assistance");assert.equal(social.authority,"South African Social Security Agency");assert.equal(social.portalRef,"sassa.services");
+ assert.equal(registry.resolveService("dha.identity-and-civil-registration").authority,"Department of Home Affairs");
+ assert.equal(registry.resolveService("dha.immigration-and-citizenship").portalRef,"dha.online");
+ assert.equal(registry.resolveService("sars.tax-services").portalRef,"sars.home");
+ assert.equal(registry.resolveService("nsfas.student-funding").authority,"National Student Financial Aid Scheme");
+ assert.equal(registry.resolveService("unmapped-service"),null);
+ assert.ok(registry.listServices().length>=6);
  const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"VERIFIED");assert.equal(sassaSource.lastCheckedAt,"2026-12-25");assert.equal(sassaSource.freshnessPolicy,"MAX_AGE_30_DAYS");assert.equal(sassaSource.verificationEvidenceUrl,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
