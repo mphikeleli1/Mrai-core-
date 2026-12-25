@@ -656,7 +656,7 @@ export function createCore({
                       actorId:identity.actorId,identityId:identity.identityId,taskId:matchedTask.taskId,eventId,
                       providerEventId:envelope.providerEventId,downloadUrl:envelope.payload.downloadUrl,fileName:envelope.payload.fileName,contentType:envelope.payload.contentType,
                       consentId:grant.consentId,consentScope:NSFAS_APPEAL_SCOPE,consentPurposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,
-                      nsfasEvidence:{caseId,evidenceId,evidenceType,description,evidenceEventId:envelope.providerEventId}
+                      nsfasEvidence:{caseId,evidenceId,evidenceType,description,appealGround:draftRecord.record.appealGround,evidenceEventId:envelope.providerEventId}
                     });
                     if(prepared?.outcome==="pending"){
                       outcome="media_document_confirmation_pending";
@@ -693,6 +693,11 @@ export function createCore({
             replies=["I couldn't verify that this NSFAS request is still active or that secure storage is ready. This file was not downloaded."];
           }else{
             const metadata=mediaDecision.metadata;
+            let evidenceCheck=null;
+            try{evidenceCheck=await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId:metadata.nsfasEvidence.caseId,appealGround:metadata.nsfasEvidence.appealGround});}catch{}
+            if(evidenceCheck?.ok!==true||!Array.isArray(evidenceCheck.missingEvidence)||!evidenceCheck.missingEvidence.includes(metadata.nsfasEvidence.evidenceType)){
+              replies=["This document is no longer listed as missing from the appeal, or I couldn't verify the requirement again. I did not download it. Your case remains unchanged."];
+            }else{
             const ingestInput={actorId:identity.actorId,taskId:mediaDecision.taskId,eventId:mediaDecision.providerEventId,downloadUrl:metadata.downloadUrl,fileName:metadata.fileName,contentType:metadata.contentType,scope:mediaDecision.consentScope,purposeHash:mediaDecision.consentPurposeHash,consentId:mediaDecision.consentId,nsfasEvidence:{...metadata.nsfasEvidence,ownerConfirmed:true}};
             let stored=null;
             try{
@@ -709,6 +714,7 @@ export function createCore({
               replies=["The file was stored privately, but I couldn't finish linking it to your NSFAS appeal. It has not been treated as submitted. I need to finish that link before it can be used."];
             }else{
               replies=["I couldn't safely download, scan and store this file. Nothing was added to your NSFAS case. Please try again later."];
+            }
             }
           }
         }
