@@ -49,6 +49,7 @@ import {createD1NsfasMediaConfirmationRepository} from "../infrastructure/d1-nsf
 import {createNsfasMediaConfirmationService} from "./nsfas-media-confirmation-service.js";
 import {createExecutionService} from "./execution-service.js";
 import {createGovernmentPortalHandoffService} from "./government-portal-handoff-service.js";
+import {createGovernmentCaseRecordService} from "./government-case-record-service.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -104,6 +105,7 @@ export function createGreenApiCoreComposition({
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
  const governmentPortalHandoffService=browserRunAdapter?createGovernmentPortalHandoffService({browserRunAdapter,requestIntakeCoordinator,workRecordService,consentService,clock}):null;
+ const governmentCaseRecordService=createGovernmentCaseRecordService({requestIntakeCoordinator,workRecordService,consentService,clock});
  // NSFAS uploads use exact task-bound appeal consent and per-file confirmation.
  // The Vault service permits this one upload scope without a PIN session; reads
  // and deletes remain behind normal Vault authentication.
@@ -124,7 +126,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService,governmentPortalHandoffService});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService,governmentPortalHandoffService,governmentCaseRecordService});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
@@ -139,5 +141,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({browserRun:browserRunAdapter?.readiness??"NOT_CONFIGURED",malwareScanning:malwareScanService.readiness,fileUploads:vaultService&&malwareScanService.readiness==="CONFIGURED"&&vaultService.readiness==="CONFIGURED"?"CONFIGURED":"BLOCKED",vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:typeof effectiveVaultAccessVerifier?.verify==="function"?"CONFIGURED":"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,browserRunAdapter,governmentPortalHandoffService,malwareScanService,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,browserRunAdapter,governmentPortalHandoffService,governmentCaseRecordService,malwareScanService,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
