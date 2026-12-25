@@ -43,7 +43,7 @@ export const NSFAS_DOMAIN_PACK = Object.freeze({
   providerRefs: [],
   consentScopes: ["nsfas:case:read", "nsfas:case:write", "nsfas:documents:read", "nsfas:appeal:prepare"],
   evidenceSchemas: ["nsfas-portal-status", "nsfas-outcome-notice", "nsfas-supporting-document", "nsfas-submission-receipt", "nsfas-appeal-outcome"],
-  destinations: [{ref:"nsfas.student-funding",capabilityRef:NSFAS_CAPABILITY_REF,name:"Student financial aid",authority:"National Student Financial Aid Scheme",readiness:"PREPARATION_ONLY"}]
+  destinations: [{ref:"nsfas.student-funding",capabilityRef:NSFAS_CAPABILITY_REF,name:"Student financial aid",aliases:["NSFAS","student funding","bursary","student allowance"],discoveryTerms:["funding application","funding appeal","myNSFAS","university funding","TVET funding"],authority:"National Student Financial Aid Scheme",readiness:"PREPARATION_ONLY"}]
 });
 
 const KNOWN_STATUSES = new Set([
