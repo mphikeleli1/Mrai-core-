@@ -42,6 +42,14 @@ for (const contract of requiredThreadContracts) {
 }
 
 const source = new Map(await Promise.all(files.map(async (file) => [file, await readFile(file, "utf8")])));
+const compositionSource = source.get("src/core/green-api-composition.js") ?? "";
+const vaultSource = source.get("src/core/vault-service.js") ?? "";
+const scanSource = source.get("src/core/malware-scan-service.js") ?? "";
+if (!scanSource.includes("scanner.scan") || !compositionSource.includes("createMalwareScanService") ||
+    !compositionSource.includes("malwareScanner:malwareScanService") ||
+    !vaultSource.includes("malwareScanner.scan")) {
+  fail("Every file upload must pass through the one Core malware scanner before Vault storage.");
+}
 const executionSource = source.get("src/core/execution-service.js");
 if (!executionSource) fail("The Core execution service is missing.");
 else if (!executionSource.includes("artifactSealer.open") || !executionSource.includes("consentRepository.getActiveGrant") || !executionSource.includes("capabilityRegistry.isExecutableAction")) fail("Execution must revalidate consent, open the approved snapshot and check capability authority.");
