@@ -14,7 +14,7 @@ function setup(){
 }
 test("issues opaque device-bound sessions and verifies only for the owning actor",async()=>{
  const{service}=setup(),issued=await service.issue({identityId:"identity-1",deviceId:"device-1"});
- assert.equal(issued.ok,true);assert.match(issued.grant,/^v1\\.[a-f0-9]{64}$/);
+ assert.equal(issued.ok,true);assert.match(issued.grant,/^v1\.[a-f0-9]{64}$/);
  assert.equal((await service.verify({actorId:"actor-1",accessGrant:issued.grant,operation:"read"})).valid,true);
  assert.equal((await service.verify({actorId:"actor-2",accessGrant:issued.grant,operation:"read"})).valid,false);
  assert.equal((await service.verify({actorId:"actor-1",accessGrant:issued.grant,operation:"admin"})).valid,false);
