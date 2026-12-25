@@ -554,10 +554,10 @@ export function createCore({
                         const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
                         if(storageRequest?.outcome==="pending"){
                           directReplies=[{
-                            body:directReplies[0]+"\n\nMay I securely store the supporting documents you send in this WhatsApp chat and link them to this appeal? I will ask you to confirm each exact file before downloading it. This does not submit your appeal.",
+                            body:directReplies[0]+"\n\nYou can either send the documents here for secure storage, or upload them yourself on myNSFAS and tell me which ones you uploaded. If you choose WhatsApp, I will ask you to confirm each exact file before downloading it. This does not submit your appeal.",
                             buttons:[
                               {type:"reply",buttonId:"consent:grant:"+storageRequest.requestId,buttonText:"Allow document storage"},
-                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"No"}
+                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"Upload on myNSFAS"}
                             ]
                           }];
                         }else{
