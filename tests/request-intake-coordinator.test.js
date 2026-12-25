@@ -3,9 +3,16 @@ import assert from "node:assert/strict";
 import {createCapabilityRegistry} from "../src/core/capability-registry.js";
 import {createDefaultCapabilityCatalogue,CORE_INTAKE_CAPABILITY_REF} from "../src/core/default-capability-catalogue.js";
 import {createRequestIntakeCoordinator} from "../src/core/request-intake-coordinator.js";
+import {PROFESSIONAL_WORK_CAPABILITIES,PROFESSIONAL_WORK_DOMAIN_PACK} from "../src/core/professional-work-os.js";
+import {TRADES_OS_CAPABILITIES,TRADES_OS_DOMAIN_PACK} from "../src/core/trades-os.js";
+import {NSFAS_CAPABILITY,NSFAS_DOMAIN_PACK} from "../src/core/nsfas-student-support.js";
+import {GOVERNMENT_SERVICE_CAPABILITY,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK} from "../src/core/government-services.js";
 
 function harness(){
- const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry),tasks=new Map(),contexts=new Map(),transitions=[];
+ const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[...PROFESSIONAL_WORK_CAPABILITIES,...TRADES_OS_CAPABILITIES,NSFAS_CAPABILITY,GOVERNMENT_SERVICE_CAPABILITY],
+  domainPacks:[PROFESSIONAL_WORK_DOMAIN_PACK,TRADES_OS_DOMAIN_PACK,NSFAS_DOMAIN_PACK,SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK]
+ }),tasks=new Map(),contexts=new Map(),transitions=[];
  let failCreateFor=null;
  const taskService={
   async create(input){if(input.correlationId===failCreateFor)return{outcome:"rejected",code:"TASK_CREATE_UNAVAILABLE"};if(tasks.has(input.correlationId))return{outcome:"existing",task:tasks.get(input.correlationId)};const task={taskId:"task-"+input.correlationId,threadId:"thread-"+input.correlationId,ownerActorId:input.actorId,capabilityRef:input.capabilityRef,correlationId:input.correlationId,status:"RECEIVED",version:0};tasks.set(input.correlationId,task);return{outcome:"created",task};},
