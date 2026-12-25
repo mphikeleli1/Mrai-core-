@@ -96,7 +96,7 @@ export function createNsfasCaseService({workRecordService,vaultReferenceVerifier
    const records=result.records.filter(x=>x.recordId===caseId||x.record.caseRef===caseId).map(x=>({recordType:x.recordType,recordId:x.recordId,version:x.version,record:x.record}));
    return{ok:true,records:records.sort((a,b)=>String(a.record.recordedAt??a.record.updatedAt??a.record.addedAt??a.record.createdAt??"").localeCompare(String(b.record.recordedAt??b.record.updatedAt??b.record.addedAt??b.record.createdAt??""))),sideEffects:false};
   },
-  async getCase({actorId,caseId}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId});},
+  async getCase({actorId,caseId,taskId=null,consentId=null,purposeHash=null}){return workRecordService.get({actorId,domain:"nsfas",recordType:"nsfas-case",recordId:caseId,consentAuthorization:taskId&&consentId&&purposeHash?{scope:"nsfas:case:write",taskId,consentId,purposeHash}:null});},
   async listCases({actorId}){const result=await workRecordService.list({actorId,domain:"nsfas"});if(!result.ok)return result;return{ok:true,records:result.records.filter(x=>x.recordType==="nsfas-case"||x.recordType==="nsfas-appeal-draft"||x.recordType==="nsfas-evidence"||x.recordType==="nsfas-submission"||x.recordType==="nsfas-outcome")};}
  };
  return Object.freeze(service);
