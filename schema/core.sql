@@ -42,6 +42,24 @@ CREATE INDEX identity_security_events_identity_time
 CREATE UNIQUE INDEX identity_security_challenge_once
   ON identity_security_events(challenge_id) WHERE challenge_id IS NOT NULL;
 
+-- Opaque Vault session grants are stored only as hashes and are bound to one identity and device.
+CREATE TABLE identity_vault_sessions (
+  session_id TEXT PRIMARY KEY,
+  identity_id TEXT NOT NULL REFERENCES channel_identities(identity_id),
+  actor_id TEXT NOT NULL REFERENCES actors(actor_id),
+  token_hash TEXT NOT NULL UNIQUE,
+  device_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  last_event_id TEXT NOT NULL,
+  CHECK (expires_at > created_at)
+);
+CREATE INDEX identity_vault_sessions_actor_active
+  ON identity_vault_sessions(actor_id, expires_at, revoked_at);
+CREATE INDEX identity_vault_sessions_device_active
+  ON identity_vault_sessions(identity_id, device_hash, revoked_at);
+
 CREATE TABLE request_threads (
   thread_id TEXT PRIMARY KEY,
   owner_actor_id TEXT NOT NULL REFERENCES actors(actor_id),
