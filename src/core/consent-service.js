@@ -25,9 +25,9 @@ export function createConsentService({repository,clock,idGenerator,ttlMs=10*60*1
     return {outcome:"unavailable",code:"CONSENT_REQUEST_NOT_RECORDED"};
    }catch{return {outcome:"unavailable",code:"CONSENT_PERSISTENCE_UNAVAILABLE"};}
   },
-  async activeGrantForTask({actorId,taskId,scope,purposeHash}){
-   if(!valid(actorId)||!valid(taskId)||!SCOPE.test(scope||"")||!hash(purposeHash)||typeof repository.getActiveGrantForTask!=="function")return null;
-   try{return await repository.getActiveGrantForTask({actorId,taskId,scope,purposeHash,now:clock.now()});}catch{return null;}
+  async activeGrantForTask({actorId,taskId,consentId=null,scope,purposeHash}){
+   if(!valid(actorId)||!valid(taskId)||(consentId!==null&&!valid(consentId))||!SCOPE.test(scope||"")||!hash(purposeHash)||typeof repository.getActiveGrantForTask!=="function")return null;
+   try{return await repository.getActiveGrantForTask({actorId,taskId,consentId,scope,purposeHash,now:clock.now()});}catch{return null;}
   },
   async decide({requestId,actorId,identityId,selectionId,eventId}){
    const now=clock.now();if(!valid(requestId)||!valid(actorId)||!valid(identityId)||!["consent:grant","consent:deny"].includes(selectionId)||!valid(eventId)||!time(now))return {outcome:"rejected",code:"CONSENT_DECISION_INVALID"};
