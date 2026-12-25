@@ -24,12 +24,17 @@ export function createD1IdentityAccountRepository(db){
    ]);
    return Array.isArray(results)&&results.length===2&&results.every(changed);
   },
-  async recordPinFailure({identityId,eventId,challengeId,now,lockUntil}){
+  async recordPinFailure({identityId,eventId,challengeId,now}){
    const results=await db.batch([
-    stmt(db,"UPDATE identity_credentials SET failed_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=? THEN 1 ELSE failed_attempts+1 END,locked_until=CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until<=? THEN 1 ELSE failed_attempts+1 END)>=5 THEN COALESCE(?,datetime(?,'+15 minutes')) ELSE NULL END,last_event_id=?,updated_at=? WHERE identity_id=? AND status='ACTIVE' AND last_event_id<>? AND (locked_until IS NULL OR locked_until<=?)",[now,now,lockUntil,now,eventId,now,identityId,eventId,now]),
+    stmt(db,"UPDATE identity_credentials SET failed_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=? THEN 1 ELSE failed_attempts+1 END,locked_until=CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until<=? THEN 1 ELSE failed_attempts+1 END)>=5 THEN datetime(?,'+15 minutes') ELSE NULL END,last_event_id=?,updated_at=? WHERE identity_id=? AND status='ACTIVE' AND last_event_id<>? AND (locked_until IS NULL OR locked_until<=?)",[now,now,now,eventId,now,identityId,eventId,now]),
     stmt(db,"INSERT INTO identity_security_events(event_id,identity_id,event_type,challenge_id,occurred_at) SELECT ?,?,'PIN_FAILED',?,? FROM identity_credentials WHERE identity_id=? AND last_event_id=?",[eventId,identityId,challengeId,now,identityId,eventId])
    ]);
-   return Array.isArray(results)&&results.length===2&&results.every(changed);
+   const state=await this.getCredential({identityId});
+   if(Array.isArray(results)&&results.length===2&&results.every(changed)&&state&&Number.isSafeInteger(state.failedAttempts)){
+    return Object.freeze({recorded:true,failedAttempts:state.failedAttempts,lockedUntil:state.lockedUntil??null});
+   }
+   if(state&&typeof state.lockedUntil==="string"&&Date.parse(state.lockedUntil)>Date.parse(now))return Object.freeze({recorded:false,locked:true,lockedUntil:state.lockedUntil});
+   return false;
   },
   async clearPinFailures({identityId,eventId,challengeId,now}){
    const results=await db.batch([

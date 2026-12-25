@@ -11,6 +11,8 @@ import {createIdentityVerifier} from "./identity-verifier.js";
 import {createD1IdentityRepository} from "../infrastructure/d1-identity-repository.js";
 import {createIdentityAccountService} from "./identity-account-service.js";
 import {createD1IdentityAccountRepository} from "../infrastructure/d1-identity-account-repository.js";
+import {createVaultAccessSessionService} from "./vault-access-session-service.js";
+import {createD1VaultAccessSessionRepository} from "../infrastructure/d1-vault-access-session-repository.js";
 import {createD1InboundEventRepository} from "../infrastructure/d1-inbound-event-repository.js";
 import {createD1WhatsAppDeliveryEvidenceRepository} from "../infrastructure/d1-whatsapp-delivery-evidence-repository.js";
 import {createD1AuditRepository} from "../infrastructure/d1-audit-repository.js";
@@ -41,7 +43,10 @@ import {createD1ExecutionRepository} from "../infrastructure/d1-execution-reposi
 import {createNsfasCaseService} from "./nsfas-case-service.js";
 import {createVaultService} from "./vault-service.js";
 import {createD1VaultRepository} from "../infrastructure/d1-vault-repository.js";
+import {createD1NsfasMediaConfirmationRepository} from "../infrastructure/d1-nsfas-media-confirmation-repository.js";
+import {createNsfasMediaConfirmationService} from "./nsfas-media-confirmation-service.js";
 import {createExecutionService} from "./execution-service.js";
+import {createGreenApiMediaIntakeService} from "../providers/green-api-media-intake.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
@@ -49,7 +54,7 @@ import {createExecutionService} from "./execution-service.js";
  * and reply composition remain owned by their shared Core ports.
  */
 export function createGreenApiCoreComposition({
- db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,
+ db,webhookToken,instanceId,subjectHashKey,proofSigningKey,apiUrl,apiToken,fetchImpl=fetch,executionAdapters={},vaultBucket=null,vaultKeyHex=null,vaultMalwareScanner=null,vaultAccessVerifier=null,
  secureInteractionVerifier,pinHasher,professionalReviewAuthority,coreApprovalAuthority,knowledgeReviewAuthority,
  ai,interpreterModel,interpreter,protocolVerifier,artifactSealer,artifactKeyHex,replyComposer,responseIdFactory,
  audit,auditIdFactory,clock,randomUUID
@@ -59,6 +64,8 @@ export function createGreenApiCoreComposition({
  const identityRepository=createD1IdentityRepository(db);
  if(!!secureInteractionVerifier!==!!pinHasher)throw new TypeError("Secure identity interaction verifier and Argon2id PIN adapter must be configured together");
  const identityAccountRepository=createD1IdentityAccountRepository(db);
+ const vaultAccessSessionService=createVaultAccessSessionService({repository:createD1VaultAccessSessionRepository(db),clock:()=>clock?.now?.()??new Date().toISOString()});
+ const effectiveVaultAccessVerifier=vaultAccessVerifier??vaultAccessSessionService;
  const taskRepository=createD1TaskRepository(db);
  const taskContextRepository=createD1TaskContextRepository(db);
  const approvalRepository=createD1ApprovalRepository(db);
@@ -81,7 +88,7 @@ export function createGreenApiCoreComposition({
  const requestIntakeCoordinator=createRequestIntakeCoordinator({taskService,capabilityRegistry,contextRepository:taskContextRepository,artifactSealer:sealer,clock});
  const professionalProfileRepository=createD1ProfessionalProfileRepository(db);
  const workRecordRepository=createD1WorkRecordRepository(db);
- const vaultService=vaultBucket&&typeof vaultKeyHex==="string"?createVaultService({bucket:vaultBucket,repository:createD1VaultRepository(db),consentRepository:createD1ConsentRepository(db),malwareScanner:vaultMalwareScanner,keyHex:vaultKeyHex,clock:()=>clock?.now?.()??new Date().toISOString()}):null;
+ const vaultService=vaultBucket&&typeof vaultKeyHex==="string"?createVaultService({bucket:vaultBucket,repository:createD1VaultRepository(db),consentRepository:createD1ConsentRepository(db),vaultAccessVerifier:effectiveVaultAccessVerifier,malwareScanner:vaultMalwareScanner,keyHex:vaultKeyHex,clock:()=>clock?.now?.()??new Date().toISOString()}):null;
  const invoiceNumberRepository=createD1InvoiceNumberRepository(db);
  const knowledgeRepository=createD1KnowledgeRepository(db);
  const knowledgeBaseService=createKnowledgeBaseService({repository:knowledgeRepository,consentRepository:createD1ConsentRepository(db),artifactSealer:sealer,reviewAuthority:knowledgeReviewAuthority,clock});
@@ -93,6 +100,8 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
+ const mediaIntakeService=vaultService?.readiness==="CONFIGURED"?createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl}):null;
+ const nsfasMediaConfirmationService=createNsfasMediaConfirmationService({repository:createD1NsfasMediaConfirmationRepository(db),artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"media_confirmation")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const domainApprovalAuthority=Object.freeze({verifyExactApproval(args){if(args?.action==="trades.invoice.issue")return approvalService.verifyExactApproval(args);return coreApprovalAuthority?.verifyExactApproval?coreApprovalAuthority.verifyExactApproval(args):Promise.resolve({valid:false,code:"CORE_APPROVAL_AUTHORITY_NOT_CONFIGURED"});}});
   const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority:domainApprovalAuthority,invoiceNumberRepository,clock});
  const osAgentService=createOsAgentService({workRecordService,knowledgeBaseService,tradesWorkService,domainWorkflows,clock});
@@ -100,7 +109,7 @@ export function createGreenApiCoreComposition({
  const proofVerifier=createGreenApiIdentityProofVerifier({proofSigningKey});
  const identityVerifier=createIdentityVerifier({proofVerifier,identityRepository});
  const identityAccountService=secureInteractionVerifier?createIdentityAccountService({
-  repository:identityAccountRepository,secureInteractionVerifier,pinHasher,clock,
+  repository:identityAccountRepository,secureInteractionVerifier,pinHasher,vaultAccessSessionService:vaultAccessVerifier?null:vaultAccessSessionService,clock,
   idGenerator:{next:(context={})=>(context.kind??"identity") + ":" + (randomUUID?randomUUID():crypto.randomUUID())}
  }):null;
  const auditPort=audit??createD1AuditRepository(db,{idFactory:auditIdFactory??{create:({eventId,kind})=>eventId+":"+kind},clock});
@@ -108,7 +117,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
@@ -122,6 +131,6 @@ export function createGreenApiCoreComposition({
  const outboxReconciler=createOutboxReconciler({inboundEvents,deliveryPort,clock});
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
- const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",vaultAccess:typeof effectiveVaultAccessVerifier?.verify==="function"?"CONFIGURED":"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,vaultAccessSessionService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }

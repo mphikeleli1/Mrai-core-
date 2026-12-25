@@ -41,10 +41,12 @@ function setup(){
   async put(v){if(vaultRows.has(v.itemId))return false;vaultRows.set(v.itemId,{...v,deletedAt:null});return true;},
   async softDelete({itemId,ownerActorId,deletedAt}){const r=vaultRows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}
  };
- const vault=createVaultService({bucket,repository:vaultRepository,consentRepository,malwareScanner:{async scan({bytes}){return{outcome:"clean",engine:"test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:now,sha256:await sha256(bytes)};}},keyHex,clock:()=>now,randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()});
+ const vaultAccessGrant="test-vault-access-grant";
+ const vaultAccessVerifier={async verify({actorId,accessGrant}){return accessGrant===vaultAccessGrant?{valid:true,actorId,sessionId:"test-session",expiresAt:"2026-12-24T13:00:00.000Z"}:{valid:false};}};
+ const vault=createVaultService({bucket,repository:vaultRepository,consentRepository,vaultAccessVerifier,malwareScanner:{async scan({bytes}){return{outcome:"clean",engine:"test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:now,sha256:await sha256(bytes)};}},keyHex,clock:()=>now,randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()});
  const workRecordService=createEncryptedWorkRecordService({repository:workRepository,consentRepository,artifactSealer:createAesGcmArtifactSealer({keyHex}),clock:()=>now});
  const nsfas=createNsfasCaseService({workRecordService,vaultReferenceVerifier:args=>vault.verifyReference(args),clock:()=>now});
- return{vault,nsfas,objects};
+ return{vault,nsfas,objects,vaultAccessGrant};
 }
 
 const caseInput={
@@ -60,7 +62,7 @@ const pdf=new TextEncoder().encode("%PDF-1.7\nstudent evidence");
 test("one NSFAS task can store an encrypted Vault document and link its reference to the existing appeal case",async()=>{
  const h=setup();
  assert.deepEqual(await h.nsfas.saveCase(caseInput),{ok:true,version:1});
- const uploaded=await h.vault.upload({actorId:"student-1",eventId:"upload-event",fileName:"academic-record.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:appealConsent});
+ const uploaded=await h.vault.upload({actorId:"student-1",eventId:"upload-event",fileName:"academic-record.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant:h.vaultAccessGrant,consentAuthorization:appealConsent});
  assert.equal(uploaded.ok,true);
  assert.equal(uploaded.verificationStatus,"CONTENT_HASHED_NOT_REVIEWED");
  assert.equal((await h.nsfas.addEvidenceReference({
@@ -76,7 +78,7 @@ test("one NSFAS task can store an encrypted Vault document and link its referenc
 
 test("Vault rejects a grant from another task and NSFAS rejects a reference not owned by the student",async()=>{
  const h=setup();
- const wrongTask=await h.vault.upload({actorId:"student-1",eventId:"bad-upload",fileName:"academic-record.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:{...appealConsent,taskId:"another-task"}});
+ const wrongTask=await h.vault.upload({actorId:"student-1",eventId:"bad-upload",fileName:"academic-record.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant:h.vaultAccessGrant,consentAuthorization:{...appealConsent,taskId:"another-task"}});
  assert.equal(wrongTask.code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
  assert.deepEqual(await h.nsfas.saveCase(caseInput),{ok:true,version:1});
  const result=await h.nsfas.addEvidenceReference({

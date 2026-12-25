@@ -19,7 +19,7 @@ const ACCESS_SCOPES=Object.freeze({
 function validAuthorization(v,actorId,operation){
  return !!v&&ACCESS_SCOPES[operation]?.has(v.scope)&&valid(v.taskId)&&valid(v.consentId)&&hash(v.purposeHash)&&v.actorId===actorId;
 }
-export function createVaultService({bucket,repository,consentRepository,malwareScanner=null,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
+export function createVaultService({bucket,repository,consentRepository,vaultAccessVerifier=null,malwareScanner=null,keyHex,keyVersion="v1",clock=()=>new Date().toISOString(),randomUUID=()=>crypto.randomUUID()}){
  if(!bucket||typeof bucket.put!=="function"||typeof bucket.get!=="function"||typeof bucket.delete!=="function")throw new TypeError("Private object storage binding is required");
  if(!repository||typeof repository.get!=="function"||typeof repository.put!=="function"||typeof repository.softDelete!=="function"||typeof repository.reserveUpload!=="function"||typeof repository.completeUpload!=="function")throw new TypeError("Vault repository with upload idempotency is required");
  if(!consentRepository||typeof consentRepository.getActiveGrantForTask!=="function")throw new TypeError("Task-bound consent repository is required");
@@ -29,6 +29,11 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
  const key=()=>keyPromise??=(crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]));
  async function encrypt(bytes,aad){const iv=crypto.getRandomValues(new Uint8Array(12));const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(aad)},await key(),bytes));const out=new Uint8Array(12+data.length);out.set(iv);out.set(data,12);return out;}
  async function decrypt(bytes,aad){if(!(bytes instanceof Uint8Array)||bytes.length<28)throw new Error("Invalid encrypted Vault object");return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:new TextEncoder().encode(aad)},await key(),bytes.slice(12)));}
+ async function hasVaultAccess(actorId,operation,accessGrant){
+  if(typeof vaultAccessVerifier?.verify!=="function"||!valid(accessGrant))return false;
+  let result;try{result=await vaultAccessVerifier.verify({actorId,accessGrant,operation,now:clock()});}catch{return false;}
+  return result?.valid===true&&result.actorId===actorId&&valid(result.sessionId)&&Number.isFinite(Date.parse(result.expiresAt))&&Date.parse(result.expiresAt)>Date.parse(clock());
+ }
  async function allowed(actorId,operation,authorization){
   if(!validAuthorization(authorization,actorId,operation))return false;
   return !!await consentRepository.getActiveGrantForTask({actorId,taskId:authorization.taskId,consentId:authorization.consentId,scope:authorization.scope,purposeHash:authorization.purposeHash,now:clock()});
@@ -43,9 +48,10 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
   }catch{return{ok:false,code:"VAULT_UPLOAD_RECOVERY_REQUIRED"};}
  }
  return Object.freeze({
-  readiness:malwareScanner&&typeof malwareScanner.scan==="function"?"CONFIGURED":"BLOCKED_MALWARE_SCANNER_NOT_CONFIGURED",
-  async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization}){
+  readiness:typeof vaultAccessVerifier?.verify!=="function"?"BLOCKED_VAULT_ACCESS_VERIFIER_NOT_CONFIGURED":malwareScanner&&typeof malwareScanner.scan==="function"?"CONFIGURED":"BLOCKED_MALWARE_SCANNER_NOT_CONFIGURED",
+  async upload({actorId,eventId,fileName,contentType,bytes,consentAuthorization,vaultAccessGrant}){
    if(!valid(actorId)||!valid(eventId)||!valid(fileName)||fileName.length>180||!TYPES.has(contentType)||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES||!sniff(bytes,contentType))return{ok:false,code:"VAULT_FILE_INVALID"};
+   if(!await hasVaultAccess(actorId,"write",vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    if(!await allowed(actorId,"write",consentAuthorization))return{ok:false,code:"VAULT_WRITE_EXACT_CONSENT_REQUIRED"};
    if(!malwareScanner||typeof malwareScanner.scan!=="function")return{ok:false,code:"VAULT_MALWARE_SCANNER_NOT_CONFIGURED"};
    const expectedSha256=await digest(bytes);
@@ -85,8 +91,9 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
    const row=await repository.get({itemId:vaultItemRef,ownerActorId:actorId});
    return row&&!row.deletedAt&&row.encryptionKeyVersion===keyVersion?{ok:true,ownerActorId:row.ownerActorId,vaultItemRef}:{ok:false};
   },
-  async download({actorId,itemRef,consentAuthorization}){
+  async download({actorId,itemRef,consentAuthorization,vaultAccessGrant}){
    if(!valid(actorId)||!valid(itemRef))return{ok:false,code:"VAULT_REFERENCE_INVALID"};
+   if(!await hasVaultAccess(actorId,"read",vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    if(!await allowed(actorId,"read",consentAuthorization))return{ok:false,code:"VAULT_READ_EXACT_CONSENT_REQUIRED"};
    const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
    if(!row||row.deletedAt||row.encryptionKeyVersion!==keyVersion)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};
@@ -98,8 +105,9 @@ export function createVaultService({bucket,repository,consentRepository,malwareS
     return{ok:true,metadata,bytes:content,verificationStatus:"CONTENT_HASHED_NOT_REVIEWED"};
    }catch{return{ok:false,code:"VAULT_DECRYPTION_FAILED"};}
   },
-  async delete({actorId,itemRef,eventId,consentAuthorization}){
+  async delete({actorId,itemRef,eventId,consentAuthorization,vaultAccessGrant}){
    if(!valid(actorId)||!valid(itemRef)||!valid(eventId))return{ok:false,code:"VAULT_DELETE_REQUEST_INVALID"};
+   if(!await hasVaultAccess(actorId,"delete",vaultAccessGrant))return{ok:false,code:"VAULT_ACCESS_AUTHENTICATION_REQUIRED"};
    if(!await allowed(actorId,"delete",consentAuthorization))return{ok:false,code:"VAULT_DELETE_EXACT_CONSENT_REQUIRED"};
    const row=await repository.get({itemId:itemRef,ownerActorId:actorId});
    if(!row||row.deletedAt)return{ok:false,code:"VAULT_ITEM_NOT_FOUND"};

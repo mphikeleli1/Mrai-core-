@@ -1,10 +1,11 @@
 import {validateProfessionalProfileProposal} from "./professional-work-os.js";
 const FREE_FORM_TYPES = new Set(["text", "voice_transcript"]);
-const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback"]);
+const STRUCTURED_TYPES = new Set(["button", "list", "flow", "payment_callback", "delivery_callback", "media_document"]);
 const NSFAS_SCOPE = "nsfas:case:write";
 const NSFAS_PURPOSE_HASH = "sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226";
 const NSFAS_APPEAL_SCOPE = "nsfas:appeal:prepare";
 const NSFAS_APPEAL_PURPOSE_HASH = "sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf";
+const NSFAS_MEDIA_STORAGE_PURPOSE_HASH = "sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const NSFAS_GROUNDS = new Set(["HOUSEHOLD_INCOME_DROPPED","PARENT_OR_GUARDIAN_DIED","CHILD_HEADED_HOUSEHOLD","SASSA_GRANT_RECIPIENT","COURT_DECLARED_INDEPENDENT","ONE_PARENT_PAYS_AFTER_DIVORCE","SERIOUS_ILLNESS","GAVE_BIRTH_DURING_TERM","DISABILITY_AFFECTED_STUDIES","VIOLENT_CRIME","N_PLUS_RULE","FEW_TVET_SUBJECTS_LEFT","INCORRECT_ACADEMIC_RESULTS","OTHER"]);
 const NSFAS_BASE_FIELDS = ["nsfas_student_category","nsfas_academic_year","nsfas_portal_status","nsfas_rejection_reason","nsfas_outcome_received_date"];
 const NSFAS_APPEAL_FIELDS = ["nsfas_appeal_option_visible","nsfas_appeal_ground"];
@@ -86,7 +87,8 @@ export function validateEnvelope(envelope) {
     return null;
   }
   if (STRUCTURED_TYPES.has(envelope.eventType)) {
-    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof) || !/^sha256:[a-f0-9]{64}$/i.test(envelope.payloadHash || "") || envelope.providerProof.payloadHash !== envelope.payloadHash || !["button","list","flow","payment_callback","delivery_callback"].includes(envelope.eventType)) return "INVALID_STRUCTURED_EVENT";
+    if (!isRecord(envelope.payload) || !isRecord(envelope.providerProof) || !/^sha256:[a-f0-9]{64}$/i.test(envelope.payloadHash || "") || envelope.providerProof.payloadHash !== envelope.payloadHash || !["button","list","flow","payment_callback","delivery_callback","media_document"].includes(envelope.eventType)) return "INVALID_STRUCTURED_EVENT";
+    if (envelope.eventType === "media_document" && (!validText(envelope.payload.downloadUrl,2048) || !validText(envelope.payload.fileName,180) || !["application/pdf","image/jpeg","image/png"].includes(envelope.payload.contentType))) return "INVALID_MEDIA_DOCUMENT";
     return null;
   }
   return "UNSUPPORTED_EVENT_TYPE";
@@ -111,7 +113,9 @@ export function createCore({
   requestIntakeCoordinator,
   approvalService,
   consentService,
-  nsfasCaseService
+  nsfasCaseService,
+  nsfasMediaConfirmationService,
+  mediaIntakeService
 }) {
   if (!interpreter || typeof interpreter.interpret !== "function") throw new TypeError("interpreter.interpret is required");
   if (!identityVerifier || typeof identityVerifier.verify !== "function") throw new TypeError("identityVerifier.verify is required");
@@ -190,6 +194,20 @@ export function createCore({
       completedAt: clock.now()
     });
     return responses.length;
+  }
+
+  async function persistStructuredReply({eventId,workerId,fencingToken,identity,task=null,outcome,replies,sideEffects=false}) {
+    const result={outcome,replyOverride:replies};
+    let sealed;
+    try{sealed=await artifactSealer.seal(result,{ownerId:identity.identityId,eventId,purpose:"interpretation_result"});}catch{return reject("INTERPRETATION_PERSISTENCE_UNAVAILABLE");}
+    if(!validSealed(sealed))return reject("INTERPRETATION_PERSISTENCE_INVALID");
+    let persisted=false;
+    try{persisted=await inboundEvents.persistInterpretation({eventId,workerId,fencingToken,taskId:task?.taskId??null,threadId:task?.threadId??null,resultCiphertext:sealed.ciphertext,resultHash:sealed.hash});}catch{}
+    if(!persisted)return reject("INBOUND_LEASE_LOST");
+    try{
+      const queued=await queueReplies({eventId,identity,result,repliesOverride:replies});
+      return Object.freeze({outcome,replyQueued:queued>0,sideEffects});
+    }catch{return reject("OUTBOUND_QUEUE_UNAVAILABLE");}
   }
 
   async function resumePending({ stored, identity }) {
@@ -415,7 +433,52 @@ export function createCore({
                   directReplies = ["I couldn't verify your permission just now. Nothing has been saved or submitted. Please try again."];
                 }
                 if (!directReplies && appealGrant) {
-                  if (typeof studentStatement !== "string" || !studentStatement.trim()) {
+                  let existingRecords = null;
+                  try { existingRecords = await nsfasCaseService?.listCases?.({actorId:identity.actorId}); } catch {}
+                  const existingDraft = existingRecords?.ok === true ? existingRecords.records.find(item => item.recordType === "nsfas-appeal-draft" && item.recordId === "nsfas-appeal:" + intake.taskId) : null;
+                  const existingSubmission = existingRecords?.ok === true ? existingRecords.records.find(item => item.recordType === "nsfas-submission" && item.record?.caseRef === "nsfas:" + intake.taskId) : null;
+                  const entityValue = type => activeEntities.find(item => item?.type === type)?.value;
+                  const submissionStatus = entityValue("nsfas_submission_status")?.trim().toUpperCase();
+                  const trackingRequested = entityValue("nsfas_tracking_request")?.trim().toUpperCase() === "YES";
+                  if (existingDraft && submissionStatus === "SUBMITTED" && !existingSubmission) {
+                    const submittedAt = entityValue("nsfas_submission_date");
+                    const channel = entityValue("nsfas_submission_channel");
+                    const receiptReference = entityValue("nsfas_receipt_reference");
+                    if (!submittedAt) directReplies = ["What date did you submit the appeal?"];
+                    else if (!channel) directReplies = ["Where did you submit it, for example through myNSFAS or another channel?"];
+                    else if (!receiptReference) directReplies = ["What receipt number or reference did NSFAS give you?"];
+                    else if (typeof nsfasCaseService?.recordSubmission === "function") {
+                      const recorded = await nsfasCaseService.recordSubmission({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:"nsfas-appeal:"+intake.taskId,submissionId:"nsfas-submission:"+intake.taskId,submittedAt,channel,receiptReference,ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                      directReplies = recorded?.ok ? ["I have recorded the submission details and receipt you provided against your existing NSFAS case. This is your report, not independent confirmation from NSFAS. Keep the original receipt safe."] : ["I couldn't safely record that submission receipt. Your existing case and draft remain unchanged. Please check the date and receipt details and try again."];
+                    } else directReplies = ["I can't record the submission receipt safely just now. Your existing case and draft remain unchanged."];
+                  } else if (existingSubmission && trackingRequested) {
+                    const decision = entityValue("nsfas_outcome_decision")?.trim().toUpperCase();
+                    const decisionDate = entityValue("nsfas_outcome_date");
+                    const reference = entityValue("nsfas_outcome_reference");
+                    const priorOutcome = existingRecords.records.find(item => item.recordType === "nsfas-outcome" && item.record?.submissionRef === existingSubmission.recordId && item.record?.decisionDate === decisionDate);
+                    if (priorOutcome) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
+                    else if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
+                    else if (!decisionDate) directReplies = ["What date did NSFAS issue that update?"];
+                    else if (!reference) directReplies = ["What reference number appears on the NSFAS update?"];
+                    else if (typeof nsfasCaseService?.recordOutcome === "function") {
+                      const recorded = await nsfasCaseService.recordOutcome({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,submissionId:existingSubmission.recordId,outcomeId:"nsfas-outcome:"+intake.taskId+":"+Date.parse(decisionDate),decision,decisionDate,reference,ownerConfirmed:true,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                      directReplies = recorded?.ok ? ["I have added the NSFAS update to your case as information you reported. It has not been independently verified. Keep the official message for your records."] : ["I couldn't safely add that NSFAS update. Your existing case and receipt remain unchanged."];
+                    } else directReplies = ["I can't record the NSFAS update safely just now. Your existing case remains unchanged."];
+                  } else if (existingSubmission) {
+                    directReplies = ["Your submission receipt is saved in your NSFAS case as information you provided. It is not independently verified. If NSFAS has sent you an update, tell me and I can add it to the same case."];
+                  } else if (existingDraft) {
+                    let draftState = existingDraft.record;
+                    if (typeof nsfasCaseService?.refreshAppealDraftEvidence === "function") {
+                      try {
+                        const refreshed = await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:intake.taskId,caseId:"nsfas:"+intake.taskId,draftId:existingDraft.recordId,consentId:appealGrant.consentId,purposeHash:appealGrant.purposeHash});
+                        if (refreshed?.ok) draftState = {...draftState,status:refreshed.status,missingEvidence:refreshed.missingEvidence,evidenceComplete:refreshed.evidenceComplete};
+                      } catch {}
+                    }
+                    const missing = Array.isArray(draftState?.missingEvidence) ? nsfasEvidenceLabels(draftState.missingEvidence) : [];
+                    directReplies = [draftState?.evidenceComplete === true && draftState?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
+                      ? "Your appeal draft and supporting evidence checklist are saved. Please review every detail, then submit it yourself through the official NSFAS channel. I cannot submit it for you. Nothing has been submitted by me."
+                      : "Your existing appeal draft is still being prepared. The supporting documents still needed are: "+(missing.length?missing.join("; "):"not yet confirmed")+". Nothing has been submitted."];
+                  } else if (typeof studentStatement !== "string" || !studentStatement.trim()) {
                     directReplies = ["In your own words, what happened that makes you believe NSFAS should reconsider its decision?"];
                   } else if (typeof requestedOutcome !== "string" || !requestedOutcome.trim()) {
                     directReplies = ["What would you like NSFAS to do after reviewing your case?"];
@@ -430,6 +493,20 @@ export function createCore({
                       const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
                       const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
                       directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
+                      if(missingEvidence.length&&consentService&&typeof consentService.request==="function"){
+                        const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
+                        if(storageRequest.outcome==="pending"){
+                          directReplies.push({
+                            body:"May I store the supporting documents you choose to send and link them to this NSFAS appeal case? This is separate from permission to prepare the draft. I will ask you to confirm each exact document before downloading or saving it. Nothing has been stored.",
+                            buttons:[
+                              {type:"reply",buttonId:"consent:grant:"+storageRequest.requestId,buttonText:"Allow"},
+                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"No"}
+                            ]
+                          });
+                        }else{
+                          directReplies.push("I couldn't request permission to store supporting documents. You can still review the draft; no documents have been downloaded or saved.");
+                        }
+                      }
                     } else {
                       directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
                     }
@@ -515,8 +592,23 @@ export function createCore({
       let verified = false;
       let structuredOutcome = null;
       let consentDecision = null;
+      let mediaDecision = null;
       try {
-        if (["button", "list"].includes(envelope.eventType) &&
+        if (envelope.eventType === "media_document") {
+          verified = true;
+          structuredOutcome = "MEDIA_DOCUMENT_RECEIVED";
+        } else if (["button", "list"].includes(envelope.eventType) &&
+            typeof envelope.payload.selectionId === "string" &&
+            envelope.payload.selectionId.startsWith("media:")) {
+          if (nsfasMediaConfirmationService && typeof nsfasMediaConfirmationService.decide === "function") {
+            mediaDecision = await nsfasMediaConfirmationService.decide({actorId:identity.actorId,identityId:identity.identityId,selectionId:envelope.payload.selectionId,eventId});
+            if (mediaDecision?.outcome === "unavailable") return reject("MEDIA_CONFIRMATION_PERSISTENCE_UNAVAILABLE");
+            if (mediaDecision?.outcome === "confirmed" || mediaDecision?.outcome === "declined") {
+              verified = true;
+              structuredOutcome = mediaDecision.outcome === "confirmed" ? "MEDIA_FILE_CONFIRMED" : "MEDIA_FILE_DECLINED";
+            }
+          }
+        } else if (["button", "list"].includes(envelope.eventType) &&
             typeof envelope.payload.selectionId === "string" &&
             envelope.payload.selectionId.startsWith("consent:")) {
           const match = /^consent:(grant|deny):(.+)$/.exec(envelope.payload.selectionId);
@@ -570,6 +662,119 @@ export function createCore({
       } catch {
         return reject("AUDIT_UNAVAILABLE");
       }
+      if (envelope.eventType === "media_document") {
+        let matchedTask=null;
+        let replies=["I can't safely accept this document yet. Nothing was downloaded or saved."];
+        let outcome="media_document_not_processed";
+        try {
+          if (!mediaIntakeService || !nsfasMediaConfirmationService || !consentService || !nsfasCaseService) {
+            replies=["Secure document storage is not ready yet. Nothing was downloaded or saved. You can continue with your existing NSFAS case while this is being prepared."];
+          } else {
+            const tasks=await requestIntakeCoordinator.contextFor(identity.actorId);
+            const candidates=tasks.filter(task=>task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status));
+            if(candidates.length!==1){
+              replies=["I couldn't safely match this document to one open NSFAS appeal. Nothing was downloaded or saved. Please continue in the correct NSFAS appeal and send the document again."];
+            }else{
+              matchedTask=candidates[0];
+              const grant=await consentService.activeGrantForTask({actorId:identity.actorId,taskId:matchedTask.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH});
+              if(!grant||grant.actorId!==identity.actorId||grant.scope!==NSFAS_APPEAL_SCOPE||grant.purposeHash!==NSFAS_MEDIA_STORAGE_PURPOSE_HASH||!validText(grant.consentId)){
+                replies=["I don't have active permission to store documents for this NSFAS appeal. Nothing was downloaded or saved. Please give permission first, then send the document again."];
+              }else{
+                const records=await nsfasCaseService.listCases({actorId:identity.actorId});
+                const caseId="nsfas:"+matchedTask.taskId,draftId="nsfas-appeal:"+matchedTask.taskId;
+                const caseRecord=records?.ok===true?records.records.find(item=>item.recordType==="nsfas-case"&&item.recordId===caseId):null;
+                const draftRecord=records?.ok===true?records.records.find(item=>item.recordType==="nsfas-appeal-draft"&&item.recordId===draftId):null;
+                if(!caseRecord||!draftRecord||draftRecord.record?.caseRef!==caseId||draftRecord.record?.submissionStatus!=="NOT_SUBMITTED"){
+                  replies=["I couldn't find the saved NSFAS case and draft for this request. Nothing was downloaded or saved. Please continue with the existing case first."];
+                }else{
+                  const evidenceCheck=await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId,appealGround:draftRecord.record.appealGround});
+                  if(evidenceCheck?.ok!==true){
+                    replies=["I couldn't verify which supporting document is still missing. Nothing was downloaded or saved. Please try again later."];
+                  }else{
+                  const missing=Array.isArray(evidenceCheck.missingEvidence)?evidenceCheck.missingEvidence.filter(value=>typeof value==="string"&&value.trim()):[];
+                  if(missing.length!==1){
+                    replies=[missing.length===0?"Your saved appeal currently has no outstanding document requirement to attach. Nothing was downloaded or saved.":"Your appeal still needs more than one type of document. I can't safely guess which one this file supports. Nothing was downloaded or saved. Please clarify the document needed before sending it again."];
+                  }else{
+                    const evidenceType=missing[0],description=NSFAS_EVIDENCE_LABELS[evidenceType]??"the official document supporting your appeal";
+                    const evidenceId="nsfas-evidence:"+matchedTask.taskId+":"+evidenceType;
+                    const prepared=await nsfasMediaConfirmationService.prepare({
+                      actorId:identity.actorId,identityId:identity.identityId,taskId:matchedTask.taskId,eventId,
+                      providerEventId:envelope.providerEventId,downloadUrl:envelope.payload.downloadUrl,fileName:envelope.payload.fileName,contentType:envelope.payload.contentType,
+                      consentId:grant.consentId,consentScope:NSFAS_APPEAL_SCOPE,consentPurposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,
+                      nsfasEvidence:{caseId,evidenceId,evidenceType,description,appealGround:draftRecord.record.appealGround,evidenceEventId:envelope.providerEventId}
+                    });
+                    if(prepared?.outcome==="pending"){
+                      outcome="media_document_confirmation_pending";
+                      replies=[{body:"I received "+envelope.payload.fileName+". It matches the only document still missing from this NSFAS appeal. I have not downloaded or saved it. Do you want me to download and store this exact file?",buttons:[
+                        {type:"reply",buttonId:prepared.allowSelectionId,buttonText:"Confirm file"},
+                        {type:"reply",buttonId:prepared.declineSelectionId,buttonText:"Don't save"}
+                      ]}];
+                    }else{
+                      replies=["I couldn't prepare a safe confirmation for this file. Nothing was downloaded or saved. Please send it again later."];
+                    }
+                  }
+                  }
+                }
+              }
+            }
+          }
+        } catch {
+          replies=["I couldn't safely check this document against your NSFAS case. Nothing was downloaded or saved. Please try again later."];
+        }
+        return persistStructuredReply({eventId,workerId,fencingToken,identity,task:matchedTask,outcome,replies});
+      }
+
+      if (mediaDecision?.outcome === "declined" || mediaDecision?.outcome === "confirmed") {
+        let outcome=mediaDecision.outcome==="declined"?"nsfas_document_not_saved":"nsfas_document_storage_failed";
+        let replies=["I couldn't safely complete this document request. No document was added to your NSFAS case."];
+        let sideEffects=false;
+        let task=null;
+        try{task=await requestIntakeCoordinator.contextForTask(identity.actorId,mediaDecision.taskId);}catch{}
+        if(mediaDecision.outcome==="declined"){
+          replies=["You chose not to save this file. It was not downloaded, and your NSFAS case and draft remain unchanged."];
+        }else{
+          const activeTask=task&&task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status);
+          if(!activeTask||!mediaIntakeService){
+            replies=["I couldn't verify that this NSFAS request is still active or that secure storage is ready. This file was not downloaded."];
+          }else{
+            const metadata=mediaDecision.metadata;
+            let evidenceCheck=null;
+            try{evidenceCheck=await nsfasCaseService.checkEvidence({actorId:identity.actorId,caseId:metadata.nsfasEvidence.caseId,appealGround:metadata.nsfasEvidence.appealGround});}catch{}
+            if(evidenceCheck?.ok!==true||!Array.isArray(evidenceCheck.missingEvidence)||!evidenceCheck.missingEvidence.includes(metadata.nsfasEvidence.evidenceType)){
+              replies=["This document is no longer listed as missing from the appeal, or I couldn't verify the requirement again. I did not download it. Your case remains unchanged."];
+            }else{
+            const ingestInput={actorId:identity.actorId,taskId:mediaDecision.taskId,eventId:mediaDecision.providerEventId,downloadUrl:metadata.downloadUrl,fileName:metadata.fileName,contentType:metadata.contentType,scope:mediaDecision.consentScope,purposeHash:mediaDecision.consentPurposeHash,consentId:mediaDecision.consentId,nsfasEvidence:{...metadata.nsfasEvidence,ownerConfirmed:true}};
+            let stored=null;
+            try{
+              stored=await mediaIntakeService.ingest(ingestInput);
+              if(!stored?.ok&&stored?.code==="MEDIA_EVIDENCE_LINK_PENDING")stored=await mediaIntakeService.ingest(ingestInput);
+            }catch{stored={ok:false,code:"MEDIA_INTAKE_UNAVAILABLE"};}
+            if(stored?.ok){
+              sideEffects=true;
+              let refreshed=null;
+              try{
+                refreshed=await nsfasCaseService.refreshAppealDraftEvidence({actorId:identity.actorId,eventId,taskId:mediaDecision.taskId,caseId:metadata.nsfasEvidence.caseId,draftId:"nsfas-appeal:"+mediaDecision.taskId,consentId:mediaDecision.consentId,purposeHash:mediaDecision.consentPurposeHash});
+              }catch{}
+              if(refreshed?.ok){
+                outcome="nsfas_document_saved";
+                replies=["I have stored "+metadata.fileName+" privately and updated your appeal supporting-document checklist. The document still needs review. Nothing has been submitted."];
+              }else{
+                outcome="nsfas_document_saved_checklist_update_pending";
+                replies=["I have stored "+metadata.fileName+" privately and linked it to your NSFAS case, but I could not refresh the appeal checklist yet. It is not marked as complete. I will retry that update when you continue. Nothing has been submitted."];
+              }
+            }else if(stored?.code==="MEDIA_EVIDENCE_LINK_PENDING"){
+              outcome="nsfas_document_link_pending";
+              sideEffects=true;
+              replies=["The file was stored privately, but I couldn't finish linking it to your NSFAS appeal. It has not been treated as submitted. I need to finish that link before it can be used."];
+            }else{
+              replies=["I couldn't safely download, scan and store this file. Nothing was added to your NSFAS case. Please try again later."];
+            }
+            }
+          }
+        }
+        return persistStructuredReply({eventId,workerId,fencingToken,identity,task:task??null,outcome,replies,sideEffects});
+      }
+
       if (consentDecision?.outcome === "denied" || consentDecision?.outcome === "granted") {
         let consentTask = null;
         try {
@@ -581,7 +786,16 @@ export function createCore({
         let outcome = "consent_denied";
         let message = "I haven't saved anything. If you still want help, you can ask me to continue.";
         let replyOverride = null;
-        if (consentDecision.outcome === "denied" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+        if (consentDecision.scope === NSFAS_APPEAL_SCOPE &&
+            consentDecision.purposeHash === NSFAS_MEDIA_STORAGE_PURPOSE_HASH) {
+          if(consentDecision.outcome==="granted"){
+            outcome="nsfas_document_storage_allowed";
+            message="You allowed me to store supporting documents for this NSFAS appeal and link them to your existing case. When you send a document, I will ask you to confirm that exact file before downloading or saving it. No document has been received or stored yet.";
+          }else{
+            outcome="nsfas_document_storage_declined";
+            message="I won't store or link supporting documents for this NSFAS appeal. Your existing case and draft remain unchanged. Nothing has been downloaded or saved.";
+          }
+        } else if (consentDecision.outcome === "denied" && consentDecision.scope === NSFAS_APPEAL_SCOPE &&
             consentDecision.purposeHash === NSFAS_APPEAL_PURPOSE_HASH) {
           outcome = "nsfas_appeal_preparation_declined";
           message = "Your NSFAS case remains saved privately. I won't prepare an appeal draft. Nothing has been submitted.";

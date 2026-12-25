@@ -36,7 +36,7 @@ The Core identity verifier checks that proof and resolves the channel/hash pair 
 The shared Core now has an identity-account service contract and D1 persistence adapter for:
 - structured-event-only identity enrolment into a PENDING_PIN state;
 - PIN setup using an injected Argon2id hashing adapter (only the hash is persisted);
-- PIN verification with five-failure / fifteen-minute lockout;
+- PIN verification with five-failure / fifteen-minute lockout, with concurrent attempts resolved from the persisted counter;
 - PIN recovery only after a separately verified recovery interaction;
 - matching PIN confirmation at setup and recovery;
 - unique challenge IDs, event-ID replay protection and atomic credential/audit writes.

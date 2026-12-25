@@ -135,3 +135,37 @@ test("a funding-stopped case can be saved without pretending it is a rejection",
  assert.equal(saved.record.appealButtonVisible,null);
  assert.equal(saved.record.appealGround,null);
 });
+
+
+test("NSFAS submission receipts and student-reported outcomes are recorded in the existing case history",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review.",requestedOutcome:"Please reassess.",evidenceRefs:["evidence-1"],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ const blocked=await h.service.recordSubmission({actorId:"student-1",eventId:"event-4",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:false,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(blocked.code,"NSFAS_SUBMISSION_RECORD_INVALID");
+ const submitted=await h.service.recordSubmission({actorId:"student-1",eventId:"event-4",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(submitted.ok,true);
+ const outcome=await h.service.recordOutcome({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",submissionId:"submission-1",outcomeId:"outcome-1",decision:"MORE_INFORMATION_REQUIRED",decisionDate:now,reference:"notice-456",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(outcome.ok,true);
+ const history=await h.service.getCaseHistory({actorId:"student-1",caseId:"case-1"});
+ assert.equal(history.ok,true);
+ assert.deepEqual(history.records.map(x=>x.recordType),["nsfas-case","nsfas-evidence","nsfas-appeal-draft","nsfas-submission","nsfas-outcome"]);
+ assert.equal(history.records.at(-1).record.status,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
+ assert.equal((await h.service.recordOutcome({actorId:"student-1",eventId:"event-6",taskId:"task-1",caseId:"case-1",submissionId:"missing-submission",outcomeId:"outcome-2",decision:"APPROVED",decisionDate:now,reference:"x",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash})).code,"NSFAS_SUBMISSION_NOT_FOUND");
+});
+
+test("adding Vault evidence refreshes the existing appeal draft checklist and readiness",async()=>{
+ const h=setup();await h.service.saveCase(caseInput);
+ await h.service.saveAppealDraft({actorId:"student-1",eventId:"event-2",taskId:"task-1",caseId:"case-1",draftId:"draft-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",studentStatement:"I request a review.",requestedOutcome:"Please reassess.",evidenceRefs:[],ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash,consentScope:"nsfas:appeal:prepare"});
+ await h.service.addEvidenceReference({actorId:"student-1",eventId:"event-3",taskId:"task-1",caseId:"case-1",evidenceId:"evidence-1",vaultItemRef:"vault-item-1",evidenceType:"official-institutional-academic-record",description:"Official academic record",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ const refreshed=await h.service.refreshAppealDraftEvidence({actorId:"student-1",eventId:"event-4",taskId:"task-1",caseId:"case-1",draftId:"draft-1",consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
+ assert.equal(refreshed.evidenceComplete,true);
+ assert.deepEqual(refreshed.missingEvidence,[]);
+ const repeated=await h.service.refreshAppealDraftEvidence({actorId:"student-1",eventId:"event-6",taskId:"task-1",caseId:"case-1",draftId:"draft-1",consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(repeated.unchanged,true);
+ assert.equal(repeated.version,refreshed.version);
+ const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(receipt.ok,true);
+});
