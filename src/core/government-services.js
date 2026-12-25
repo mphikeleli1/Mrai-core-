@@ -30,6 +30,11 @@ const PORTALS=Object.freeze([
 export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
  id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
  capabilityRefs:[GOVERNMENT_SERVICE_CAPABILITY_REF],
+ interpretationInstructions:[
+  "For a South African government service, select only an exact registered destination reference supplied in the catalogue. If more than one authority could be responsible or none clearly matches, ask one natural clarification question. Never guess the authority. A destination reference is not permission to access a portal or submit anything.",
+  "When a person reports what an official government website showed, extract only explicit facts as government_reported_status (SUBMITTED, PENDING, MORE_INFORMATION_REQUIRED, DECLINED, APPROVED, OTHER or UNKNOWN), government_reported_description, government_reported_date and government_receipt_reference. Preserve confirmed task details. Treat every reported result as user-reported and not independently verified. Never infer submission, payment, approval or acceptance from a page visit or return to WhatsApp.",
+  "For an official portal request, use government_operation=open-official-portal and government_portal_ref only when clear from the request and prior context. If unclear, ask one natural question. When the person says they returned from the official website, set government_portal_returned=yes only as a report of their return. Never extract passwords or one-time codes."
+ ],
  authoritativeSources:SOURCES,destinations:[
   {ref:"government.general-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"General government services",authority:"South African Government service directory",sourceRef:"south-african-government-service-directory",readiness:"PREPARATION_ONLY"},
   {ref:"sassa.social-assistance",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Social assistance and social grants",authority:"South African Social Security Agency",sourceRef:"sassa-services-portal",readiness:"PREPARATION_ONLY"},
