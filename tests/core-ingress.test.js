@@ -794,3 +794,19 @@ test("Core normalizes a plain-language NSFAS outcome before recording it",async(
  await core.handle({...base,eventType:"text",content:"NSFAS says more information is required. Please add it to my case."});
  assert.equal(recorded.decision,"MORE_INFORMATION_REQUIRED");
 });
+
+test("Core can show the latest student-reported NSFAS outcome without claiming independent verification",async()=>{
+ const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please reassess."},{type:"nsfas_tracking_request",value:"YES"}];
+ const proposal={summary:"Check my NSFAS appeal",confidence:0.96,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const consentService={async activeGrantForTask(input){return input.scope==="nsfas:appeal:prepare"?{consentId:"consent:appeal-1",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"}:null;}};
+ const nsfasCaseService={async listCases(){return{ok:true,records:[
+  {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:task-evt-1",record:{caseRef:"nsfas:task-evt-1"}},
+  {recordType:"nsfas-submission",recordId:"nsfas-submission:task-evt-1",record:{caseRef:"nsfas:task-evt-1"}},
+  {recordType:"nsfas-outcome",recordId:"nsfas-outcome:task-evt-1:1",record:{caseRef:"nsfas:task-evt-1",submissionRef:"nsfas-submission:task-evt-1",decision:"MORE_INFORMATION_REQUIRED",decisionDate:"2026-12-24",reference:"NSFAS-OUT-123",recordedAt:"2026-12-24T10:00:00.000Z",status:"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED"}}
+ ]};}};
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ await core.handle({...base,eventType:"text",content:"What is the latest on my NSFAS appeal?"});
+ assert.match(calls.sealed.at(-1).body,/more information required/);
+ assert.match(calls.sealed.at(-1).body,/NSFAS-OUT-123/);
+ assert.match(calls.sealed.at(-1).body,/not been independently verified/);
+});
