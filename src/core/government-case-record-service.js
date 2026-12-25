@@ -20,7 +20,7 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
    let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return rejected("GOVERNMENT_REPORT_CONSENT_UNAVAILABLE");}
    if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return rejected("GOVERNMENT_REPORT_CONSENT_REQUIRED");
    const recordType=status==="SUBMITTED"&&receiptReference?"government-submission-receipt":"government-case-status";
-   const recordId="government-report:"+taskId+":"+eventId;
+   const recordId=eventId;
    const record={confirmed:true,taskId,taskVersion,identityId,reportedStatus:status,source:"USER_REPORTED",verificationStatus:"NOT_INDEPENDENTLY_VERIFIED",reportedAt:reportedAt??null,description:description?.trim()??null,receiptReference:receiptReference?.trim()??null,recordedAt:clock.now()};
    if(!valid(record.recordedAt,80)||Number.isNaN(Date.parse(record.recordedAt)))return rejected("GOVERNMENT_REPORT_CLOCK_INVALID");
    const authorization={scope:grant.scope,taskId,consentId:grant.consentId,purposeHash:grant.purposeHash};
