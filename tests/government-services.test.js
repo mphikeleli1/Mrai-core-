@@ -27,7 +27,8 @@ test("government services are a declarative destination on shared Core capabilit
  assert.ok(catalogue.resolveDomainPack("south-african-government"));
  assert.ok(catalogue.resolveCapability("government.service-assistance"));
  assert.equal(catalogue.resolveDestination("sassa.social-assistance").capabilityRef,"government.service-assistance");
- assert.equal(catalogue.resolveDestination("nsfas.student-funding").capabilityRef,"government.service-assistance");
+ assert.equal(catalogue.resolveDestination("nsfas.student-funding").capabilityRef,"nsfas.student-funding-support");
+ assert.equal(catalogue.resolveDestination("nsfas.student-funding").domainRef,"nsfas-student-support");
  assert.equal(catalogue.resolveCapability("nsfas.student-funding-support").ref,"nsfas.student-funding-support");
 });
 function harness({redirectUrl=null,liveViewUrl="https://live.browser.run/ui/view?mode=tab&wss=signed",sourceAvailable=true}={}){
