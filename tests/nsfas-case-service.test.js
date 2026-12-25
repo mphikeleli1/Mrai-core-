@@ -163,6 +163,9 @@ test("adding Vault evidence refreshes the existing appeal draft checklist and re
  assert.equal(refreshed.status,"DRAFT_EVIDENCE_REVIEW_REQUIRED");
  assert.equal(refreshed.evidenceComplete,true);
  assert.deepEqual(refreshed.missingEvidence,[]);
+ const repeated=await h.service.refreshAppealDraftEvidence({actorId:"student-1",eventId:"event-6",taskId:"task-1",caseId:"case-1",draftId:"draft-1",consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(repeated.unchanged,true);
+ assert.equal(repeated.version,refreshed.version);
  const receipt=await h.service.recordSubmission({actorId:"student-1",eventId:"event-5",taskId:"task-1",caseId:"case-1",draftId:"draft-1",submissionId:"submission-1",submittedAt:now,channel:"myNSFAS",receiptReference:"receipt-123",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  assert.equal(receipt.ok,true);
 });

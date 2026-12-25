@@ -70,6 +70,8 @@ export function createNsfasCaseService({workRecordService,vaultReferenceVerifier
    if(!draft||draft.record?.caseRef!==caseId)return{ok:false,code:"NSFAS_APPEAL_DRAFT_NOT_FOUND"};
    if(draft.record.submissionStatus!=="NOT_SUBMITTED")return{ok:false,code:"NSFAS_APPEAL_ALREADY_SUBMITTED"};
    const evidenceRefs=all.records.filter(item=>item.recordType==="nsfas-evidence"&&item.record?.caseRef===caseId).map(item=>item.recordId);
+   const previousRefs=Array.isArray(draft.record.evidenceRefs)?draft.record.evidenceRefs:[];
+   if(previousRefs.length===evidenceRefs.length&&evidenceRefs.every(ref=>previousRefs.includes(ref)))return{ok:true,version:draft.version,status:draft.record.status,missingEvidence:draft.record.missingEvidence??[],evidenceComplete:draft.record.evidenceComplete===true,unchanged:true};
    return service.saveAppealDraft({actorId,eventId,taskId,caseId,draftId,expectedVersion:draft.version,appealGround:draft.record.appealGround,studentStatement:draft.record.studentStatement,requestedOutcome:draft.record.requestedOutcome,evidenceRefs,ownerConfirmed:true,consentId,purposeHash,consentScope:"nsfas:appeal:prepare"});
   },
   async recordSubmission({actorId,eventId,taskId,caseId,draftId,submissionId,submittedAt,channel,receiptReference,ownerConfirmed,consentId,purposeHash}){
