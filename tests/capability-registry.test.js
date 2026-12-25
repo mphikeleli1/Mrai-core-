@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createCapabilityRegistry} from "../src/core/capability-registry.js";
+import {createDefaultCapabilityCatalogue} from "../src/core/default-capability-catalogue.js";
 
 const sharedCapabilities=[
  {ref:"shared.discover",operation:"discover",inputSchema:{type:"object",properties:{query:{type:"string"}}},riskClasses:["LOW"],actions:["search"]},
@@ -80,4 +81,18 @@ test("destination references cannot cross-wire capabilities, sources or provider
 test("duplicate destination references across packs are rejected",()=>{
  const d={ref:"same.ref",name:"Same",authority:"Authority",readiness:"PREPARATION_ONLY"};
  assert.throws(()=>createCapabilityRegistry({capabilities:sharedCapabilities,domainPacks:[{...pack("one",["shared.discover"]),destinations:[d]},{...pack("two",["shared.discover"]),destinations:[d]}]}),/Duplicate destination/);
+});
+
+test("a new rule book and unlimited destinations plug into the default Core catalogue without engine edits",()=>{
+ const futureCapability={ref:"future.permit.prepare",operation:"permit.prepare",inputSchema:{type:"object",properties:{permitType:{type:"string"}}},riskClasses:["PREPARATION_ONLY"],actions:["prepare"]};
+ const futurePack={...pack("future-city-services",["future.permit.prepare"]),interpretationInstructions:["Ask for the municipality and permit type before preparing a city permit."],destinations:[
+  {ref:"future.city-permits",name:"City permits",authority:"Municipality",readiness:"PREPARATION_ONLY",sourceRef:"official-source",capabilityRef:"future.permit.prepare"},
+  {ref:"future.business-licences",name:"Business licences",authority:"Municipality",readiness:"PREPARATION_ONLY",sourceRef:"official-source",capabilityRef:"future.permit.prepare"},
+  {ref:"future.waste-permits",name:"Waste permits",authority:"Municipality",readiness:"PREPARATION_ONLY",sourceRef:"official-source",capabilityRef:"future.permit.prepare"}
+ ]};
+ const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry,{capabilities:[futureCapability],domainPacks:[futurePack]});
+ assert.equal(catalogue.resolveDestination("future.city-permits").capabilityRef,"future.permit.prepare");
+ assert.equal(catalogue.resolveDestination("future.business-licences").domainRef,"future-city-services");
+ assert.equal(catalogue.resolveDestination("future.waste-permits").readiness,"PREPARATION_ONLY");
+ assert.deepEqual(catalogue.resolveDomainPack("future-city-services").interpretationInstructions,futurePack.interpretationInstructions);
 });
