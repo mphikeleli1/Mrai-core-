@@ -512,8 +512,8 @@ export function createCore({
                     }
                     const missing = Array.isArray(draftState?.missingEvidence) ? nsfasEvidenceLabels(draftState.missingEvidence) : [];
                     directReplies = [draftState?.evidenceComplete === true && draftState?.status === "DRAFT_EVIDENCE_REVIEW_REQUIRED"
-                      ? "Your appeal draft and supporting evidence checklist are saved. Please review every detail, then submit it yourself through the official NSFAS channel. I cannot submit it for you. Nothing has been submitted by me."
-                      : "Your existing appeal draft is still being prepared. The supporting documents still needed are: "+(missing.length?missing.join("; "):"not yet confirmed")+". Nothing has been submitted."];
+                      ? "Your appeal draft and supporting-document checklist are saved. Please review every detail, then submit it yourself on myNSFAS at https://my.nsfas.org.za/. I cannot submit it for you. Nothing has been submitted by me."
+                      : "Your existing appeal draft is still being prepared. The supporting documents still needed are: "+(missing.length?missing.join("; "):"not yet confirmed")+". Once you have them, review your appeal and submit it yourself on myNSFAS at https://my.nsfas.org.za/. Nothing has been submitted by me."];
                   } else if (typeof studentStatement !== "string" || !studentStatement.trim()) {
                     directReplies = ["In your own words, what happened that makes you believe NSFAS should reconsider its decision?"];
                   } else if (typeof requestedOutcome !== "string" || !requestedOutcome.trim()) {
@@ -528,7 +528,7 @@ export function createCore({
                     if (draft?.ok) {
                       const missingEvidence = nsfasEvidenceLabels(draft.missingEvidence);
                       const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
-                      directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the evidence is checked and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate before using it."];
+                      directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the supporting documents are gathered and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate. When ready, submit it yourself on myNSFAS at https://my.nsfas.org.za/."];
                       if(missingEvidence.length&&consentService&&typeof consentService.request==="function"){
                         const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
                         if(storageRequest.outcome==="pending"){
