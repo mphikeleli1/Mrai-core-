@@ -651,7 +651,7 @@ test("incoming NSFAS document is matched to one existing appeal and held for exa
  const nsfasCaseService={async listCases(){return{ok:true,records:[
   {recordType:"nsfas-case",recordId:"nsfas:"+task.taskId,record:{caseStatus:"OPEN"}},
   {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:"+task.taskId,record:{caseRef:"nsfas:"+task.taskId,submissionStatus:"NOT_SUBMITTED",missingEvidence:["official-institutional-academic-record"]}}
- ]};}};
+ ]};},async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record"]};}};
  const nsfasMediaConfirmationService={async prepare(input){prepared=input;return{outcome:"pending",allowSelectionId:"media:confirm:"+ "a".repeat(64),declineSelectionId:"media:decline:"+ "a".repeat(64)};}};
  const {core,calls}=harness({requestContext:[task],consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService:{async ingest(){downloads++;return{ok:true};}}});
  const hash="sha256:"+"a".repeat(64);
