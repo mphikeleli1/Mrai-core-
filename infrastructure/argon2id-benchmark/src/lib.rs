@@ -1,5 +1,5 @@
 use argon2::{
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{phc::{PasswordHash, SaltString}, PasswordHasher, PasswordVerifier},
     Algorithm, Argon2, Params, Version,
 };
 use serde::{Deserialize, Serialize};
