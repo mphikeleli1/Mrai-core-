@@ -629,6 +629,33 @@ test("student-reported myNSFAS evidence is added to the existing NSFAS case and 
  assert.equal(refreshInput.draftId,"nsfas-appeal:task-evt-1");
  assert.match(calls.sealed.at(-1).body,/not been independently verified/);
 });
+test("partial myNSFAS evidence reports recover on retry without duplicating already-recorded items",async()=>{
+ const evidenceTypes=["official-institutional-academic-record","latest-SARS-ITA34"];
+ const entities=[...nsfasEntities,{type:"nsfas_evidence_source",value:"MYNSFAS"},...evidenceTypes.map(value=>({type:"nsfas_evidence_type",value}))];
+ const proposal={summary:"I uploaded both missing documents on myNSFAS",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
+ const reported=new Set(),counts=new Map();let failSecondOnce=true;
+ const consentService={async activeGrantForTask(input){return input.scope==="nsfas:case:write"?{consentId:"case-consent",scope:input.scope,purposeHash:"sha256:2535756fe2dc9a16a7178374a224080ebb7efa550efe670fd0d80d4365655226"}:{consentId:"appeal-consent",scope:input.scope,purposeHash:"sha256:2133f261918ede429aa395919e0d539110dac71e3acbe3c8b0a27a9254466baf"};}};
+ const nsfasCaseService={
+  async getCase(){return{ok:true,version:1,record:{academicYear:2027,studentCategory:"CONTINUING_UNIVERSITY",portalStatus:"REJECTED",reason:"Academic progression outcome",noticeDate:null,outcomeReceivedAt:"2026-12-20",appealButtonVisible:true,appealGround:"INCORRECT_ACADEMIC_RESULTS"}};},
+  async listCases(){return{ok:true,records:[{recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:task-evt-1",record:{caseRef:"nsfas:task-evt-1",appealGround:"INCORRECT_ACADEMIC_RESULTS",missingEvidence:evidenceTypes.filter(type=>!reported.has(type))}},...[...reported].map((type,index)=>({recordType:"nsfas-evidence",recordId:"external-"+index,record:{caseRef:"nsfas:task-evt-1",evidenceType:type,source:"MYNSFAS_STUDENT_REPORTED"}}))]};},
+  async checkEvidence(){return{ok:true,missingEvidence:evidenceTypes.filter(type=>!reported.has(type))};},
+  async recordStudentReportedEvidence(input){counts.set(input.evidenceType,(counts.get(input.evidenceType)??0)+1);if(input.evidenceType==="latest-SARS-ITA34"&&failSecondOnce){failSecondOnce=false;return{ok:false,code:"TEMPORARY_WRITE_FAILURE"};}reported.add(input.evidenceType);return{ok:true};},
+  async refreshAppealDraftEvidence(){return{ok:true,missingEvidence:evidenceTypes.filter(type=>!reported.has(type)),evidenceComplete:reported.size===evidenceTypes.length};}
+ };
+ const {core,calls}=harness({proposal,requestContext:[{...nsfasContext[0],entities}],consentService,nsfasCaseService});
+ const first=await core.handle({...base,eventId:"evt-partial-evidence-1",providerEventId:"provider-partial-evidence-1",eventType:"text",content:"I uploaded both documents on myNSFAS"});
+ assert.equal(first.replyQueued,true);
+ assert.equal(reported.has(evidenceTypes[0]),true);
+ assert.equal(reported.has(evidenceTypes[1]),false);
+ assert.match(calls.sealed.at(-1).body,/recorded 1 of the documents/);
+ const second=await core.handle({...base,eventId:"evt-partial-evidence-2",providerEventId:"provider-partial-evidence-2",eventType:"text",content:"I uploaded both documents on myNSFAS"});
+ assert.equal(second.replyQueued,true);
+ assert.equal(reported.size,2);
+ assert.equal(counts.get(evidenceTypes[0]),1);
+ assert.equal(counts.get(evidenceTypes[1]),2);
+ assert.match(calls.sealed.at(-1).body,/not been independently verified/);
+ assert.match(calls.sealed.at(-1).body,/all listed evidence received/);
+});
 test("NSFAS appeal draft asks permission to receive supporting documents in WhatsApp",async()=>{
  const entities=[...nsfasEntities,{type:"nsfas_student_statement",value:"My results were recorded incorrectly."},{type:"nsfas_requested_outcome",value:"Please reassess my funding."}];
  const proposal={summary:"Prepare my NSFAS appeal",confidence:0.95,domainRef:"nsfas.student-funding-support",entities,requestDisposition:"continue",taskId:"task-evt-1"};
