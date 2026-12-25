@@ -540,7 +540,18 @@ export function createCore({
                       const evidenceNote = missingEvidence.length ? "\n\nTo support this appeal, I still need: "+missingEvidence.join("; ")+".": "\n\nThe supporting documents still need to be checked.";
                       directReplies = ["I've prepared an NSFAS appeal draft from your own words. It is not ready to submit until the supporting documents are gathered and you review it. Nothing has been submitted."+evidenceNote+"\n\nYour statement:\n"+studentStatement.trim()+"\n\nWhat you are asking NSFAS to do:\n"+requestedOutcome.trim()+"\n\nPlease check that every detail is accurate. When ready, submit it yourself on myNSFAS at https://my.nsfas.org.za/."];
                       if(missingEvidence.length){
-                        directReplies[0] += "\n\nPlease upload the missing supporting documents directly to your appeal on myNSFAS at https://my.nsfas.org.za/. I can't store documents sent in this WhatsApp chat yet.";
+                        const storageRequest=await consentService.request({actorId:identity.actorId,identityId:identity.identityId,taskId:intake.taskId,scope:NSFAS_APPEAL_SCOPE,purposeHash:NSFAS_MEDIA_STORAGE_PURPOSE_HASH,eventId});
+                        if(storageRequest?.outcome==="pending"){
+                          directReplies=[{
+                            body:directReplies[0]+"\n\nMay I securely store the supporting documents you send in this WhatsApp chat and link them to this appeal? I will ask you to confirm each exact file before downloading it. This does not submit your appeal.",
+                            buttons:[
+                              {type:"reply",buttonId:"consent:grant:"+storageRequest.requestId,buttonText:"Allow document storage"},
+                              {type:"reply",buttonId:"consent:deny:"+storageRequest.requestId,buttonText:"No"}
+                            ]
+                          }];
+                        }else{
+                          directReplies[0]+="\n\nI couldn't request permission to store documents in this chat just now. You can still upload them directly on myNSFAS at https://my.nsfas.org.za/.";
+                        }
                       }
                     } else {
                       directReplies = ["I couldn't safely prepare the draft yet. Nothing was submitted or changed. Please check the details and try again."];
