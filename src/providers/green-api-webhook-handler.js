@@ -12,7 +12,7 @@ export function createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKe
  if(!validKey(subjectHashKey)||!validKey(proofSigningKey)||subjectHashKey===proofSigningKey)throw new TypeError("Separate Green API identity and proof keys are required");
  const subjectKey=new TextEncoder().encode(subjectHashKey),signingKey=new TextEncoder().encode(proofSigningKey);
  return Object.freeze({async issue({subject,context}){
-  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||!["text","button","list"].includes(context.eventType)||!validTime(context.receivedAt)||(context.eventType!=="text"&&!/^sha256:[a-f0-9]{64}$/i.test(context.payloadHash||"")))throw new TypeError("Invalid Green API identity proof input");
+  if(!valid(subject,160)||!context||!valid(context.eventId)||!valid(context.providerEventId)||!["text","button","list","media_document"].includes(context.eventType)||!validTime(context.receivedAt)||(context.eventType!=="text"&&!/^sha256:[a-f0-9]{64}$/i.test(context.payloadHash||"")))throw new TypeError("Invalid Green API identity proof input");
   const subjectHash=hex(await hmac(subjectKey,"whatsapp:"+subject));
   const claims={channel:"whatsapp",subjectHash};
   const signature=hex(await hmac(signingKey,canonicalProof(claims,context)));
@@ -45,6 +45,12 @@ function textFromMessage(data){
  if(data?.typeMessage==="extendedTextMessage")return data.extendedTextMessageData?.text;
  return null;
 }
+function documentAttachment(data){
+ if(data?.typeMessage!=="documentMessage")return null;
+ const file=data.fileMessageData;
+ if(!valid(file?.downloadUrl,2048)||!valid(file?.fileName,180)||!["application/pdf","image/jpeg","image/png"].includes(file?.mimeType))return null;
+ return {downloadUrl:file.downloadUrl,fileName:file.fileName,contentType:file.mimeType};
+}
 function structuredSelection(data){
  if(data?.typeMessage==="buttonsResponseMessage"){const v=data.buttonsResponseMessage;if(!valid(v?.selectedButtonId,256)||!valid(v?.stanzaId,200))return null;return {eventType:"button",payload:{selectionKind:"button",selectionId:v.selectedButtonId,selectionLabel:valid(v.selectedButtonText,256)?v.selectedButtonText:null,stanzaId:v.stanzaId}};}
  if(data?.typeMessage==="listResponseMessage"){const v=data.listResponseMessage;if(v?.listType!==1||!valid(v?.singleSelectReply,256)||!valid(v?.stanzaId,200))return null;return {eventType:"list",payload:{selectionKind:"list",selectionId:v.singleSelectReply,selectionLabel:valid(v.title,256)?v.title:null,stanzaId:v.stanzaId}};}
@@ -67,19 +73,19 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
   const type=payload?.typeWebhook;
   if(type==="incomingMessageReceived"){
    if(!hasInbound)return {outcome:"core_not_ready"};
-   const message=payload.messageData,content=textFromMessage(message),selection=structuredSelection(message);
+   const message=payload.messageData,content=textFromMessage(message),selection=structuredSelection(message),attachment=documentAttachment(message);
    const chatId=payload.senderData?.chatId,sender=payload.senderData?.sender;
    if(!valid(payload.idMessage)||!valid(chatId,160)||!chatId.endsWith("@c.us")||!valid(sender,160)||sender!==chatId)return {outcome:"unsupported_inbound"};
-   if((content==null&&!selection)||(content!=null&&(typeof content!=="string"||content.trim().length===0||content.length>12000)))return {outcome:"unsupported_inbound"};
+   if((content==null&&!selection&&!attachment)||(content!=null&&(typeof content!=="string"||content.trim().length===0||content.length>12000))||(message?.typeMessage==="documentMessage"&&!attachment))return {outcome:"unsupported_inbound"};
    const receivedAt=clock.now();if(!validTime(receivedAt))return {outcome:"unavailable",code:"CLOCK_UNAVAILABLE"};
    let eventId;try{eventId=eventIdFactory.create();}catch{return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};}
    if(!valid(eventId))return {outcome:"unavailable",code:"EVENT_ID_UNAVAILABLE"};
-   const eventType=selection?.eventType??"text",normalizedPayload=selection?.payload??{content};
+   const eventType=attachment?"media_document":selection?.eventType??"text",normalizedPayload=attachment??selection?.payload??{content};
    let payloadHash;try{payloadHash=await hash(JSON.stringify(normalizedPayload));}catch{return {outcome:"unavailable",code:"PAYLOAD_HASH_UNAVAILABLE"};}
    if(!/^sha256:[a-f0-9]{64}$/i.test(payloadHash||""))return {outcome:"unavailable",code:"PAYLOAD_HASH_INVALID"};
    const context={eventId,providerEventId:payload.idMessage,eventType,receivedAt,payloadHash};
    let identityProof;try{identityProof=await identityProofIssuer.issue({subject:sender,context});}catch{return {outcome:"unavailable",code:"IDENTITY_PROOF_UNAVAILABLE"};}
-   let result;try{result=await inboundCore.handle({...context,eventType,identityProof,...(selection?{payload:selection.payload,providerProof:{payloadHash}}:{content})});}catch{return {outcome:"unavailable",code:"CORE_INGRESS_UNAVAILABLE"};}
+   let result;try{result=await inboundCore.handle({...context,eventType,identityProof,...((selection||attachment)?{payload:normalizedPayload,providerProof:{payloadHash}}:{content})});}catch{return {outcome:"unavailable",code:"CORE_INGRESS_UNAVAILABLE"};}
    if(result?.outcome==="rejected")return {outcome:"unavailable",code:result.code||"CORE_REJECTED_INBOUND"};
    if(["proposal_ready","clarification_required","already_completed","in_progress","verified_event_received"].includes(result?.outcome))return {outcome:"accepted",coreOutcome:result.outcome};
    return {outcome:"unavailable",code:"CORE_OUTCOME_UNCONFIRMED"};
