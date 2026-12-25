@@ -354,7 +354,12 @@ export function createCore({
           // Search the declarative destination index to retrieve relevant rule-book
           // data. This is catalogue lookup only; the single AI gate still makes
           // the natural-language interpretation and Core validates its result.
-          const registeredDestinations = capabilityRegistry?.searchDestinations?.(envelope.content,{limit:50}) ?? [];
+          const destinationMatches = capabilityRegistry?.searchDestinations?.(envelope.content,{limit:50}) ?? [];
+          const activeTaskDestinations = requestContext
+            .map(task => capabilityRegistry?.resolveDestination?.(task.destinationRef))
+            .filter(Boolean);
+          const destinationByRef = new Map([...destinationMatches,...activeTaskDestinations].map(destination => [destination.ref,destination]));
+          const registeredDestinations = [...destinationByRef.values()];
           const relevantDomainRefs = new Set(registeredDestinations.map(destination => destination.domainRef).filter(Boolean));
           const ruleBookInstructions = capabilityRegistry?.listDomainPacks?.()
             .filter(pack => relevantDomainRefs.has(pack.id))
