@@ -498,7 +498,11 @@ export function createCore({
                     const decisionDate = entityValue("nsfas_outcome_date");
                     const reference = entityValue("nsfas_outcome_reference");
                     const priorOutcome = existingRecords.records.find(item => item.recordType === "nsfas-outcome" && item.record?.submissionRef === existingSubmission.recordId && item.record?.decisionDate === decisionDate);
-                    if (priorOutcome) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
+                    const reportedOutcomes = existingRecords.records.filter(item => item.recordType === "nsfas-outcome" && item.record?.submissionRef === existingSubmission.recordId).sort((a,b)=>String(b.record?.recordedAt??"").localeCompare(String(a.record?.recordedAt??"")));
+                    const latestOutcome = reportedOutcomes[0]?.record;
+                    const decisionLabels = {APPROVED:"approved",DECLINED:"declined",MORE_INFORMATION_REQUIRED:"more information required",PENDING:"pending",UNKNOWN:"unclear"};
+                    if (!entityValue("nsfas_outcome_decision") && latestOutcome) directReplies = ["The latest NSFAS update saved in your case is: "+(decisionLabels[latestOutcome.decision]??"an update")+", dated "+latestOutcome.decisionDate+", reference "+latestOutcome.reference+". This is information you reported; it has not been independently verified. Has NSFAS sent you a newer update?"];
+                    else if (priorOutcome) directReplies = ["That NSFAS update is already recorded in your case as information you reported. It has not been independently verified. Keep the official message for your records."];
                     else if (!decision) directReplies = ["What outcome does your NSFAS message show: approved, declined, more information required, or still pending?"];
                     else if (!decisionDate) directReplies = ["What date did NSFAS issue that update?"];
                     else if (!reference) directReplies = ["What reference number appears on the NSFAS update?"];
