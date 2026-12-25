@@ -30,6 +30,7 @@ function harness({
   nsfasMediaConfirmationService = null,
   mediaIntakeService = null,
   governmentPortalHandoffService = null,
+  governmentCaseRecordService = null,
   replyComposer = null
 } = {}) {
   const calls = {
@@ -881,4 +882,18 @@ test("a returning government portal user is reconnected to the same task and nev
  assert.equal(calls[0][0],"grant");assert.equal(calls[1][0],"return");assert.equal(calls[1][1].taskId,"task-gov");assert.equal(calls[1][1].taskVersion,7);assert.equal(calls[1][1].identityId,"identity-1");
  assert.equal(result.outcome,"proposal_ready");
  assert.ok(ingressCalls.sealed.some(value=>typeof value?.body==="string"&&value.body.includes("not confirmed that anything was submitted or accepted")));
+});
+
+test("government outcome reports require separate exact permission before saving",async()=>{
+ const task={taskId:"task-gov-report",threadId:"thread-gov-report",ownerActorId:"actor-1",version:8,status:"PREPARING",domainRef:"government.service-assistance",entities:[{type:"government_reported_status",value:"SUBMITTED"},{type:"government_portal_ref",value:"sassa.services"},{type:"government_receipt_reference",value:"SASSA-123"}]};
+ const consentCalls=[],recordCalls=[];
+ const {core,calls}=harness({
+  proposal:{summary:"I submitted my SASSA application",confidence:0.93,domainRef:"government.service-assistance",entities:task.entities,requestDisposition:"continue",taskId:task.taskId},
+  requestContext:[task],intakeResult:{outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:"PREPARING",requestDisposition:"continue"},
+  consentService:{async request(args){consentCalls.push(args);return{outcome:"pending",requestId:"consent-request-1"};}},
+  governmentCaseRecordService:{async recordUserReport(args){recordCalls.push(args);return{outcome:"reported_saved"};}}
+ });
+ const result=await core.handle({...base,eventId:"evt-gov-report",providerEventId:"provider-gov-report",eventType:"text",content:"I submitted my SASSA application. Receipt SASSA-123."});
+ assert.equal(result.outcome,"proposal_ready");assert.equal(consentCalls.length,1);assert.equal(consentCalls[0].scope,"government:case:write");assert.equal(recordCalls.length,0);
+ assert.ok(calls.sealed.some(value=>Array.isArray(value?.buttons)&&value.buttons.some(button=>button.buttonId==="consent:grant:consent-request-1")));
 });
