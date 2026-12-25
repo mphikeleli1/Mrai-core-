@@ -112,3 +112,13 @@ test("existing Professional Work, Trades, NSFAS and government destinations all 
   assert.ok(registry.resolveCapability(destination.capabilityRef),ref+" must resolve to a shared capability");
  }
 });
+
+test("catalogue search retrieves the matching destination from an extensible registry",()=>{
+ const registry=createDefaultCapabilityCatalogue(createCapabilityRegistry,{
+  capabilities:[GOVERNMENT_SERVICE_CAPABILITY,NSFAS_CAPABILITY],
+  domainPacks:[SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK,NSFAS_DOMAIN_PACK]
+ });
+ assert.equal(registry.searchDestinations("I need a visa")[0].ref,"dha.immigration-and-citizenship");
+ assert.equal(registry.searchDestinations("my NSFAS funding appeal")[0].ref,"nsfas.student-funding");
+ assert.equal(registry.searchDestinations("social grant application")[0].ref,"sassa.social-assistance");
+});
