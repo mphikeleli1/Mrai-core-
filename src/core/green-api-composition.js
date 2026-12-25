@@ -46,7 +46,6 @@ import {createD1VaultRepository} from "../infrastructure/d1-vault-repository.js"
 import {createD1NsfasMediaConfirmationRepository} from "../infrastructure/d1-nsfas-media-confirmation-repository.js";
 import {createNsfasMediaConfirmationService} from "./nsfas-media-confirmation-service.js";
 import {createExecutionService} from "./execution-service.js";
-import {createGreenApiMediaIntakeService} from "../providers/green-api-media-intake.js";
 
 /**
  * Composes the Green API transport into the one authoritative Core ingress.
