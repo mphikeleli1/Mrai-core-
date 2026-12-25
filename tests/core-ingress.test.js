@@ -650,7 +650,7 @@ test("incoming NSFAS document is matched to one existing appeal and held for exa
  const consentService={async activeGrantForTask(input){assert.equal(input.taskId,task.taskId);return{actorId:"actor-1",consentId:"consent:storage-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5"};}};
  const nsfasCaseService={async listCases(){return{ok:true,records:[
   {recordType:"nsfas-case",recordId:"nsfas:"+task.taskId,record:{caseStatus:"OPEN"}},
-  {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:"+task.taskId,record:{caseRef:"nsfas:"+task.taskId,submissionStatus:"NOT_SUBMITTED",missingEvidence:["official-institutional-academic-record"]}}
+  {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:"+task.taskId,record:{caseRef:"nsfas:"+task.taskId,submissionStatus:"NOT_SUBMITTED",appealGround:"INCORRECT_ACADEMIC_RESULTS",missingEvidence:["official-institutional-academic-record"]}}
  ]};},async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record"]};}};
  const nsfasMediaConfirmationService={async prepare(input){prepared=input;return{outcome:"pending",allowSelectionId:"media:confirm:"+ "a".repeat(64),declineSelectionId:"media:decline:"+ "a".repeat(64)};}};
  const {core,calls}=harness({requestContext:[task],consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService:{async ingest(){downloads++;return{ok:true};}}});
