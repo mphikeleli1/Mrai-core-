@@ -30,7 +30,13 @@ const PORTALS=Object.freeze([
 export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
  id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
  capabilityRefs:[GOVERNMENT_SERVICE_CAPABILITY_REF],
- authoritativeSources:SOURCES,destinations:[],providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
+ authoritativeSources:SOURCES,destinations:[
+  {ref:"government.general-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"General government services",authority:"South African Government service directory",sourceRef:"south-african-government-service-directory",readiness:"DISCOVERY_ONLY"},
+  {ref:"sassa.social-assistance",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Social assistance and social grants",authority:"South African Social Security Agency",sourceRef:"sassa-services-portal",readiness:"PREPARATION_ONLY"},
+  {ref:"dha.identity-and-civil-registration",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Identity documents and civil registration",authority:"Department of Home Affairs",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
+  {ref:"dha.immigration-and-citizenship",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Immigration and citizenship services",authority:"Department of Home Affairs",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
+  {ref:"sars.tax-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Tax and revenue services",authority:"South African Revenue Service",sourceRef:"sars-official",readiness:"PREPARATION_ONLY"}
+],providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
  consentScopes:["government:case:read","government:case:write","government:case:report","government:documents:read","government:portal:handoff","government:external-submission"],
  evidenceSchemas:["government-application","government-evidence","government-submission-receipt","government-case-status","government-decision","government-appeal"]
 });
