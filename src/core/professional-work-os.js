@@ -23,6 +23,9 @@ export const PROFESSIONAL_WORK_DOMAIN_PACK = Object.freeze({
     { id: "professional-decision:v1", fields: ["decision", "rationale", "alternatives", "assumptions", "approver", "timestamp"] },
     { id: "professional-review:v1", fields: ["reviewer", "scope", "criteria", "findings", "disposition", "evidenceRefs"] }
   ],
+  interpretationInstructions: [
+    "Only propose a professional profile when the person explicitly states a profession and asks for help with their professional work or asks to establish a professional workspace. Never infer a profession from a job search, task, employer, document or subject matter. Include only facts explicitly stated or confirmed; do not invent standards, tools, qualifications or jurisdiction. A proposed profile is an untrusted draft only, not confirmed, consented to or saved."
+  ],
   professionFamilies: [
     "government-public-services", "health-wellness", "property-real-estate", "employment-education",
     "business-management", "projects-operations", "finance-accounting-legal-insurance",
