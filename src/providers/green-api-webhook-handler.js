@@ -87,7 +87,7 @@ export function createGreenApiWebhookHandler({webhookToken,expectedInstanceId,de
    let identityProof;try{identityProof=await identityProofIssuer.issue({subject:sender,context});}catch{return {outcome:"unavailable",code:"IDENTITY_PROOF_UNAVAILABLE"};}
    let result;try{result=await inboundCore.handle({...context,eventType,identityProof,...((selection||attachment)?{payload:normalizedPayload,providerProof:{payloadHash}}:{content})});}catch{return {outcome:"unavailable",code:"CORE_INGRESS_UNAVAILABLE"};}
    if(result?.outcome==="rejected")return {outcome:"unavailable",code:result.code||"CORE_REJECTED_INBOUND"};
-   if(["proposal_ready","clarification_required","already_completed","in_progress","verified_event_received"].includes(result?.outcome))return {outcome:"accepted",coreOutcome:result.outcome};
+   if(result?.replyQueued===true||["proposal_ready","clarification_required","already_completed","in_progress","verified_event_received"].includes(result?.outcome))return {outcome:"accepted",coreOutcome:result.outcome};
    return {outcome:"unavailable",code:"CORE_OUTCOME_UNCONFIRMED"};
   }
   if(type!=="outgoingMessageStatus")return {outcome:"accepted",ignored:1};
