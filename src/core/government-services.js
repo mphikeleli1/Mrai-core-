@@ -26,17 +26,11 @@ const PORTALS=Object.freeze([
  {ref:"nsfas.my-nsfas",authority:"National Student Financial Aid Scheme",url:"https://my.nsfas.org.za/",allowedDomains:["my.nsfas.org.za"],sourceRef:"nsfas-official",supportedOperations:["discover","open-official-portal"],readiness:"PREPARATION_ONLY"}
 ]);
 
-const SERVICE_DIRECTORY=Object.freeze([
- {ref:"government.general-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"General government services",authority:"South African Government service directory",authorityRef:"south-african-government-service-directory",portalRef:"government.online-services",sourceRef:"south-african-government-online-services",readiness:"DISCOVERY_ONLY"},
- {ref:"sassa.social-assistance",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Social assistance and social grants",authority:"South African Social Security Agency",authorityRef:"sassa-official",portalRef:"sassa.services",sourceRef:"sassa-services-portal",readiness:"PREPARATION_ONLY"},
- {ref:"dha.identity-and-civil-registration",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Identity documents and civil registration",authority:"Department of Home Affairs",authorityRef:"home-affairs-online",portalRef:"dha.online",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
- {ref:"dha.immigration-and-citizenship",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Immigration and citizenship services",authority:"Department of Home Affairs",authorityRef:"home-affairs-online",portalRef:"dha.online",sourceRef:"home-affairs-online",readiness:"PREPARATION_ONLY"},
- {ref:"sars.tax-services",capabilityRef:GOVERNMENT_SERVICE_CAPABILITY_REF,name:"Tax and revenue services",authority:"South African Revenue Service",authorityRef:"sars-official",portalRef:"sars.home",sourceRef:"sars-official",readiness:"PREPARATION_ONLY"},
-]);
+
 export const SOUTH_AFRICAN_GOVERNMENT_DOMAIN_PACK=Object.freeze({
  id:"south-african-government",description:"One front door for South African public services using shared Core tasks, permissions, evidence, approvals, execution and follow-through.",
  capabilityRefs:[GOVERNMENT_SERVICE_CAPABILITY_REF],
- authoritativeSources:SOURCES,destinations:SERVICE_DIRECTORY,providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
+ authoritativeSources:SOURCES,destinations:[],providerRefs:[{ref:"cloudflare.browser-run",readiness:"NOT_CONFIGURED"}],
  consentScopes:["government:case:read","government:case:write","government:case:report","government:documents:read","government:portal:handoff","government:external-submission"],
  evidenceSchemas:["government-application","government-evidence","government-submission-receipt","government-case-status","government-decision","government-appeal"]
 });
@@ -45,8 +39,6 @@ export function createGovernmentPortalRegistry(){
  return Object.freeze({
   resolvePortal(ref){return byRef.get(ref)??null;},
   listPortals(){return Object.freeze([...PORTALS]);},
-  resolveSource(ref){return SOURCES.find(source=>source.id===ref)??null;},
-  resolveService(ref){return SERVICE_DIRECTORY.find(service=>service.ref===ref)??null;},
-  listServices(){return Object.freeze([...SERVICE_DIRECTORY]);}
+  resolveSource(ref){return SOURCES.find(source=>source.id===ref)??null;}
  });
 }
