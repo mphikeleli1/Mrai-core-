@@ -48,7 +48,7 @@ function textFromMessage(data){
 function documentAttachment(data){
  if(data?.typeMessage!=="documentMessage")return null;
  const file=data.fileMessageData;
- if(!valid(file?.downloadUrl,2048)||!valid(file?.fileName,180)||!["application/pdf","image/jpeg","image/png"].includes(file?.mimeType))return null;
+ if(!valid(file?.downloadUrl,2048)||!valid(file?.fileName,180)||/[\\/\\x00-\\x1F]/.test(file.fileName)||!["application/pdf","image/jpeg","image/png"].includes(file?.mimeType))return null;
  return {downloadUrl:file.downloadUrl,fileName:file.fileName,contentType:file.mimeType};
 }
 function structuredSelection(data){
