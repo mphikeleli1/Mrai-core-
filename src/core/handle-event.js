@@ -351,8 +351,12 @@ export function createCore({
         let proposal;
         try {
           const requestContext = await requestIntakeCoordinator.contextFor(identity.actorId);
+          const registeredDestinations = capabilityRegistry?.listDestinations?.() ?? [];
+          const ruleBookInstructions = capabilityRegistry?.listDomainPacks?.().flatMap(pack => (pack.interpretationInstructions ?? []).map(instruction => pack.id + ": " + instruction)) ?? [];
           proposal = await interpreter.interpret({
             requestContext,
+            registeredDestinations,
+            ruleBookInstructions,
             actorId: identity.actorId,
             identityId: identity.identityId,
             channel: identity.channel,
@@ -364,6 +368,16 @@ export function createCore({
             proposal = null;
             result = { outcome: "clarification_required", code: "INTERPRETATION_INVALID", sideEffects: false };
           } else {
+            const selectedDestination = proposal.destinationRef
+              ? capabilityRegistry?.resolveDestination?.(proposal.destinationRef) ?? null
+              : null;
+            if (proposal.destinationRef && !selectedDestination) {
+              proposal = {...proposal,clarificationRequired:true,confidence:0,clarificationQuestion:"Which service or organisation do you mean?"};
+            } else if (selectedDestination) {
+              proposal = {...proposal,domainRef:selectedDestination.capabilityRef,destinationRef:selectedDestination.ref};
+            } else if (proposal.domainRef && !(typeof requestIntakeCoordinator.isRegisteredDomainRef === "function" && requestIntakeCoordinator.isRegisteredDomainRef(proposal.domainRef))) {
+              proposal = {...proposal,domainRef:null};
+            }
             const profileDraft = proposal.professionalProfile == null
               ? null : validateProfessionalProfileProposal(proposal.professionalProfile);
             if (profileDraft && !profileDraft.valid) {
@@ -376,7 +390,8 @@ export function createCore({
                   ? "proposal_ready" : "clarification_required",
                 proposal: {
                   summary: proposal.summary,
-                  ...(proposal.domainRef === "nsfas.student-funding-support" || (typeof requestIntakeCoordinator.isRegisteredDomainRef === "function" && requestIntakeCoordinator.isRegisteredDomainRef(proposal.domainRef)) ? { domainRef: proposal.domainRef } : {}),
+                  ...(proposal.domainRef && typeof requestIntakeCoordinator.isRegisteredDomainRef === "function" && requestIntakeCoordinator.isRegisteredDomainRef(proposal.domainRef) ? { domainRef: proposal.domainRef } : {}),
+                  ...(proposal.destinationRef ? { destinationRef: proposal.destinationRef } : {}),
                   clarificationQuestion: typeof proposal.clarificationQuestion === "string" ? proposal.clarificationQuestion : null,
                   entities: Array.isArray(proposal.entities) ? proposal.entities : [],
                   clarificationRequired: proposal.clarificationRequired === true,
