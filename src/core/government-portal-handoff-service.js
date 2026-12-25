@@ -1,5 +1,5 @@
 import {GOVERNMENT_SERVICE_CAPABILITY_REF} from "./government-services.js";
-const valid=v=>typeof v==="string"&&v.trim().length>0&&v.length<=256;
+const valid=(v,max=256)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const hash=v=>typeof v==="string"&&/^sha256:[a-f0-9]{64}$/i.test(v);
 function denied(code){return Object.freeze({outcome:"rejected",code,sideEffects:false});}
 /** Persists a bearer Live View URL only inside the owner's encrypted government task record. */
@@ -19,7 +19,7 @@ export function createGovernmentPortalHandoffService({browserRunAdapter,requestI
    const prior=existing?.ok===true?existing.record:{};
    if(prior?.browserHandoff?.handoffUrl&&prior.taskId===taskId&&prior.taskVersion===taskVersion&&prior.identityId===identityId&&prior.browserHandoff.portalRef===portalRef&&prior.browserHandoff.submissionPerformed===false&&prior.browserHandoff.credentialsCollected===false&&Date.parse(prior.browserHandoff.handoffUrlExpiresAt)>Date.parse(clock.now()))return Object.freeze({outcome:"handoff_ready",taskId,portalRef,handoffUrl:prior.browserHandoff.handoffUrl,handoffUrlExpiresAt:prior.browserHandoff.handoffUrlExpiresAt,reused:true,submissionPerformed:false,credentialsCollected:false});
    let opened;try{opened=await browserRunAdapter.openOfficialPortal({actorId,taskId,portalRef});}catch{return denied("BROWSER_HANDOFF_UNAVAILABLE");}
-   if(opened?.outcome!=="handoff_ready"||opened.actorId!==actorId||opened.taskId!==taskId||opened.portalRef!==portalRef||opened.submissionPerformed!==false||opened.credentialsCollected!==false||!valid(opened.handoffUrl,4096)||!opened.handoffUrl.startsWith("https://live.browser.run/")||!valid(opened.handoffUrlExpiresAt))return denied(opened?.code??"BROWSER_HANDOFF_NOT_READY");
+   if(opened?.outcome!=="handoff_ready"||opened.actorId!==actorId||opened.taskId!==taskId||opened.portalRef!==portalRef||opened.submissionPerformed!==false||opened.credentialsCollected!==false||!valid(opened.handoffUrl,4096)||!opened.handoffUrl.startsWith("https://live.browser.run/")||!valid(opened.handoffUrlExpiresAt)||!valid(opened.officialUrl,2048)||!opened.officialUrl.startsWith("https://")||!Number.isSafeInteger(opened.sessionKeepAliveMs)||opened.sessionKeepAliveMs<60000||opened.sessionKeepAliveMs>1200000)return denied(opened?.code??"BROWSER_HANDOFF_NOT_READY");
    const now=Date.parse(clock.now()),expires=Date.parse(opened.handoffUrlExpiresAt);
    if(!Number.isFinite(now)||!Number.isFinite(expires)||expires<=now||expires-now>10*60*1000)return denied("BROWSER_HANDOFF_EXPIRY_INVALID");
    const record={...prior,confirmed:true,taskId,taskVersion,identityId,browserHandoff:{portalRef,officialUrl:opened.officialUrl,handoffUrl:opened.handoffUrl,handoffUrlExpiresAt:opened.handoffUrlExpiresAt,sessionKeepAliveMs:opened.sessionKeepAliveMs,createdAt:clock.now(),submissionPerformed:false,credentialsCollected:false}};
