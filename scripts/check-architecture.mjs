@@ -50,6 +50,20 @@ if (!scanSource.includes("scanner.scan") || !compositionSource.includes("createM
     !vaultSource.includes("malwareScanner.scan")) {
   fail("Every file upload must pass through the one Core malware scanner before Vault storage.");
 }
+const vaultFile = "src/core/vault-service.js";
+const vaultComposition = source.get("src/core/green-api-composition.js") ?? "";
+if (!vaultComposition.includes("createVaultService") || !vaultComposition.includes("malwareScanner:malwareScanService")) {
+  fail("The single Core composition root must inject the shared malware scanner into Vault.");
+}
+for (const [file, text] of source) {
+  const name = normalized(file);
+  if (name !== vaultFile && /\\b(?:vaultBucket|bucket|objectBucket|storageBucket)\\s*\\.\\s*put\\s*\\(/.test(text)) {
+    fail("Direct file storage is prohibited outside the shared Vault: " + name);
+  }
+}
+if ((source.get(vaultFile) ?? "").split("bucket.put(").length - 1 !== 1) {
+  fail("All persistent file writes must pass through the single Vault upload implementation.");
+}
 const executionSource = source.get("src/core/execution-service.js");
 if (!executionSource) fail("The Core execution service is missing.");
 else if (!executionSource.includes("artifactSealer.open") || !executionSource.includes("consentRepository.getActiveGrant") || !executionSource.includes("capabilityRegistry.isExecutableAction")) fail("Execution must revalidate consent, open the approved snapshot and check capability authority.");
