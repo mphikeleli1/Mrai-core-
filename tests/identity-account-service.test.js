@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createIdentityAccountService} from "../src/core/identity-account-service.js";
-function harness(){
+function harness(vaultAccessSessionService=null){
  const credentials=new Map(),events=new Set();
  const repository={
   async createPendingIdentity(v){if(events.has(v.eventId))return false;events.add(v.eventId);credentials.set(v.identityId,{identityId:v.identityId,status:"PENDING_PIN",pinHash:null,failedAttempts:0,lockedUntil:null,version:0,lastEventId:v.eventId});return true;},
@@ -13,7 +13,7 @@ function harness(){
  };
  const verifier={async verify(envelope,{purpose}){const c=envelope?.claims;return c?.purpose===purpose?{verified:true,...c}:null;}};
  const pinHasher={algorithm:"argon2id",async hash(pin){return "$argon2id$v=19$m=65536,t=3,p=1$salt$"+pin;},async verify(pin,hash){return hash==="$argon2id$v=19$m=65536,t=3,p=1$salt$"+pin;}};
- let id=0;const service=createIdentityAccountService({repository,secureInteractionVerifier:verifier,pinHasher,clock:{now:()=>"2026-12-24T12:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)}});
+ let id=0;const service=createIdentityAccountService({repository,secureInteractionVerifier:verifier,pinHasher,vaultAccessSessionService,clock:{now:()=>"2026-12-24T12:00:00.000Z"},idGenerator:{next:()=>"id-"+(++id)}});
  return{service,credentials};
 }
 const claim=(purpose,extra={})=>({claims:{purpose,eventId:"event-"+purpose,challengeId:"challenge-1",...extra}});
@@ -61,4 +61,21 @@ test("replayed event IDs cannot repeat a state change",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
  assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"setup-once"}))).outcome,"pin_configured");
  assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",eventId:"setup-once"}))).outcome,"rejected");
+});
+
+test("successful Vault PIN verification issues a device-bound session grant",async()=>{
+ const issued=[];
+ const{service}=harness({async issue(v){issued.push(v);return{ok:true,grant:"v1."+"a".repeat(64),sessionId:"session-1",expiresAt:"2026-12-24T20:00:00.000Z"};}});
+ const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"b".repeat(64)}))).identityId;
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"setup-vault"}));
+ const result=await service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"1234",deviceId:"trusted-device-1",eventId:"verify-vault"}));
+ assert.equal(result.outcome,"pin_verified");assert.equal(result.vaultAccessGrant,"v1."+"a".repeat(64));assert.equal(result.vaultSessionId,"session-1");
+ assert.deepEqual(issued,[{identityId:id,deviceId:"trusted-device-1"}]);
+});
+test("Vault PIN verification refuses to issue a session without a device binding",async()=>{
+ let calls=0;const{service}=harness({async issue(){calls++;return{ok:true,grant:"v1."+"a".repeat(64),sessionId:"s",expiresAt:"2026-12-24T20:00:00.000Z"};}});
+ const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"c".repeat(64)}))).identityId;
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"setup-device"}));
+ const result=await service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"1234",eventId:"verify-no-device"}));
+ assert.equal(result.code,"VAULT_SESSION_DEVICE_BINDING_REQUIRED");assert.equal(calls,0);
 });
