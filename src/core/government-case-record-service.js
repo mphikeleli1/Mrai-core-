@@ -18,7 +18,7 @@ export function createGovernmentCaseRecordService({requestIntakeCoordinator,work
    if(receiptReference!==null&&!valid(receiptReference,256))return rejected("GOVERNMENT_RECEIPT_REFERENCE_INVALID");
    let task;try{task=await requestIntakeCoordinator.contextForTask(actorId,taskId);}catch{return rejected("GOVERNMENT_TASK_LOOKUP_UNAVAILABLE");}
    if(!task||task.ownerActorId!==actorId||task.taskId!==taskId||task.version!==taskVersion||task.domainRef!==GOVERNMENT_SERVICE_CAPABILITY_REF||![ "PREPARING","NEEDS_INPUT" ].includes(task.status))return rejected("GOVERNMENT_TASK_NOT_CURRENT");
-   let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return rejected("GOVERNMENT_REPORT_CONSENT_UNAVAILABLE");}
+   let grant;try{grant=await consentService.activeGrantForTask({actorId,taskId,consentId:consentAuthorization.consentId,scope:consentAuthorization.scope,purposeHash:consentAuthorization.purposeHash});}catch{return rejected("GOVERNMENT_REPORT_CONSENT_UNAVAILABLE");}
    if(!grant||grant.consentId!==consentAuthorization.consentId||grant.actorId!==actorId||grant.scope!==consentAuthorization.scope||grant.purposeHash!==consentAuthorization.purposeHash)return rejected("GOVERNMENT_REPORT_CONSENT_REQUIRED");
    const recordType=status==="SUBMITTED"&&receiptReference?"government-submission-receipt":"government-case-status";
    const recordId=eventId;
