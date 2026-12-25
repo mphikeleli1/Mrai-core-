@@ -47,6 +47,8 @@ export function createGovernmentPortalRegistry(){
  return Object.freeze({
   resolvePortal(ref){return byRef.get(ref)??null;},
   listPortals(){return Object.freeze([...PORTALS]);},
-  resolveSource(ref){return SOURCES.find(source=>source.id===ref)??null;},\n  resolveService(ref){return SERVICE_DIRECTORY.find(service=>service.ref===ref)??null;},\n  listServices(){return Object.freeze([...SERVICE_DIRECTORY]);}
+  resolveSource(ref){return SOURCES.find(source=>source.id===ref)??null;},
+  resolveService(ref){return SERVICE_DIRECTORY.find(service=>service.ref===ref)??null;},
+  listServices(){return Object.freeze([...SERVICE_DIRECTORY]);}
  });
 }
