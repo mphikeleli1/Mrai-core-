@@ -73,6 +73,7 @@ export function createRequestIntakeCoordinator({taskService,capabilityRegistry,c
    if(resolved.outcome==="resume_request"){
     let task=resolved.task;const r=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:task.pausedFromStatus});
     if(r?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:r?.code??"REQUEST_RESUME_FAILED"});task=r.task;
+    if(outcome==="proposal_ready"&&task.status==="NEEDS_INPUT"){const resumed=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"UNDERSTANDING"});if(resumed?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:resumed?.code??"REQUEST_RESUME_FAILED"});task=resumed.task;}
     if(outcome==="proposal_ready"&&task.status==="UNDERSTANDING"){const prepared=await taskService.transition({task,actorId,expectedVersion:task.version,nextStatus:"PREPARING"});if(prepared?.outcome!=="transitioned")return Object.freeze({outcome:"rejected",code:prepared?.code??"INTAKE_TASK_PREPARATION_FAILED"});task=prepared.task;}
     return Object.freeze({outcome:"recorded",taskId:task.taskId,threadId:task.threadId,taskStatus:task.status,requestDisposition:"resume"});
    }
