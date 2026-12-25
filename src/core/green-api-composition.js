@@ -100,7 +100,9 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
- const mediaIntakeService=vaultService?.readiness==="CONFIGURED"?createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl}):null;
+ // WhatsApp does not yet supply a verified Vault unlock grant to media intake.
+ // Keep document storage unavailable rather than prompting students with a flow that cannot complete.
+ const mediaIntakeService=null;
  const nsfasMediaConfirmationService=createNsfasMediaConfirmationService({repository:createD1NsfasMediaConfirmationRepository(db),artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"media_confirmation")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const domainApprovalAuthority=Object.freeze({verifyExactApproval(args){if(args?.action==="trades.invoice.issue")return approvalService.verifyExactApproval(args);return coreApprovalAuthority?.verifyExactApproval?coreApprovalAuthority.verifyExactApproval(args):Promise.resolve({valid:false,code:"CORE_APPROVAL_AUTHORITY_NOT_CONFIGURED"});}});
   const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority:domainApprovalAuthority,invoiceNumberRepository,clock});
