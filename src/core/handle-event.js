@@ -678,11 +678,11 @@ export function createCore({
         let outcome=mediaDecision.outcome==="declined"?"nsfas_document_not_saved":"nsfas_document_storage_failed";
         let replies=["I couldn't safely complete this document request. No document was added to your NSFAS case."];
         let sideEffects=false;
+        let task=null;
+        try{task=await requestIntakeCoordinator.contextForTask(identity.actorId,mediaDecision.taskId);}catch{}
         if(mediaDecision.outcome==="declined"){
           replies=["You chose not to save this file. It was not downloaded, and your NSFAS case and draft remain unchanged."];
         }else{
-          let task=null;
-          try{task=await requestIntakeCoordinator.contextForTask(identity.actorId,mediaDecision.taskId);}catch{}
           const activeTask=task&&task.ownerActorId===identity.actorId&&task.domainRef==="nsfas.student-funding-support"&&["UNDERSTANDING","NEEDS_INPUT","PREPARING"].includes(task.status);
           if(!activeTask||!mediaIntakeService){
             replies=["I couldn't verify that this NSFAS request is still active or that secure storage is ready. This file was not downloaded."];
