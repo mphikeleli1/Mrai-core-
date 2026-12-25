@@ -103,7 +103,10 @@ export function createCapabilityRegistry({capabilities,domainPacks}){
     packMap.set(pack.id,deepFreeze(pack));
   }
   return Object.freeze({
-    resolveCapability(ref){return capMap.get(ref)??null;},\n    resolvePortal(ref){return portalMap.get(ref)??null;},\n    listPortals(){return Object.freeze([...portalMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},\n    resolveSource(ref){return sourceMap.get(ref)??null;},
+    resolveCapability(ref){return capMap.get(ref)??null;},
+    resolvePortal(ref){return portalMap.get(ref)??null;},
+    listPortals(){return Object.freeze([...portalMap.values()].sort((a,b)=>a.ref.localeCompare(b.ref)));},
+    resolveSource(ref){return sourceMap.get(ref)??null;},
     resolveDomainPack(id){return packMap.get(id)??null;},
     listDomainPacks(){return Object.freeze([...packMap.values()].sort((a,b)=>a.id.localeCompare(b.id)));},
     resolveDestination(ref){return destinationMap.get(ref)??null;},
