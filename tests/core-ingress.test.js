@@ -27,6 +27,8 @@ function harness({
   approvalService = null,
   consentService = null,
   nsfasCaseService = null,
+  nsfasMediaConfirmationService = null,
+  mediaIntakeService = null,
   replyComposer = null
 } = {}) {
   const calls = {
@@ -110,7 +112,9 @@ function harness({
     requestIntakeCoordinator: { async contextFor(actorId) { calls.contextActorId=actorId; return requestContext; }, async contextForTask(actorId,taskId) { calls.contextTaskLookup={actorId,taskId}; return requestContext.find(task=>task.taskId===taskId)??null; }, async recordContext(input) { calls.contextSaved=input; return contextSave; }, async coordinate(input) { calls.taskCoordinates.push(input); return intakeResult ?? { outcome: "recorded", taskId: input.requestDisposition === "continue" ? input.taskId : "task-" + input.eventId, threadId: input.requestDisposition === "continue" ? "thread-existing" : "thread-" + input.eventId, taskStatus: input.outcome === "clarification_required" || input.requestDisposition === "ambiguous" ? "NEEDS_INPUT" : "UNDERSTANDING" }; } },
     ...(approvalService ? { approvalService } : {}),
     ...(consentService ? { consentService } : {}),
-    ...(nsfasCaseService ? { nsfasCaseService } : {})
+    ...(nsfasCaseService ? { nsfasCaseService } : {}),
+    ...(nsfasMediaConfirmationService ? { nsfasMediaConfirmationService } : {}),
+    ...(mediaIntakeService ? { mediaIntakeService } : {})
   });
   return { core, calls };
 }
@@ -638,4 +642,57 @@ test("granting NSFAS document-storage permission explains the exact-file confirm
  assert.equal(result.outcome,"nsfas_document_storage_allowed");
  assert.match(calls.sealed.at(-1).body,/confirm that exact file before downloading or saving it/);
  assert.match(calls.sealed.at(-1).body,/No document has been received or stored yet/);
+});
+
+test("incoming NSFAS document is matched to one existing appeal and held for exact-file confirmation",async()=>{
+ const task={taskId:"task-nsfas-1",threadId:"thread-nsfas-1",ownerActorId:"actor-1",status:"NEEDS_INPUT",domainRef:"nsfas.student-funding-support",entities:[]};
+ let prepared,downloads=0;
+ const consentService={async activeGrantForTask(input){assert.equal(input.taskId,task.taskId);return{actorId:"actor-1",consentId:"consent:storage-1",scope:"nsfas:appeal:prepare",purposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5"};}};
+ const nsfasCaseService={async listCases(){return{ok:true,records:[
+  {recordType:"nsfas-case",recordId:"nsfas:"+task.taskId,record:{caseStatus:"OPEN"}},
+  {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:"+task.taskId,record:{caseRef:"nsfas:"+task.taskId,submissionStatus:"NOT_SUBMITTED",missingEvidence:["official-institutional-academic-record"]}}
+ ]};}};
+ const nsfasMediaConfirmationService={async prepare(input){prepared=input;return{outcome:"pending",allowSelectionId:"media:confirm:"+ "a".repeat(64),declineSelectionId:"media:decline:"+ "a".repeat(64)};}};
+ const {core,calls}=harness({requestContext:[task],consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService:{async ingest(){downloads++;return{ok:true};}}});
+ const hash="sha256:"+"a".repeat(64);
+ const result=await core.handle({...base,eventType:"media_document",payload:{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"media_document_confirmation_pending");
+ assert.equal(result.replyQueued,true);
+ assert.equal(calls.interpretations.length,0);
+ assert.equal(prepared.taskId,task.taskId);
+ assert.equal(prepared.nsfasEvidence.evidenceType,"official-institutional-academic-record");
+ assert.equal(prepared.nsfasEvidence.ownerConfirmed,undefined);
+ assert.equal(calls.sealed.at(-1).replyOverride[0].buttons[0].buttonId,"media:confirm:"+"a".repeat(64));
+ assert.equal(downloads,0);
+});
+
+test("exact NSFAS file confirmation is identity-bound before media intake downloads",async()=>{
+ const task={taskId:"task-nsfas-2",threadId:"thread-nsfas-2",ownerActorId:"actor-1",status:"NEEDS_INPUT",domainRef:"nsfas.student-funding-support",entities:[]};
+ let decisionInput,ingestInput;
+ const metadata={downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf",nsfasEvidence:{caseId:"nsfas:"+task.taskId,evidenceId:"evidence-1",evidenceType:"official-institutional-academic-record",description:"an official academic record",evidenceEventId:"green-document-1"}};
+ const nsfasMediaConfirmationService={async decide(input){decisionInput=input;return{outcome:"confirmed",taskId:task.taskId,providerEventId:"green-document-1",consentId:"consent:storage-1",consentScope:"nsfas:appeal:prepare",consentPurposeHash:"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5",metadata};}};
+ const mediaIntakeService={async ingest(input){ingestInput=input;return{ok:true};}};
+ const {core,calls}=harness({requestContext:[task],nsfasMediaConfirmationService,mediaIntakeService});
+ const hash="sha256:"+"b".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"media:confirm:"+"c".repeat(64),stanzaId:"media-prompt-1"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_document_saved");
+ assert.equal(result.replyQueued,true);
+ assert.equal(decisionInput.actorId,"actor-1");
+ assert.equal(decisionInput.identityId,"identity-1");
+ assert.equal("taskId" in decisionInput,false);
+ assert.equal(ingestInput.eventId,"green-document-1");
+ assert.equal(ingestInput.consentId,"consent:storage-1");
+ assert.equal(ingestInput.nsfasEvidence.ownerConfirmed,true);
+ assert.equal(calls.interpretations.length,0);
+});
+
+test("declining an exact NSFAS file confirmation never calls media intake",async()=>{
+ let downloads=0;
+ const nsfasMediaConfirmationService={async decide(){return{outcome:"declined",taskId:"task-nsfas-3"};}};
+ const {core}=harness({nsfasMediaConfirmationService,mediaIntakeService:{async ingest(){downloads++;return{ok:true};}}});
+ const hash="sha256:"+"e".repeat(64);
+ const result=await core.handle({...base,eventType:"button",payload:{selectionKind:"button",selectionId:"media:decline:"+"f".repeat(64),stanzaId:"media-prompt-2"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"nsfas_document_not_saved");
+ assert.equal(result.replyQueued,true);
+ assert.equal(downloads,0);
 });
