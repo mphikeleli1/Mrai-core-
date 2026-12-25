@@ -43,6 +43,11 @@ export function createNsfasCaseService({workRecordService,vaultReferenceVerifier
    const linked=all.records.filter(item=>item.recordType==="nsfas-evidence"&&item.record?.caseRef===caseId);
    const assessment=assessNsfasFundingCase({...parent.record,appealGround:parent.record.appealGround,checkedAt:clock(),evidenceRefs:linked.map(item=>item.recordId),evidenceTypes:linked.map(item=>item.record.evidenceType)});
    if(!assessment.ok||!Array.isArray(assessment.missingEvidence)||!assessment.missingEvidence.includes(evidenceType))return{ok:false,code:"NSFAS_EVIDENCE_NOT_CURRENTLY_REQUIRED"};
+   const all=await workRecordService.list({actorId,domain:"nsfas"});
+   if(!all.ok)return all;
+   const linked=all.records.filter(item=>item.recordType==="nsfas-evidence"&&item.record?.caseRef===caseId);
+   const assessment=assessNsfasFundingCase({...parent.record,appealGround:parent.record.appealGround,checkedAt:clock(),evidenceRefs:linked.map(item=>item.recordId),evidenceTypes:linked.map(item=>item.record.evidenceType)});
+   if(!assessment.ok||!Array.isArray(assessment.missingEvidence)||!assessment.missingEvidence.includes(evidenceType))return{ok:false,code:"NSFAS_EVIDENCE_NOT_CURRENTLY_REQUIRED"};
    const record={schema:"nsfas-evidence:v1",caseRef:caseId,evidenceType,description:description.trim(),source,verificationStatus:"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED",confirmed:true,addedAt:clock()};
    return workRecordService.put({actorId,eventId,domain:"nsfas",recordType:"nsfas-evidence",recordId:evidenceId,record,consentAuthorization:{scope:"nsfas:appeal:prepare",taskId,consentId,purposeHash}});
   },
