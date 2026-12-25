@@ -1,0 +1,6 @@
+{
+  "name": "mrai-argon2id-benchmark",
+  "private": true,
+  "type": "module",
+  "scripts": { "smoke": "node smoke.mjs" }
+}
