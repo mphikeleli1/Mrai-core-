@@ -29,7 +29,7 @@ The Worker binding must be named MRAI_BROWSER. The project must include @cloudfl
 
 ## Source provenance and freshness
 
-Each source entry carries its authority, South African jurisdiction, official-source classification, verification status, last-checked timestamp and a recheck-before-use policy. The initial portal domains and service-directory links were checked against the official government and agency websites on 25 December 2026. Browser handoff rejects missing, future-dated or older-than-24-hour verification metadata. This confirms the listed domains as official entry points; it does not verify individual service eligibility, current forms, application requirements or submission success.
+Each source entry carries its authority, South African jurisdiction, official-source classification, verification status, last-checked timestamp and a maximum-age policy. The initial portal domains and service-directory links were checked against official government and agency websites on 25 December 2026, with their evidence URLs recorded. Browser handoff rejects missing, future-dated or older-than-24-hour verification metadata; it does not perform a live content recheck. This confirms the listed domains as official entry points; it does not verify individual service eligibility, current forms, application requirements or submission success.
 
 ## Initial official portal catalogue
 
