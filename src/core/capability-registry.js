@@ -29,7 +29,7 @@ function assertNoForbiddenKeys(value,path="pack"){
 }
 const SEARCH_STOP_WORDS=new Set(["a","an","and","are","for","from","help","i","in","is","it","me","my","of","on","please","the","to","with","you"]);
 function searchTokens(value){
- return String(value??"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g," ").trim().split(/\\s+/).filter(token=>token.length>1&&!SEARCH_STOP_WORDS.has(token));
+ return String(value??"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).filter(token=>token.length>1&&!SEARCH_STOP_WORDS.has(token));
 }
 function destinationSearchScore(destination,queryTokens){
  const fields=[destination.ref,destination.name,destination.authority,destination.description,...(destination.aliases??[]),...(destination.discoveryTerms??[])];
