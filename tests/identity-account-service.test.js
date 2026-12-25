@@ -22,9 +22,10 @@ test("enrolment requires a verified structured event and creates a pending ident
  const result=await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}));
  assert.equal(result.outcome,"pin_setup_required");assert.equal(credentials.get(result.identityId).status,"PENDING_PIN");
 });
-test("PIN setup accepts exactly four digits and stores only an Argon2id hash and stores only an Argon2id hash",async()=>{
+test("PIN setup accepts exactly four digits and stores only an Argon2id hash",async()=>{
  const{service,credentials}=harness();const enrolled=await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}));const id=enrolled.identityId;
  assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"123",pinConfirmation:"123",eventId:"bad-pin"}))).code,"PIN_FORMAT_INVALID");
+ assert.equal((await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"12345",pinConfirmation:"12345",eventId:"bad-pin-long"}))).code,"PIN_FORMAT_INVALID");
  const result=await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"1234",pinConfirmation:"1234",eventId:"setup-1"}));
  assert.equal(result.outcome,"pin_configured");assert.equal(credentials.get(id).status,"ACTIVE");assert.equal(credentials.get(id).pinHash,"$argon2id$v=19$m=65536,t=3,p=1$salt$1234");
 });
