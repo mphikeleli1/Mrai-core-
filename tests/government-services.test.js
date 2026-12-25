@@ -18,9 +18,9 @@ test("government services are a declarative destination on shared Core capabilit
  assert.equal(registry.resolveService("dha.identity-and-civil-registration").authority,"Department of Home Affairs");
  assert.equal(registry.resolveService("dha.immigration-and-citizenship").portalRef,"dha.online");
  assert.equal(registry.resolveService("sars.tax-services").portalRef,"sars.home");
- assert.equal(registry.resolveService("nsfas.student-funding").authority,"National Student Financial Aid Scheme");
+ assert.equal(registry.resolveService("nsfas.student-funding"),null);
  assert.equal(registry.resolveService("unmapped-service"),null);
- assert.ok(registry.listServices().length>=6);
+ assert.ok(registry.listServices().length>=5);
  const sassaSource=registry.resolveSource("sassa-services-portal");assert.equal(sassaSource.jurisdiction,"ZA");assert.equal(sassaSource.verificationStatus,"VERIFIED");assert.equal(sassaSource.lastCheckedAt,"2026-12-25");assert.equal(sassaSource.freshnessPolicy,"MAX_AGE_30_DAYS");assert.equal(sassaSource.verificationEvidenceUrl,"https://services.sassa.gov.za/portal/r/sassa/sassa/home/");
  assert.deepEqual(registry.resolvePortal("sassa.services").supportedOperations,["discover","open-official-portal"]);
  const catalogue=createDefaultCapabilityCatalogue(createCapabilityRegistry);
