@@ -146,6 +146,8 @@ test("student-reported myNSFAS evidence is tracked separately from Vault-stored 
  assert.equal(evidence.record.source,"MYNSFAS_STUDENT_REPORTED");
  assert.equal(evidence.record.verificationStatus,"STUDENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED");
  assert.equal("vaultItemRef" in evidence.record,false);
+ const wrongType=await h.service.recordStudentReportedEvidence({actorId:"student-1",eventId:"wrong-type",taskId:"task-1",caseId:"case-1",evidenceId:"wrong-type-evidence",evidenceType:"unrelated-document",description:"External",source:"MYNSFAS_STUDENT_REPORTED",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
+ assert.equal(wrongType.code,"NSFAS_EVIDENCE_NOT_CURRENTLY_REQUIRED");
  const invalid=await h.service.recordStudentReportedEvidence({actorId:"student-1",eventId:"bad-source",taskId:"task-1",caseId:"case-1",evidenceId:"bad-evidence",evidenceType:"official-institutional-academic-record",description:"External",source:"MR_AI",ownerConfirmed:true,consentId:appealConsentId,purposeHash:appealPurposeHash});
  assert.equal(invalid.code,"NSFAS_EXTERNAL_EVIDENCE_INVALID");
 });
