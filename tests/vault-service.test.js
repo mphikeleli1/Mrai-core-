@@ -5,13 +5,14 @@ const keyHex="0123456789abcdef".repeat(4);
 async function sha256(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");}
 
 const purposeHash="sha256:"+"a".repeat(64);
+const nsfasMediaStoragePurposeHash="sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5";
 const vaultAccessGrant="test-vault-access-grant";
 const authorization=(scope,overrides={})=>({actorId:"student-1",taskId:"task-1",consentId:"consent:"+scope,purposeHash,scope,...overrides});
 function setup(){
  const objects=new Map(),rows=new Map(),events=new Map();
  const bucket={async put(k,v){objects.set(k,new Uint8Array(v));},async get(k){const v=objects.get(k);return v?{async arrayBuffer(){return v.slice().buffer;}}:null;},async delete(k){objects.delete(k);}};
  const repository={async get({itemId,ownerActorId}){const r=rows.get(itemId);return r?.ownerActorId===ownerActorId?r:null;},async reserveUpload(v){const k=v.ownerActorId+"|"+v.eventId;let r=events.get(k);if(!r){r={...v,status:"PENDING"};events.set(k,r);}return{ok:true,...r};},async completeUpload({ownerActorId,eventId,itemId}){const r=events.get(ownerActorId+"|"+eventId);if(!r||r.itemId!==itemId)return false;r.status="STORED";return true;},async put(v){if(rows.has(v.itemId))return false;rows.set(v.itemId,{...v,deletedAt:null});return true;},async softDelete({itemId,ownerActorId,deletedAt}){const r=rows.get(itemId);if(!r||r.ownerActorId!==ownerActorId||r.deletedAt)return false;r.deletedAt=deletedAt;return true;}};
- const consentRepository={async getActiveGrantForTask(v){return v.actorId==="student-1"&&v.taskId==="task-1"&&v.consentId==="consent:"+v.scope&&v.purposeHash===purposeHash?{consentId:v.consentId,actorId:v.actorId,scope:v.scope,purposeHash:v.purposeHash}:null;}};
+ const consentRepository={async getActiveGrantForTask(v){return v.actorId==="student-1"&&v.taskId==="task-1"&&v.consentId==="consent:"+v.scope&&(v.purposeHash===purposeHash||(v.scope==="nsfas:appeal:prepare"&&v.purposeHash===nsfasMediaStoragePurposeHash))?{consentId:v.consentId,actorId:v.actorId,scope:v.scope,purposeHash:v.purposeHash}:null;}};
  const vaultAccessVerifier={async verify({actorId,accessGrant}){return accessGrant===vaultAccessGrant?{valid:true,actorId,sessionId:"session-1",expiresAt:"2026-12-24T13:00:00.000Z"}:{valid:false};}};
  const dependencies={bucket,repository,consentRepository,vaultAccessVerifier,keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()};
  return{dependencies,service:createVaultService({bucket,repository,consentRepository,vaultAccessVerifier,malwareScanner:{async scan({bytes}){return{outcome:"clean",engine:"test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:"2026-12-24T12:00:00.000Z",sha256:await sha256(bytes)};}},keyHex,clock:()=>"2026-12-24T12:00:00.000Z",randomUUID:(()=>{let n=0;return()=>String(++n).padStart(8,"0");})()}),objects,rows};
@@ -29,11 +30,13 @@ test("Vault encrypts document bytes and metadata, then verifies owner and integr
  const result=await h.service.download({actorId:"student-1",itemRef:saved.itemRef,vaultAccessGrant,consentAuthorization:read});
  assert.equal(result.ok,true);assert.deepEqual(result.bytes,pdf);assert.equal(result.metadata.fileName,"proof.pdf");
 });
-test("NSFAS uploads require exact task consent even though they do not require a PIN",async()=>{
+test("only separate NSFAS document-storage consent removes the Vault PIN requirement",async()=>{
  const h=setup();
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"no-consent",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
- const wrongTask=authorization("nsfas:appeal:prepare",{taskId:"another-task"});
+ const wrongTask=authorization("nsfas:appeal:prepare",{taskId:"another-task",purposeHash:nsfasMediaStoragePurposeHash});
  assert.equal((await h.service.upload({actorId:"student-1",eventId:"wrong-task",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:wrongTask})).code,"VAULT_WRITE_EXACT_CONSENT_REQUIRED");
+ const ordinaryAppeal=authorization("nsfas:appeal:prepare");
+ assert.equal((await h.service.upload({actorId:"student-1",eventId:"ordinary-appeal",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:ordinaryAppeal})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
 });
 test("Vault upload retries return the same item and reject event reuse with different content",async()=>{
  const h=setup();
@@ -93,7 +96,8 @@ test("non-NSFAS Vault uploads still require an authenticated session",async()=>{
 test("NSFAS uploads can use exact task consent without a Vault session verifier",async()=>{
  const h=setup(),unconfigured=createVaultService({...h.dependencies,vaultAccessVerifier:null});
  assert.equal(unconfigured.readiness,"BLOCKED_VAULT_ACCESS_VERIFIER_NOT_CONFIGURED");
- const saved=await unconfigured.upload({actorId:"student-1",eventId:"no-verifier",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:write});
+ const mediaWrite=authorization("nsfas:appeal:prepare",{purposeHash:nsfasMediaStoragePurposeHash});
+ const saved=await unconfigured.upload({actorId:"student-1",eventId:"no-verifier",fileName:"proof.pdf",contentType:"application/pdf",bytes:pdf,consentAuthorization:mediaWrite});
  assert.equal(saved.ok,true);
  assert.equal((await unconfigured.download({actorId:"student-1",itemRef:saved.itemRef,consentAuthorization:read})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
 });
