@@ -43,7 +43,7 @@ async function compose(env){
   vaultBucket:env.MRAI_VAULT_BUCKET??null,
   vaultKeyHex:env.MRAI_VAULT_KEY_HEX??null,
   vaultMalwareScanner:env.MRAI_VAULT_SCANNER?createClamAvVpcScanner({socketBinding:env.MRAI_VAULT_SCANNER}):null,
-  browserRunAdapter,
+  browserBinding:env.MRAI_BROWSER??null,\n  puppeteer,
   ai:env.AI,
   interpreterModel:env.MRAI_INTERPRETER_MODEL,
   ruleBookCapabilities:ruleBookConfig.capabilities,
