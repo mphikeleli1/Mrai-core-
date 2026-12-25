@@ -626,7 +626,7 @@ test("NSFAS draft requests a separate purpose-bound permission before storing su
  assert.equal(storageRequest.scope,"nsfas:appeal:prepare");
  assert.equal(storageRequest.purposeHash,"sha256:3b5e2c4c31dad26dd22b9e518b6371b557813f5faea50efe12cb6850ab6262f5");
  assert.equal(storageRequest.taskId,"task-evt-1");
- assert.match(calls.sealed.at(-1).body,/confirm that exact document before downloading or saving it/);
+ assert.match(calls.sealed.at(-1).body,/confirm each exact document before downloading or saving it/);
  assert.equal(calls.sealed.at(-1).buttons[0].buttonId,"consent:grant:storage-request-1");
 });
 
