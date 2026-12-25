@@ -41,6 +41,8 @@ import {createD1ExecutionRepository} from "../infrastructure/d1-execution-reposi
 import {createNsfasCaseService} from "./nsfas-case-service.js";
 import {createVaultService} from "./vault-service.js";
 import {createD1VaultRepository} from "../infrastructure/d1-vault-repository.js";
+import {createD1NsfasMediaConfirmationRepository} from "../infrastructure/d1-nsfas-media-confirmation-repository.js";
+import {createNsfasMediaConfirmationService} from "./nsfas-media-confirmation-service.js";
 import {createExecutionService} from "./execution-service.js";
 import {createGreenApiMediaIntakeService} from "../providers/green-api-media-intake.js";
 
@@ -94,7 +96,8 @@ export function createGreenApiCoreComposition({
  const professionalWorkService=createProfessionalWorkService({profileRepository:professionalProfileRepository,consentRepository,artifactSealer:sealer,workRecordService,knowledgeBaseService,clock});
  const tradesWorkService=createTradesWorkService({workRecordService,knowledgeBaseService});
  const nsfasCaseService=createNsfasCaseService({workRecordService,vaultReferenceVerifier:vaultService?args=>vaultService.verifyReference(args):null,clock});
- const mediaIntakeService=vaultService?createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl}):null;
+ const mediaIntakeService=vaultService?.readiness==="CONFIGURED"?createGreenApiMediaIntakeService({consentService,vaultService,nsfasCaseService,fetchImpl}):null;
+ const nsfasMediaConfirmationService=createNsfasMediaConfirmationService({repository:createD1NsfasMediaConfirmationRepository(db),artifactSealer:sealer,clock,idGenerator:{next:(context={})=>(context.kind??"media_confirmation")+":"+(randomUUID?randomUUID():crypto.randomUUID())}});
  const domainApprovalAuthority=Object.freeze({verifyExactApproval(args){if(args?.action==="trades.invoice.issue")return approvalService.verifyExactApproval(args);return coreApprovalAuthority?.verifyExactApproval?coreApprovalAuthority.verifyExactApproval(args):Promise.resolve({valid:false,code:"CORE_APPROVAL_AUTHORITY_NOT_CONFIGURED"});}});
   const domainWorkflows=createDomainWorkflows({workRecordService,reviewAuthority:professionalReviewAuthority,coreApprovalAuthority:domainApprovalAuthority,invoiceNumberRepository,clock});
  const osAgentService=createOsAgentService({workRecordService,knowledgeBaseService,tradesWorkService,domainWorkflows,clock});
@@ -110,7 +113,7 @@ export function createGreenApiCoreComposition({
  const deterministicReplyComposer=replyComposer??createDefaultReplyComposer();
  const noUnconfiguredProtocolEvents={async verify(){return false;}};
  const stableResponseIds=responseIdFactory??{create:({eventId,responseIndex})=>eventId+":response:"+responseIndex};
- const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService});
+ const core=createCore({interpreter:intentInterpreter,identityVerifier,protocolVerifier:protocolVerifier??noUnconfiguredProtocolEvents,inboundEvents,artifactSealer:sealer,replyComposer:deterministicReplyComposer,responseIdFactory:stableResponseIds,audit:auditPort,clock,requestIntakeCoordinator,approvalService,consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService});
  const identityProofIssuer=createGreenApiIdentityProofIssuer({subjectHashKey,proofSigningKey});
  const eventIdFactory=createGreenApiEventIdFactory(randomUUID?{randomUUID}:{});
  const deliveryEvidence=createD1WhatsAppDeliveryEvidenceRepository(db);
@@ -125,5 +128,5 @@ export function createGreenApiCoreComposition({
  const handler=createGreenApiWebhookHandler({webhookToken,expectedInstanceId:instanceId,deliveryEvidence,inboundCore:core,identityProofIssuer,eventIdFactory,clock});
  const router=createGreenApiWebhookRouter({handler});
  const runtimeReadiness=Object.freeze({vault:vaultService?.readiness??"NOT_CONFIGURED",ingress:"CONFIGURED",identityPin:identityAccountService?"CONFIGURED":"NOT_CONFIGURED",approvalPresentation:"NOT_CONFIGURED",executionProviders:executionService.configuredProviders().length?"CONFIGURED":"NOT_CONFIGURED",externalExecution:executionService.configuredProviders().length?"GATED_BY_CAPABILITY_AND_CONSENT":"PREPARATION_ONLY"});
- return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
+ return Object.freeze({runtimeReadiness,core,handler,router,inboundEvents,approvalRepository,approvalService,executionRepository,executionService,identityRepository,identityAccountRepository,identityAccountService,taskRepository,taskContextRepository,taskService,capabilityRegistry,requestIntakeCoordinator,professionalProfileRepository,workRecordRepository,workRecordService,vaultService,mediaIntakeService,nsfasMediaConfirmationService,invoiceNumberRepository,knowledgeRepository,knowledgeBaseService,consentRepository,consentService,professionalWorkService,tradesWorkService,nsfasCaseService,domainWorkflows,chiefOfStaffService,osAgentService,deliveryEvidence,routeProvisioner,routeRevoker,recipientResolver,readinessPort,deliveryPort,outboundDispatcher,outboxReconciler,artifactSealer:sealer,audit:auditPort});
 }
