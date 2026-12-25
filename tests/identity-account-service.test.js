@@ -7,7 +7,7 @@ function harness(){
   async createPendingIdentity(v){if(events.has(v.eventId))return false;events.add(v.eventId);credentials.set(v.identityId,{identityId:v.identityId,status:"PENDING_PIN",pinHash:null,failedAttempts:0,lockedUntil:null,version:0,lastEventId:v.eventId});return true;},
   async getCredential({identityId}){return credentials.get(identityId)??null;},
   async setPin(v){const c=credentials.get(v.identityId);if(!c||c.status!=="PENDING_PIN"||c.version!==v.expectedVersion||events.has(v.eventId))return false;events.add(v.eventId);Object.assign(c,{status:"ACTIVE",pinHash:v.pinHash,failedAttempts:0,lockedUntil:null,version:c.version+1,lastEventId:v.eventId});return true;},
-  async recordPinFailure(v){const c=credentials.get(v.identityId);if(!c||events.has(v.eventId))return false;events.add(v.eventId);c.failedAttempts++;c.lockedUntil=v.lockUntil;return true;},
+  async recordPinFailure(v){const c=credentials.get(v.identityId);if(!c||events.has(v.eventId))return false;events.add(v.eventId);c.failedAttempts++;c.lockedUntil=c.failedAttempts>=5?"2026-12-24T12:15:00.000Z":null;return{recorded:true,failedAttempts:c.failedAttempts,lockedUntil:c.lockedUntil};},
   async clearPinFailures(v){const c=credentials.get(v.identityId);if(!c||events.has(v.eventId))return false;events.add(v.eventId);c.failedAttempts=0;c.lockedUntil=null;return true;},
   async recoverPin(v){const c=credentials.get(v.identityId);if(!c||events.has(v.eventId))return false;events.add(v.eventId);Object.assign(c,{pinHash:v.pinHash,failedAttempts:0,lockedUntil:null,version:c.version+1});return true;}
  };
@@ -40,6 +40,14 @@ test("five wrong PIN attempts lock the account for fifteen minutes",async()=>{
  await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-3"}));
  let result;for(let i=1;i<=5;i++)result=await service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"000000",eventId:"bad-"+i,challengeId:"challenge-"+i}));
  assert.equal(result.outcome,"locked");assert.equal(Date.parse(result.retryAt)-Date.parse("2026-12-24T12:00:00.000Z"),900000);
+});
+
+test("concurrent PIN failures use the persisted counter and return the real lockout state",async()=>{
+ const{service}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;
+ await service.setPin(claim("PIN_SETUP",{identityId:id,pin:"654321",pinConfirmation:"654321",eventId:"setup-race"}));
+ const attempts=await Promise.all(Array.from({length:5},(_,i)=>service.verifyPin(claim("PIN_VERIFY",{identityId:id,pin:"000000",eventId:"race-"+i,challengeId:"race-challenge-"+i}))));
+ assert.equal(attempts.some(result=>result.outcome==="locked"),true);
+ assert.equal(attempts.every(result=>["locked","invalid_pin"].includes(result.outcome)),true);
 });
 test("recovery requires a separately verified recovery interaction",async()=>{
  const{service,credentials}=harness();const id=(await service.enrol(claim("IDENTITY_ENROLMENT",{channel:"whatsapp",subjectHash:"a".repeat(64)}))).identityId;

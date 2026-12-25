@@ -2,11 +2,9 @@ const HASH_PATTERN=/^[a-f0-9]{64}$/i;
 const PIN_PATTERN=/^\d{6,12}$/;
 const CHANNEL_PATTERN=/^[a-z][a-z0-9_-]{1,79}$/;
 const MAX_FAILURES=5;
-const LOCK_MINUTES=15;
 function record(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function validText(v,max=200){return typeof v==="string"&&v.trim().length>0&&v.length<=max;}
 function validTime(v){return typeof v==="string"&&!Number.isNaN(Date.parse(v));}
-function isoAfter(value,minutes){return new Date(Date.parse(value)+minutes*60000).toISOString();}
 
 /** Identity lifecycle for authenticated structured interactions only. */
 export function createIdentityAccountService({repository,secureInteractionVerifier,pinHasher,clock,idGenerator}){
@@ -54,11 +52,11 @@ export function createIdentityAccountService({repository,secureInteractionVerifi
     let cleared;try{cleared=await repository.clearPinFailures({identityId:claims.identityId,eventId:claims.eventId,challengeId:claims.challengeId,now});}catch{return Object.freeze({outcome:"unavailable",code:"PIN_STATE_UNAVAILABLE"});}
     return cleared===true?Object.freeze({outcome:"pin_verified",identityId:claims.identityId,sideEffects:true}):Object.freeze({outcome:"rejected",code:"PIN_VERIFICATION_REPLAYED"});
    }
-   const failures=(Number.isSafeInteger(credential.failedAttempts)?credential.failedAttempts:0)+1;
-   const lockUntil=failures>=MAX_FAILURES?isoAfter(now,LOCK_MINUTES):null;
-   let recorded;try{recorded=await repository.recordPinFailure({identityId:claims.identityId,eventId:claims.eventId,challengeId:claims.challengeId,now,lockUntil});}catch{return Object.freeze({outcome:"unavailable",code:"PIN_ATTEMPT_STATE_UNAVAILABLE"});}
-   if(recorded!==true)return Object.freeze({outcome:"rejected",code:"PIN_VERIFICATION_REPLAYED"});
-   return lockUntil?Object.freeze({outcome:"locked",retryAt:lockUntil}):Object.freeze({outcome:"invalid_pin",attemptsRemaining:MAX_FAILURES-failures});
+   let recorded;try{recorded=await repository.recordPinFailure({identityId:claims.identityId,eventId:claims.eventId,challengeId:claims.challengeId,now});}catch{return Object.freeze({outcome:"unavailable",code:"PIN_ATTEMPT_STATE_UNAVAILABLE"});}
+   if(recorded?.locked===true&&validTime(recorded.lockedUntil))return Object.freeze({outcome:"locked",retryAt:recorded.lockedUntil});
+   if(recorded?.recorded!==true||!Number.isSafeInteger(recorded.failedAttempts)||recorded.failedAttempts<1)return Object.freeze({outcome:"rejected",code:"PIN_VERIFICATION_REPLAYED"});
+   if(validTime(recorded.lockedUntil)&&Date.parse(recorded.lockedUntil)>Date.parse(now))return Object.freeze({outcome:"locked",retryAt:recorded.lockedUntil});
+   return Object.freeze({outcome:"invalid_pin",attemptsRemaining:Math.max(0,MAX_FAILURES-recorded.failedAttempts)});
   },
   async recoverPin(envelope){
    const claims=await claimsFor(envelope,"PIN_RECOVERY");
