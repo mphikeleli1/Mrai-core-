@@ -101,3 +101,38 @@ test("NSFAS uploads can use exact task consent without a Vault session verifier"
  assert.equal(saved.ok,true);
  assert.equal((await unconfigured.download({actorId:"student-1",itemRef:saved.itemRef,consentAuthorization:read})).code,"VAULT_ACCESS_AUTHENTICATION_REQUIRED");
 });
+
+
+test("CVs and professional documents use the same scan-before-storage Vault boundary",async()=>{
+ const h=setup();
+ const scans=[];
+ const storage=[];
+ const originalPut=h.dependencies.bucket.put;
+ h.dependencies.bucket.put=async(...args)=>{storage.push("stored");return originalPut(...args);};
+ const scanner={async scan({bytes,fileName}){scans.push(fileName);return{outcome:"clean",engine:"shared-test-scanner",signatureVersion:"test-v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:"2026-12-24T12:00:00.000Z",sha256:await sha256(bytes)};}};
+ const service=createVaultService({...h.dependencies,malwareScanner:scanner});
+ for(const [eventId,fileName,scope] of [
+  ["cv-upload","professional-cv.pdf","professional-work:write"],
+  ["contract-upload","client-contract.pdf","trades:write"],
+  ["invoice-upload","invoice.pdf","vault:write"]
+ ]){
+  const result=await service.upload({actorId:"student-1",eventId,fileName,contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:authorization(scope)});
+  assert.equal(result.ok,true,result.code);
+ }
+ assert.deepEqual(scans,["professional-cv.pdf","client-contract.pdf","invoice.pdf"]);
+ assert.deepEqual(storage,["stored","stored","stored"]);
+});
+
+test("infected files and scanner outages never reach object storage",async()=>{
+ const h=setup();
+ let writes=0;
+ h.dependencies.bucket.put=async()=>{writes++;};
+ const infected=createVaultService({...h.dependencies,malwareScanner:{async scan({bytes}){return{outcome:"infected",engine:"test",signatureVersion:"v1",signatureUpdatedAt:"2026-12-24T10:00:00.000Z",scannedAt:"2026-12-24T12:00:00.000Z",sha256:await sha256(bytes)};}}});
+ const auth=authorization("professional-work:write");
+ const blocked=await infected.upload({actorId:"student-1",eventId:"infected-cv",fileName:"cv.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:auth});
+ assert.equal(blocked.code,"VAULT_MALWARE_DETECTED");
+ const offline=createVaultService({...h.dependencies,malwareScanner:{async scan(){throw new Error("scanner offline");}}});
+ const unavailable=await offline.upload({actorId:"student-1",eventId:"offline-cv",fileName:"cv.pdf",contentType:"application/pdf",bytes:pdf,vaultAccessGrant,consentAuthorization:auth});
+ assert.equal(unavailable.code,"VAULT_MALWARE_SCAN_UNAVAILABLE");
+ assert.equal(writes,0);
+});
