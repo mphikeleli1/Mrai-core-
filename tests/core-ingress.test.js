@@ -679,6 +679,21 @@ test("incoming NSFAS document is matched to one existing appeal and held for exa
  assert.equal(downloads,0);
 });
 
+test("a student can identify which missing NSFAS document an incoming file belongs to",async()=>{
+ const task={taskId:"task-nsfas-multi",threadId:"thread-nsfas-multi",ownerActorId:"actor-1",status:"NEEDS_INPUT",domainRef:"nsfas.student-funding-support",entities:[{type:"nsfas_evidence_type",value:"official-institutional-academic-record"}]};
+ let prepared;
+ const consentService={async activeGrantForTask(input){return{actorId:"actor-1",consentId:"consent:storage-1",scope:input.scope,purposeHash:input.purposeHash};}};
+ const nsfasCaseService={async listCases(){return{ok:true,records:[
+  {recordType:"nsfas-case",recordId:"nsfas:"+task.taskId,record:{caseStatus:"OPEN"}},
+  {recordType:"nsfas-appeal-draft",recordId:"nsfas-appeal:"+task.taskId,record:{caseRef:"nsfas:"+task.taskId,submissionStatus:"NOT_SUBMITTED",appealGround:"INCORRECT_ACADEMIC_RESULTS"}}
+ ]};},async checkEvidence(){return{ok:true,missingEvidence:["official-institutional-academic-record","latest-SARS-ITA34"]};}};
+ const nsfasMediaConfirmationService={async prepare(input){prepared=input;return{outcome:"pending",allowSelectionId:"media:confirm:"+"d".repeat(64),declineSelectionId:"media:decline:"+"d".repeat(64)};}};
+ const {core}=harness({requestContext:[task],consentService,nsfasCaseService,nsfasMediaConfirmationService,mediaIntakeService:{async ingest(){throw new Error("must not download before confirmation");}}});
+ const hash="sha256:"+"c".repeat(64);
+ const result=await core.handle({...base,eventType:"media_document",payload:{downloadUrl:"https://api.greenapi.com/waInstance7103000000/downloadFile/opaque",fileName:"academic-record.pdf",contentType:"application/pdf"},payloadHash:hash,providerProof:{payloadHash:hash}});
+ assert.equal(result.outcome,"media_document_confirmation_pending");
+ assert.equal(prepared.nsfasEvidence.evidenceType,"official-institutional-academic-record");
+});
 test("exact NSFAS file confirmation is identity-bound before media intake downloads",async()=>{
  const task={taskId:"task-nsfas-2",threadId:"thread-nsfas-2",ownerActorId:"actor-1",status:"NEEDS_INPUT",domainRef:"nsfas.student-funding-support",entities:[]};
  let decisionInput,ingestInput;
