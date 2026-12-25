@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createGovernmentCaseRecordService} from "../src/core/government-case-record-service.js";
 const purposeHash="sha256:"+"c".repeat(64);
-const consentAuthorization={scope:"government:case:write",taskId:"task-1",consentId:"consent-1",purposeHash};
+const consentAuthorization={scope:"government:case:report",taskId:"task-1",consentId:"consent-1",purposeHash};
 function setup({taskOverrides={},grantOverrides={},save={ok:true,version:1}}={}){
  const calls=[];const task={taskId:"task-1",ownerActorId:"actor-1",version:4,status:"PREPARING",domainRef:"government.service-assistance",...taskOverrides};
- const service=createGovernmentCaseRecordService({requestIntakeCoordinator:{async contextForTask(){return task;}},workRecordService:{async put(args){calls.push(args);return save;}},consentService:{async activeGrantForTask(){return{actorId:"actor-1",consentId:"consent-1",scope:"government:case:write",purposeHash,...grantOverrides};}},clock:{now:()=>"2026-12-25T09:00:00.000Z"}});
+ const service=createGovernmentCaseRecordService({requestIntakeCoordinator:{async contextForTask(){return task;}},workRecordService:{async put(args){calls.push(args);return save;}},consentService:{async activeGrantForTask(){return{actorId:"actor-1",consentId:"consent-1",scope:"government:case:report",purposeHash,...grantOverrides};}},clock:{now:()=>"2026-12-25T09:00:00.000Z"}});
  return{service,calls};
 }
 test("stores an explicit submitted report as unverified receipt evidence",async()=>{
